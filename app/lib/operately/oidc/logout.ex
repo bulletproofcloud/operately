@@ -1,5 +1,10 @@
 defmodule Operately.Oidc.Logout do
-  @moduledoc "Where the browser goes after Operately clears its session."
+  @moduledoc """
+  Where the browser goes after Operately clears its session.
+
+  The provider must accept `post_logout_redirect_uri` (`/logged_out`);
+  with Authentik that needs 2026.5 or later. See docs/oidc-sso.md.
+  """
 
   alias Operately.Oidc.Config
 
