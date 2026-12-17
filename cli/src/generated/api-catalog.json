@@ -421,9 +421,9 @@
         "kpi",
         "project_check_in",
         "project_retrospective",
-        "goal_check_in",
         "project_discussion",
         "goal_discussion",
+        "goal_check_in",
         "space_discussion",
         "comment",
         "person",
@@ -26942,7 +26942,7 @@
           "has_default": false
         },
         {
-          "default": null,
+          "default": "false",
           "name": "include_completed",
           "type": {
             "name": "boolean",
@@ -26950,7 +26950,7 @@
           },
           "optional": true,
           "nullable": false,
-          "has_default": false
+          "has_default": true
         }
       ],
       "full_name": "companies/quick_search",

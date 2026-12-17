@@ -4254,7 +4254,7 @@ msgid "(UTC-11:00) Midway Island, American Samoa"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/JoinPage/index.tsx:146
+#: assets/js/pages/JoinPage/index.tsx:147
 msgid "* If you sign in with Google, you must use <email>%{email}</email>."
 msgstr ""
 
@@ -5112,6 +5112,7 @@ msgstr ""
 
 #.frontend
 #: ../turboui/src/DocumentVersionHistoryPage/index.tsx:153
+#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:117
 msgid "A newer version was saved. Reload the latest version and try again."
 msgstr ""
 
@@ -5466,9 +5467,9 @@ msgid "Add Members"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:137
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:155
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:235
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:135
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:153
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:233
 msgid "Add Operately"
 msgstr ""
 
@@ -5555,7 +5556,7 @@ msgid "Add a project description..."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:231
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:229
 msgid "Add a remote MCP server with Streamable HTTP and OAuth support."
 msgstr ""
 
@@ -5787,8 +5788,8 @@ msgid "Add task"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:186
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:210
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:184
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:208
 msgid "Add the MCP server"
 msgstr ""
 
@@ -5808,7 +5809,7 @@ msgid "Add the first task to start breaking down the work."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:167
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:165
 msgid "Add the server configuration"
 msgstr ""
 
@@ -6102,7 +6103,7 @@ msgid "All work"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/SignUpPage/index.tsx:60
+#: assets/js/pages/SignUpPage/index.tsx:61
 msgid "Already have an account? <actionLink>Sign in</actionLink>"
 msgstr ""
 
@@ -6558,7 +6559,7 @@ msgid "Authentication complete. Return to the CLI to finish the setup."
 msgstr ""
 
 #.elixir
-#: lib/operately_web/controllers/account_oauth_controller.ex:76
+#: lib/operately_web/controllers/account_oauth_controller.ex:113
 msgid "Authentication failed"
 msgstr ""
 
@@ -6606,7 +6607,7 @@ msgid "Authorize MCP Client"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:120
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:118
 msgid "Authorize access"
 msgstr ""
 
@@ -6625,6 +6626,11 @@ msgstr ""
 #.frontend
 #: ../turboui/src/AccountSettingsPage/index.tsx:81
 msgid "Automatic"
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:68
+msgid "Autosave unavailable. Copy your work before leaving this page."
 msgstr ""
 
 #.elixir
@@ -7046,7 +7052,7 @@ msgstr ""
 #: ../turboui/src/CuratedTemplates/DetailPage/index.tsx:114
 #: ../turboui/src/DateField/components/ActionButtons.tsx:23
 #: ../turboui/src/DiscardDiscussionDraftModal/index.tsx:36
-#: ../turboui/src/DocumentEditPage/index.tsx:96
+#: ../turboui/src/DocumentEditPage/index.tsx:109
 #: ../turboui/src/DocumentVersionHistoryPage/index.tsx:143
 #: ../turboui/src/DocumentVersionHistoryPage/index.tsx:155
 #: ../turboui/src/Forms/Submit.tsx:24
@@ -7391,10 +7397,10 @@ msgstr ""
 #: assets/js/pages/ProjectTemplateEditLinkPage/index.tsx:42
 #: assets/js/pages/ProjectTemplateNewDocumentPage/index.tsx:35
 #: assets/js/pages/ProjectTemplateNewLinkPage/index.tsx:38
-#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:101
+#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:118
 #: assets/js/pages/ResourceHubEditFilePage/page.tsx:47
 #: assets/js/pages/ResourceHubEditLinkPage/page.tsx:49
-#: assets/js/pages/ResourceHubNewDocumentPage/page.tsx:50
+#: assets/js/pages/ResourceHubNewDocumentPage/page.tsx:52
 #: assets/js/pages/ResourceHubNewLinkPage/page.tsx:47
 msgid "Check the form and try again."
 msgstr ""
@@ -8355,12 +8361,12 @@ msgid "Connect a client"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:220
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:218
 msgid "Connect in Claude Code"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:177
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:175
 msgid "Connect in Cursor"
 msgstr ""
 
@@ -8421,8 +8427,8 @@ msgid "Content does not contain \"%{query}\""
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/index.tsx:29
-#: ../turboui/src/NewDocumentPage/index.tsx:64
+#: ../turboui/src/DocumentEditPage/index.tsx:31
+#: ../turboui/src/NewDocumentPage/index.tsx:69
 msgid "Content is required"
 msgstr ""
 
@@ -8562,7 +8568,7 @@ msgid "Copy URL"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:112
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:110
 msgid "Copy a prompt, paste it into %{client}, and run it."
 msgstr ""
 
@@ -8572,7 +8578,7 @@ msgid "Copy account ID"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:171
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:169
 msgid "Copy configuration"
 msgstr ""
 
@@ -8595,8 +8601,8 @@ msgid "Copy link"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:200
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:222
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:198
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:220
 msgid "Copy login command"
 msgstr ""
 
@@ -8616,13 +8622,13 @@ msgid "Copy public link"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:117
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:115
 msgid "Copy server URL"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:190
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:214
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:188
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:212
 msgid "Copy setup command"
 msgstr ""
 
@@ -8860,7 +8866,7 @@ msgid "Create and manage tokens for programmatic access"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/NewDocumentPage/index.tsx:102
+#: ../turboui/src/NewDocumentPage/index.tsx:112
 msgid "Create document"
 msgstr ""
 
@@ -9680,6 +9686,12 @@ msgid "Discard draft"
 msgstr ""
 
 #.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:38
+#: ../turboui/src/DocumentEditPage/index.tsx:109
+msgid "Discard my edits"
+msgstr ""
+
+#.frontend
 #: assets/js/features/activities/ProjectGoalConnection/index.tsx:116
 msgid "Disconnected %{projectName} project from the %{goalName} goal"
 msgstr ""
@@ -9842,13 +9854,13 @@ msgstr ""
 
 #.frontend
 #: assets/js/pages/ProjectTemplateNewDocumentPage/index.tsx:35
-#: assets/js/pages/ResourceHubNewDocumentPage/page.tsx:50
+#: assets/js/pages/ResourceHubNewDocumentPage/page.tsx:52
 msgid "Document not created"
 msgstr ""
 
 #.frontend
 #: assets/js/pages/ProjectTemplateEditDocumentPage/index.tsx:42
-#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:101
+#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:115
 msgid "Document not updated"
 msgstr ""
 
@@ -9882,7 +9894,7 @@ msgid "Documents & Files"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/LoginPage/index.tsx:84
+#: assets/js/pages/LoginPage/index.tsx:98
 msgid "Don't have an account? <actionLink>Create an account</actionLink>"
 msgstr ""
 
@@ -10154,7 +10166,7 @@ msgstr ""
 
 #.frontend
 #: assets/js/pages/ProjectTemplateEditDocumentPage/index.tsx:49
-#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:107
+#: assets/js/pages/ResourceHubEditDocumentPage/page.tsx:127
 msgid "Edit Document"
 msgstr ""
 
@@ -10353,7 +10365,7 @@ msgstr ""
 #.frontend
 #: ../turboui/src/InviteMemberForm/index.tsx:66
 #: assets/js/pages/ForgotPasswordPage/index.tsx:57
-#: assets/js/pages/LoginPage/index.tsx:110
+#: assets/js/pages/LoginPage/index.tsx:128
 #: assets/js/pages/ResetPasswordPage/index.tsx:66
 #: assets/js/pages/SetupPage/page.tsx:140
 #: ee/assets/js/pages/SaasAdminPage/index.tsx:312
@@ -11690,7 +11702,7 @@ msgstr ""
 
 #.frontend
 #: ../turboui/src/Forms/Inputs.stories.tsx:73
-#: assets/js/pages/LoginPage/index.tsx:149
+#: assets/js/pages/LoginPage/index.tsx:167
 msgid "Forgot password?"
 msgstr ""
 
@@ -11833,7 +11845,7 @@ msgid "Get reset instructions via email."
 msgstr ""
 
 #.frontend
-#: assets/js/pages/SignUpPage/index.tsx:52
+#: assets/js/pages/SignUpPage/index.tsx:53
 msgid "Get started in a minute. No credit card required."
 msgstr ""
 
@@ -11855,7 +11867,7 @@ msgid "Go back to company selection"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:150
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:148
 msgid "Go to Customize → Connectors. Select + Add, then Add custom connector."
 msgstr ""
 
@@ -12399,7 +12411,7 @@ msgstr ""
 
 #.elixir
 #.frontend
-#: assets/js/pages/LoginPage/index.tsx:41
+#: assets/js/pages/LoginPage/index.tsx:49
 #: lib/operately_web/api/cli_auth.ex:36
 msgid "Invalid email or password"
 msgstr ""
@@ -13988,12 +14000,12 @@ msgid "Name is required"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:156
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:154
 msgid "Name it Operately and paste this server URL. Continue with the detected OAuth settings and choose Sign in now."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:138
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:136
 msgid "Name it Operately, paste this server URL, and choose OAuth. Review the prompt, then select Create as a plugin."
 msgstr ""
 
@@ -14004,7 +14016,7 @@ msgid "Name of the company"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:236
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:234
 msgid "Name the server Operately and paste this URL."
 msgstr ""
 
@@ -14100,7 +14112,7 @@ msgstr ""
 
 #.frontend
 #: assets/js/pages/ProjectTemplateNewDocumentPage/index.tsx:42
-#: assets/js/pages/ResourceHubNewDocumentPage/page.tsx:57
+#: assets/js/pages/ResourceHubNewDocumentPage/page.tsx:64
 msgid "New Document"
 msgstr ""
 
@@ -15216,27 +15228,27 @@ msgid "Open %{name} preview"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:133
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:131
 msgid "Open ChatGPT"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:131
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:129
 msgid "Open ChatGPT plugins"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:151
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:149
 msgid "Open Claude"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:149
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:147
 msgid "Open Claude connectors"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:178
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:176
 msgid "Open Cursor’s MCP settings, find Operately, and select Connect to sign in."
 msgstr ""
 
@@ -15302,18 +15314,18 @@ msgid "Open tasks"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:230
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:228
 msgid "Open your client’s MCP settings"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:168
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:166
 msgid "Open ~/.cursor/mcp.json and add Operately to mcpServers. Keep any servers already listed."
 msgstr ""
 
 #.frontend
 #: ../turboui/src/InviteLinkJoinPage/index.tsx:50
-#: assets/js/pages/LoginPage/index.tsx:75
+#: assets/js/pages/LoginPage/index.tsx:83
 #: ee/assets/js/layouts/SaasAdminLayout.tsx:36
 msgid "Operately"
 msgstr ""
@@ -15391,7 +15403,7 @@ msgid "Or, <cancel>Cancel</cancel> or <discard>Discard draft</discard>"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/NewDocumentPage/index.tsx:145
+#: ../turboui/src/NewDocumentPage/index.tsx:166
 msgid "Or, <discard>Discard this document</discard>"
 msgstr ""
 
@@ -15583,8 +15595,8 @@ msgstr ""
 #.frontend
 #: ../turboui/src/Forms/Inputs.stories.tsx:67
 #: ../turboui/src/Forms/Inputs.stories.tsx:76
-#: assets/js/pages/LoginPage/index.tsx:132
-#: assets/js/pages/LoginPage/index.tsx:134
+#: assets/js/pages/LoginPage/index.tsx:150
+#: assets/js/pages/LoginPage/index.tsx:152
 #: assets/js/pages/ResetPasswordPage/index.tsx:74
 #: assets/js/pages/SetupPage/page.tsx:149
 #: assets/js/pages/SignUpWithEmailPage/index.tsx:221
@@ -15941,7 +15953,7 @@ msgid "Please confirm the package finished uploading and try again."
 msgstr ""
 
 #.frontend
-#: assets/js/pages/LoginPage/index.tsx:76
+#: assets/js/pages/LoginPage/index.tsx:84
 msgid "Please enter your details to sign in"
 msgstr ""
 
@@ -16281,6 +16293,11 @@ msgid "Privacy Settings"
 msgstr ""
 
 #.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:75
+msgid "Private copy saved."
+msgstr ""
+
+#.frontend
 #: ../turboui/src/SearchIndexAdminPage/index.tsx:202
 msgid "Processed"
 msgstr ""
@@ -16584,7 +16601,7 @@ msgid "Publish"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/index.tsx:91
+#: ../turboui/src/DocumentEditPage/index.tsx:102
 #: assets/js/pages/DiscussionEditPage/index.tsx:68
 msgid "Publish Now"
 msgstr ""
@@ -17449,6 +17466,11 @@ msgid "Restore failed"
 msgstr ""
 
 #.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:32
+msgid "Restore my edits"
+msgstr ""
+
+#.frontend
 #: ../turboui/src/StatusCustomization/components/DeletedStatusRow.tsx:68
 msgid "Restore status"
 msgstr ""
@@ -17817,13 +17839,13 @@ msgid "Run reconciliation"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:187
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:211
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:185
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:209
 msgid "Run this command in your terminal."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:197
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:195
 msgid "Run this command to open the authorization page in your browser."
 msgstr ""
 
@@ -17912,7 +17934,7 @@ msgstr ""
 #: ../turboui/src/AccountNotificationSettingsPage/index.tsx:155
 #: ../turboui/src/AccountSettingsPage/index.tsx:89
 #: ../turboui/src/CommentSection/CommentItem.tsx:397
-#: ../turboui/src/DocumentEditPage/index.tsx:83
+#: ../turboui/src/DocumentEditPage/index.tsx:94
 #: ../turboui/src/ProfileEditPage/index.tsx:142
 #: ../turboui/src/ProjectCheckInFormPage/index.tsx:446
 #: ../turboui/src/ProjectCheckInFormPage/index.tsx:456
@@ -17936,7 +17958,7 @@ msgid "Save annotation"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/NewDocumentPage/index.tsx:137
+#: ../turboui/src/NewDocumentPage/index.tsx:158
 #: ../turboui/src/ProjectCheckInFormPage/index.tsx:428
 #: ../turboui/src/ProjectCheckInFormPage/index.tsx:474
 #: assets/js/features/goals/GoalCheckIn/Form.tsx:120
@@ -17997,6 +18019,16 @@ msgstr ""
 #.frontend
 #: ../turboui/src/SpaceToolsConfigurationPage/index.tsx:100
 msgid "Save visibility"
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:76
+msgid "Saved in this browser only. Retrying…"
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:74
+msgid "Saving a private copy…"
 msgstr ""
 
 #.frontend
@@ -18255,7 +18287,7 @@ msgid "Select"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:132
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:130
 msgid "Select +, then Add custom MCP server."
 msgstr ""
 
@@ -18792,7 +18824,7 @@ msgid "Shows what needs to happen next for this work to progress."
 msgstr ""
 
 #.frontend
-#: assets/js/pages/LoginPage/index.tsx:70
+#: assets/js/pages/LoginPage/index.tsx:78
 msgid "Sign In"
 msgstr ""
 
@@ -18815,17 +18847,17 @@ msgid "Sign Up & Join %{companyName}"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/LoginPage/index.tsx:174
+#: assets/js/pages/LoginPage/index.tsx:203
 msgid "Sign in"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:121
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:119
 msgid "Sign in to Operately, choose your company if prompted, and review the permissions before authorizing."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:196
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:194
 msgid "Sign in with Codex"
 msgstr ""
 
@@ -18835,7 +18867,7 @@ msgid "Sign in with Google"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/SignUpPage/index.tsx:51
+#: assets/js/pages/SignUpPage/index.tsx:52
 #: assets/js/pages/SignUpWithEmailPage/index.tsx:191
 msgid "Sign up for Operately"
 msgstr ""
@@ -18976,7 +19008,7 @@ msgstr ""
 
 #.frontend
 #: assets/js/pages/InviteLinkJoinPage/index.tsx:54
-#: assets/js/pages/LoginPage/index.tsx:63
+#: assets/js/pages/LoginPage/index.tsx:71
 msgid "Something went wrong while joining. Please try again."
 msgstr ""
 
@@ -19181,7 +19213,7 @@ msgid "Start"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:221
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:219
 msgid "Start Claude Code, run /mcp, and select Operately to authenticate."
 msgstr ""
 
@@ -20951,6 +20983,11 @@ msgid "This company will stay on its current paid plan until the end of the curr
 msgstr ""
 
 #.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:29
+msgid "This document changed after your last edit. Restoring your edits will replace the text in this editor."
+msgstr ""
+
+#.frontend
 #: assets/js/pages/AccountChangeEmailPage/index.tsx:88
 msgid "This email is already registered. Use a different address."
 msgstr ""
@@ -21454,18 +21491,18 @@ msgid "Title in the company"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/index.tsx:26
+#: ../turboui/src/DocumentEditPage/index.tsx:28
 #: ../turboui/src/FileEditPage/index.tsx:24
 #: ../turboui/src/LinkEditPage/index.tsx:24
 #: ../turboui/src/LinkNewPage/index.tsx:28
-#: ../turboui/src/NewDocumentPage/index.tsx:61
+#: ../turboui/src/NewDocumentPage/index.tsx:66
 msgid "Title is required"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/index.tsx:49
+#: ../turboui/src/DocumentEditPage/index.tsx:58
 #: ../turboui/src/FileEditPage/index.tsx:43
-#: ../turboui/src/NewDocumentPage/index.tsx:82
+#: ../turboui/src/NewDocumentPage/index.tsx:91
 #: ../turboui/src/TemplateDiscussionForm/index.tsx:51
 #: assets/js/features/DiscussionForm/Form.tsx:18
 #: assets/js/pages/GoalDiscussionEditPage/index.tsx:36
@@ -22298,17 +22335,17 @@ msgid "Use Left and Right to focus selected values. Press Backspace to remove th
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:264
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:262
 msgid "Use Operately to show my overdue tasks and what’s due this week."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:272
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:270
 msgid "Use Operately to show which goals are off track, who owns them, and why."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:268
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:266
 msgid "Use Operately to summarize last week’s project progress and blockers."
 msgstr ""
 
@@ -23180,9 +23217,9 @@ msgid "Write down the next steps..."
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/index.tsx:54
+#: ../turboui/src/DocumentEditPage/index.tsx:64
 #: ../turboui/src/FileEditPage/index.tsx:47
-#: ../turboui/src/NewDocumentPage/index.tsx:87
+#: ../turboui/src/NewDocumentPage/index.tsx:97
 #: assets/js/features/DiscussionForm/Form.tsx:26
 #: assets/js/features/goals/GoalCheckIn/Form.tsx:378
 #: assets/js/pages/GoalReopenPage/useForm.tsx:23
@@ -23673,6 +23710,11 @@ msgid_plural "Your drafts (%{count})"
 msgstr[0] ""
 msgstr[1] ""
 
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:72
+msgid "Your edits will be autosaved privately."
+msgstr ""
+
 #.elixir
 #: lib/operately_email/templates/email_changed.html.eex:1
 msgid "Your email address has changed"
@@ -23720,6 +23762,11 @@ msgstr ""
 #: lib/operately_email/templates/company_member_converted_to_guest.html.eex:6
 #: lib/operately_email/templates/company_member_converted_to_guest.text.eex:3
 msgid "Your team-member permissions were removed. You can still sign in and access the work you are explicitly invited to."
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:73
+msgid "Your unsaved edits were restored."
 msgstr ""
 
 #.elixir
@@ -24465,8 +24512,8 @@ msgid "on"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/JoinPage/index.tsx:163
-#: assets/js/pages/LoginPage/index.tsx:185
+#: assets/js/pages/JoinPage/index.tsx:178
+#: assets/js/pages/LoginPage/index.tsx:214
 msgid "or"
 msgstr ""
 
@@ -24792,12 +24839,12 @@ msgid "yearly"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:257
+#: ../turboui/src/AccountMcpConnectionsPage/McpSetupInstructions.tsx:255
 msgid "your AI client"
 msgstr ""
 
 #.frontend
-#: assets/js/pages/LoginPage/index.tsx:111
+#: assets/js/pages/LoginPage/index.tsx:129
 msgid "your@email.com"
 msgstr ""
 
