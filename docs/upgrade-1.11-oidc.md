@@ -21,6 +21,8 @@ The JSON field `content` holds the local body. The field `baseContent` holds the
 
 - Edit the title and format some text in a Docs & Files document. Wait for “Private copy saved.” Open the editor as the same person in a second browser. Confirm both edits reappear. A different editor should see the shared version. Check that no activity, version or notification was created.
 - Disconnect the network after opening the editor. Make another change and wait for the browser-only indicator. Reconnect and check that the private copy saves. With storage denied and the network offline, expect a warning. Copy work out before leaving if autosave is unavailable.
+- If the first recovery request fails, edit while offline and reconnect. Check that the editor retrieves the server copy before sending new edits. If the copies differ, discard the browser copy and verify the server edits are still available. If the shared document also changed, expect a separate choice about the server copy.
+- Start a slow upload and edit the title and body. Check that the private copy includes those edits and any completed attachments. The pending attachment should appear in the copy only after upload finishes.
 - Try a new document at the hub root and in a folder. Each destination has a separate recovery copy. Saving, publishing or explicitly discarding should clear the corresponding recovery copy. A failed submission should retain it.
 - Change a published document from another account and try saving an older open edit. Expect a version conflict. Preserve your text before reloading. Review both copies before replacing the shared document.
 

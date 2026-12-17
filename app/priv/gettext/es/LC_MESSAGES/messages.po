@@ -6695,7 +6695,7 @@ msgid "Automatic"
 msgstr "Automático"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:68
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:79
 msgid "Autosave unavailable. Copy your work before leaving this page."
 msgstr "El guardado automático no está disponible. Copia tu trabajo antes de salir de esta página."
 
@@ -9808,7 +9808,7 @@ msgid "Discard draft"
 msgstr "Descartar borrador"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:38
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:49
 #: ../turboui/src/DocumentEditPage/index.tsx:109
 msgid "Discard my edits"
 msgstr "Descartar mis cambios"
@@ -10489,6 +10489,11 @@ msgstr "Edición bloqueada después de 3 días"
 #: ../turboui/src/ProjectCheckInFormPage/index.tsx:194
 msgid "Editing the Check-In from <date/>"
 msgstr "Edición del check-in del <date/>"
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:34
+msgid "Edits in this browser"
+msgstr "Cambios en este navegador"
 
 #.frontend
 #: ../turboui/src/CompanyBillingPage/viewModel.ts:147
@@ -16522,9 +16527,14 @@ msgid "Privacy Settings"
 msgstr "Configuración de visibilidad"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:75
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:86
 msgid "Private copy saved."
 msgstr "Se guardó una copia privada."
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:34
+msgid "Private edits on the server"
+msgstr "Cambios privados en el servidor"
 
 #.frontend
 #: ../turboui/src/SearchIndexAdminPage/index.tsx:202
@@ -17717,7 +17727,7 @@ msgid "Restore failed"
 msgstr "Restauración fallida"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:32
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:46
 msgid "Restore my edits"
 msgstr "Restaurar mis cambios"
 
@@ -17768,6 +17778,11 @@ msgstr "Tablero de tareas desarchivado"
 #: assets/js/features/activities/CompanyMemberRestoring/index.tsx:65
 msgid "Restored your account"
 msgstr "Restauró tu cuenta"
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:39
+msgid "Restoring these edits replaces your private server copy. Discarding them keeps the server copy."
+msgstr "Al restaurar estos cambios, se reemplazará tu copia privada en el servidor. Si los descartas, se conservará la copia del servidor."
 
 #.frontend
 #: ../turboui/src/DocumentVersionHistoryPage/index.tsx:142
@@ -18283,12 +18298,12 @@ msgid "Save visibility"
 msgstr "Guardar visibilidad"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:76
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:87
 msgid "Saved in this browser only. Retrying…"
 msgstr "Se guardó solo en este navegador. Reintentando…"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:74
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:85
 msgid "Saving a private copy…"
 msgstr "Guardando una copia privada…"
 
@@ -21300,7 +21315,7 @@ msgid "This company will stay on its current paid plan until the end of the curr
 msgstr "Esta empresa permanecerá en su plan de pago actual hasta el final del período de facturación actual."
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:29
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:40
 msgid "This document changed after your last edit. Restoring your edits will replace the text in this editor."
 msgstr "Este documento cambió después de tu última edición. Si restauras tus cambios, se reemplazará el texto de este editor."
 
@@ -24054,7 +24069,7 @@ msgstr[0] "Tus borradores (%{count})"
 msgstr[1] "Tus borradores (%{count})"
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:72
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:83
 msgid "Your edits will be autosaved privately."
 msgstr "Tus cambios se guardarán automáticamente en una copia privada."
 
@@ -24108,7 +24123,7 @@ msgid "Your team-member permissions were removed. You can still sign in and acce
 msgstr "Se retiraron tus permisos de miembro del equipo. Aún puedes iniciar sesión y acceder al trabajo al que recibas una invitación explícita."
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:73
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:84
 msgid "Your unsaved edits were restored."
 msgstr "Se restauraron tus cambios sin guardar."
 

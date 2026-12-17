@@ -6629,7 +6629,7 @@ msgid "Automatic"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:68
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:79
 msgid "Autosave unavailable. Copy your work before leaving this page."
 msgstr ""
 
@@ -9686,7 +9686,7 @@ msgid "Discard draft"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:38
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:49
 #: ../turboui/src/DocumentEditPage/index.tsx:109
 msgid "Discard my edits"
 msgstr ""
@@ -10355,6 +10355,11 @@ msgstr ""
 #.frontend
 #: ../turboui/src/ProjectCheckInFormPage/index.tsx:194
 msgid "Editing the Check-In from <date/>"
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:34
+msgid "Edits in this browser"
 msgstr ""
 
 #.frontend
@@ -16293,8 +16298,13 @@ msgid "Privacy Settings"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:75
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:86
 msgid "Private copy saved."
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:34
+msgid "Private edits on the server"
 msgstr ""
 
 #.frontend
@@ -17466,7 +17476,7 @@ msgid "Restore failed"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:32
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:46
 msgid "Restore my edits"
 msgstr ""
 
@@ -17516,6 +17526,11 @@ msgstr ""
 #.frontend
 #: assets/js/features/activities/CompanyMemberRestoring/index.tsx:65
 msgid "Restored your account"
+msgstr ""
+
+#.frontend
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:39
+msgid "Restoring these edits replaces your private server copy. Discarding them keeps the server copy."
 msgstr ""
 
 #.frontend
@@ -18022,12 +18037,12 @@ msgid "Save visibility"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:76
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:87
 msgid "Saved in this browser only. Retrying…"
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:74
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:85
 msgid "Saving a private copy…"
 msgstr ""
 
@@ -20983,7 +20998,7 @@ msgid "This company will stay on its current paid plan until the end of the curr
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:29
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:40
 msgid "This document changed after your last edit. Restoring your edits will replace the text in this editor."
 msgstr ""
 
@@ -23711,7 +23726,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:72
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:83
 msgid "Your edits will be autosaved privately."
 msgstr ""
 
@@ -23765,7 +23780,7 @@ msgid "Your team-member permissions were removed. You can still sign in and acce
 msgstr ""
 
 #.frontend
-#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:73
+#: ../turboui/src/DocumentEditPage/DocumentRecovery.tsx:84
 msgid "Your unsaved edits were restored."
 msgstr ""
 
