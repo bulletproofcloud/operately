@@ -4,6 +4,38 @@ defmodule OperatelyEmail.RichTextExcerptTest do
   alias OperatelyEmail.RichTextExcerpt
   alias Operately.Support.RichText
 
+  test "localizes unnamed files in email excerpts without changing search text" do
+    table = %{"type" => "table", "content" => [%{"content" => [%{"content" => [%{"type" => "paragraph", "content" => [%{"type" => "blob", "attrs" => %{}}]}]}]}]}
+    content = %{"type" => "doc", "content" => [table]}
+
+    Gettext.with_locale(OperatelyWeb.Gettext, "pt_BR", fn ->
+      assert RichTextExcerpt.excerpt(content).text == "Arquivo"
+      assert Operately.RichContent.Table.to_plain_text(table) == "File"
+    end)
+  end
+
+  @table_fixtures "test/fixtures/rich_text/tables.json" |> File.read!() |> Jason.decode!()
+
+  for fixture <- @table_fixtures do
+    @fixture fixture
+    test "flattens tables before shortening excerpts: #{fixture["name"]}" do
+      table = Enum.at(@fixture["document"]["content"], 1)
+      source = %{"type" => "doc", "content" => [table]}
+      expected = @fixture["tableText"] |> String.replace("\n", " / ")
+      full = RichTextExcerpt.excerpt(source, limit: 10_000)
+      assert full.text == String.trim(expected)
+      refute full.html =~ "<table"
+      refute full.html =~ "<td"
+
+      shortened = RichTextExcerpt.excerpt(Jason.encode!(source), limit: 12)
+      if String.length(expected) > 12 do
+        assert shortened.text == String.slice(expected, 0, 12) <> "..."
+      end
+      refute shortened.html =~ "<table"
+      assert Enum.at(@fixture["document"]["content"], 1) == table
+    end
+  end
+
   test "excerpt/2 truncates plain text content" do
     content = RichText.rich_text("abcdefghijklmnopqrstuvwxyz")
 

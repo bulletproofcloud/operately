@@ -1,6 +1,6 @@
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 
-import Api from "@/api";
 import * as Billing from "@/models/billing";
 import * as Companies from "@/models/companies";
 import * as Permissions from "@/models/permissions";
@@ -9,33 +9,16 @@ import { PageModule } from "@/routes/types";
 import { includesId, usePaths } from "@/routes/paths";
 import { useNavigate, useSearchParams } from "react-router";
 import { CompanyAdminAddPeoplePage, InviteMemberForm, showErrorToast } from "turboui";
+import i18n, { translationText } from "@/i18n";
+import { validateEmail } from "@/features/auth/validateEmail";
 
-import * as Pages from "@/components/Pages";
+import { loader, useLoadedData } from "./loader";
 import { useMe } from "@/contexts/CurrentCompanyContext";
 export default { name: "CompanyAdminAddPeoplePage", loader, Page } as PageModule;
 
-interface LoaderResult {
-  company: Companies.Company;
-  ownerIds: string[];
-}
-
-async function loader(): Promise<LoaderResult> {
-  const company = await Companies.getCompany({ includeOwners: true, includePermissions: true }).then(
-    (res) => res.company,
-  );
-
-  if (!company.permissions?.isAdmin) {
-    throw new Response("Not Found", { status: 404 });
-  }
-
-  return {
-    company: company,
-    ownerIds: company.owners?.map((owner) => owner.id) || [],
-  };
-}
-
 function Page() {
-  const { company, ownerIds } = Pages.useLoadedData<LoaderResult>();
+  const { t } = useTranslation();
+  const { company, ownerIds } = useLoadedData();
   const navigate = useNavigate();
   const paths = usePaths();
   const me = useMe();
@@ -50,14 +33,14 @@ function Page() {
     memberTypeParam === "outside_collaborator" ? "outside_collaborator" : "team_member";
   const viewerRole: Billing.BillingLimitViewerRole = includesId(ownerIds, me?.id) ? "owner" : "company_admin";
 
-  const [grantAccess, { loading: isGrantingAccess }] = Permissions.useGrantResourceAccess();
+  const { mutateAsync: grantAccess, isPending: isGrantingAccess } = Permissions.useGrantResourceAccess();
 
   const navigationItems = React.useMemo(
     () => [
-      { to: paths.companyAdminPath(), label: "Company Administration" },
-      { to: paths.companyManagePeoplePath(), label: "Manage Team Members" },
+      { to: paths.companyAdminPath(), label: t("Company Administration") },
+      { to: paths.companyManagePeoplePath(), label: t("Manage Team Members") },
     ],
-    [paths],
+    [paths, t],
   );
 
   const handleFormChange = React.useCallback((field: InviteMemberForm.Field, value: string) => {
@@ -104,7 +87,7 @@ function Page() {
     onCancel: handleCancel,
     onInviteAnother: handleInviteAnother,
     onGoBack: handleGoBack,
-    goBackLabel: "Back" as const,
+    goBackLabel: t("Back"),
     isSubmitting,
     memberType,
     spaces,
@@ -136,8 +119,9 @@ function useInviteSubmit(
   setLimitGuidance: React.Dispatch<React.SetStateAction<Billing.BillingLimitGuidance | null>>,
   setState: React.Dispatch<React.SetStateAction<CompanyAdminAddPeoplePage.PageState>>,
 ) {
-  const [add] = Companies.useAddCompanyMember();
-  const [inviteGuest] = Api.companies.useInviteGuest();
+  const loadCollaboratorResources = Companies.useLoadCollaboratorResources();
+  const { mutateAsync: add } = Companies.useAddCompanyMember();
+  const { mutateAsync: inviteGuest } = Companies.useInviteGuest();
 
   const [spaces, setSpaces] = React.useState<CompanyAdminAddPeoplePage.ResourceOption[]>([]);
   const [goals, setGoals] = React.useState<CompanyAdminAddPeoplePage.ResourceOption[]>([]);
@@ -167,17 +151,11 @@ function useInviteSubmit(
 
       const personId = res.personId || "";
 
-      // Load resources for the access granting form (only for outside collaborators)
       if (memberType === "outside_collaborator") {
-        const [spacesData, goalsData, projectsData] = await Promise.all([
-          Api.spaces.list({}),
-          Api.goals.list({ includeSpace: true }),
-          Api.projects.list({}),
-        ]);
-
-        setSpaces((spacesData.spaces || []).map((s) => ({ id: s.id, name: s.name })));
-        setGoals((goalsData.goals || []).map((g) => ({ id: g.id, name: g.name })));
-        setProjects((projectsData.projects || []).map((p) => ({ id: p.id, name: p.name })));
+        const resources = await loadCollaboratorResources();
+        setSpaces(resources.spaces);
+        setGoals(resources.goals);
+        setProjects(resources.projects);
       }
 
       if (res.newAccount && res.inviteLink?.token) {
@@ -202,20 +180,21 @@ function useInviteSubmit(
         return;
       }
 
-      const data = (e as any)?.response?.data;
-      const message = typeof data?.message === "string" ? data.message : null;
-      if (message) {
-        const lower = message.toLowerCase();
+      const serverError = extractServerError(e);
+      if (serverError) {
+        const { field, message } = serverError;
         const nextErrors: InviteMemberForm.Errors = {};
 
-        if (lower.includes("email")) nextErrors.email = message;
-        if (lower.includes("name")) nextErrors.fullName = message;
+        if (field === "email") nextErrors.email = message;
+        if (field === "full_name") nextErrors.fullName = message;
 
         if (Object.keys(nextErrors).length > 0) {
           setErrors(nextErrors);
         } else {
           showErrorToast(
-            memberType === "outside_collaborator" ? "Unable to invite collaborator" : "Unable to add team member",
+            memberType === "outside_collaborator"
+              ? i18n.t("Unable to invite collaborator")
+              : i18n.t("Unable to add team member"),
             message,
           );
         }
@@ -229,6 +208,7 @@ function useInviteSubmit(
     isSubmitting,
     memberType,
     paths,
+    loadCollaboratorResources,
     setErrors,
     setLimitGuidance,
     setState,
@@ -243,20 +223,33 @@ function useInviteSubmit(
 }
 function validateInvite(values: InviteMemberForm.Values): InviteMemberForm.Errors {
   const errors: InviteMemberForm.Errors = {};
+  const name = values.fullName.trim();
+  const email = values.email.trim();
 
-  if (values.fullName.length < 1) {
-    errors.fullName = "Name is required";
+  if (!name) {
+    errors.fullName = translationText(i18n.t("Name is required"));
+  } else if (name.length < 3) {
+    errors.fullName = translationText(i18n.t("Must be at least {{minLength}} characters long", { minLength: 3 }));
+  } else if (Array.from(name).length > 255) {
+    errors.fullName = translationText(i18n.t("Must be at most {{maxLength}} characters long", { maxLength: 255 }));
   }
 
-  if (values.email.length < 1) {
-    errors.email = "Email is required";
-  } else if (!values.email.includes("@")) {
-    errors.email = "Enter a valid email address";
-  }
-
-  if (values.title.length < 1) {
-    errors.title = "Title is required";
+  if (!email) {
+    errors.email = translationText(i18n.t("Email is required"));
+  } else if (!validateEmail(email)) {
+    errors.email = translationText(i18n.t("Enter a valid email address"));
   }
 
   return errors;
+}
+
+function extractServerError(error: unknown): { message: string; field: unknown } | null {
+  if (!error || typeof error !== "object" || !("response" in error)) return null;
+  const response = error.response;
+  if (!response || typeof response !== "object" || !("data" in response)) return null;
+  const data = response.data;
+  if (!data || typeof data !== "object" || !("message" in data) || typeof data.message !== "string") return null;
+  const details = "details" in data ? data.details : null;
+  const field = details && typeof details === "object" && "field" in details ? details.field : null;
+  return { message: data.message, field };
 }

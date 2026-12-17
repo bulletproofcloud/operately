@@ -1,80 +1,78 @@
+import { useSpaceToolManagement } from "./useSpaceToolManagement";
+import type { ToolAction } from "turboui";
+import type { TaskBoardSummary, ResourceHubSummary } from "@/api";
+import axios from "axios";
+
 import * as React from "react";
 
-import Api from "@/api";
-import * as Pages from "@/components/Pages";
 import * as Spaces from "@/models/spaces";
-import * as Companies from "@/models/companies";
 
 import { PageModule } from "@/routes/types";
 import { usePaths } from "@/routes/paths";
-import { useCompanyLoaderData } from "@/routes/useCompanyLoaderData";
 import { useNavigate } from "react-router";
 
-import { SpaceToolsConfigurationPage } from "turboui";
+import { SpaceToolsConfigurationPage, showErrorToast } from "turboui";
+import { useTranslation } from "react-i18next";
+
+import { loader, useLoadedData } from "./loader";
 
 export default { name: "SpaceToolsConfigurationPage", loader, Page } as PageModule;
 
-interface LoaderResult {
-  space: Spaces.Space;
-  tools: Spaces.SpaceTools;
-}
-
-async function loader({ params }): Promise<LoaderResult> {
-  const [space, tools] = await Promise.all([
-    Spaces.getSpace({ id: params.id }),
-    Spaces.listSpaceTools({ spaceId: params.id }).then((data) => data.tools),
-  ]);
-
-  return { space, tools };
-}
-
 function Page() {
+  const { spaceId, space, tools, boards, hubs } = useLoadedData();
+
+  // The route ID stays stable when a background rename changes the returned space slug.
+  return <ToolsForm key={spaceId} space={space} loadedTools={tools} boards={boards} hubs={hubs} />;
+}
+
+function ToolsForm({
+  space,
+  loadedTools,
+  boards,
+  hubs,
+}: {
+  space: Spaces.Space;
+  loadedTools: Spaces.SpaceTools;
+  boards: TaskBoardSummary[];
+  hubs: ResourceHubSummary[];
+}) {
+  const { t } = useTranslation();
   const paths = usePaths();
   const navigate = useNavigate();
-  const { company } = useCompanyLoaderData();
-  const { space, tools: loadedTools } = Pages.useLoadedData() as LoaderResult;
+  const { mutateAsync: updateTools, isPending } = Spaces.useUpdateSpaceTools();
 
-  const kpisEnabled = Companies.hasFeature(company, "space_kpis");
+  const management = useSpaceToolManagement(space.id);
+  const handleToolAction = async (action: ToolAction) => {
+    try {
+      await management.mutateAsync(action);
+      return true;
+    } catch (error) {
+      const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      showErrorToast(t("Could not update space tools"), typeof message === "string" ? message : t("Please try again."));
+      return false;
+    }
+  };
 
-  const [tools, setTools] = React.useState<SpaceToolsConfigurationPage.ToolSettings>({
+  const [tools, setTools] = React.useState<SpaceToolsConfigurationPage.ToolSettings>(() => ({
     discussionsEnabled: loadedTools.discussionsEnabled,
     resourceHubEnabled: loadedTools.resourceHubEnabled,
     tasksEnabled: loadedTools.tasksEnabled,
     kpisEnabled: loadedTools.kpisEnabled,
     templatesEnabled: loadedTools.templatesEnabled,
-  });
-
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  }));
 
   const handleSave = React.useCallback(async () => {
-    setIsSubmitting(true);
-
     try {
-      await Api.spaces.updateTools({
+      await updateTools({
         spaceId: space.id,
-        tools: {
-          discussionsEnabled: tools.discussionsEnabled,
-          resourceHubEnabled: tools.resourceHubEnabled,
-          tasksEnabled: tools.tasksEnabled,
-          kpisEnabled: tools.kpisEnabled,
-          templatesEnabled: tools.templatesEnabled,
-        },
+        tools,
       });
 
       navigate(paths.spacePath(space.id));
-    } finally {
-      setIsSubmitting(false);
+    } catch {
+      showErrorToast(t("Could not save tool settings"), t("Please try again."));
     }
-  }, [
-    navigate,
-    paths,
-    space.id,
-    tools.discussionsEnabled,
-    tools.resourceHubEnabled,
-    tools.tasksEnabled,
-    tools.kpisEnabled,
-    tools.templatesEnabled,
-  ]);
+  }, [navigate, paths, space.id, tools, updateTools, t]);
 
   const handleCancel = React.useCallback(() => {
     navigate(paths.spacePath(space.id));
@@ -82,14 +80,19 @@ function Page() {
 
   return (
     <SpaceToolsConfigurationPage
-      title={["Configure tools", space.name]}
+      title={[t("Configure tools"), space.name]}
       navigation={[{ label: space.name, to: paths.spacePath(space.id) }]}
       tools={tools}
       onToolsChange={setTools}
       onSave={handleSave}
       onCancel={handleCancel}
-      isSubmitting={isSubmitting}
-      showKpis={kpisEnabled}
+      isSubmitting={isPending}
+      management={{
+        boards,
+        hubs,
+        canEdit: space.permissions?.canEdit ?? false,
+        onAction: handleToolAction,
+      }}
     />
   );
 }

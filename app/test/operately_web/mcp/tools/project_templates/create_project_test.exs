@@ -8,6 +8,17 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateProjectTest do
   alias OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateProject
   alias OperatelyWeb.Paths
 
+  test "call/2 rejects an oversized project name" do
+    ctx = setup_ctx()
+    assert CreateProject.definition().input_schema["properties"]["name"]["maxLength"] == 255
+
+    assert {:error, :bad_request, message} =
+             CreateProject.call(ToolConnHelper.conn(ctx), Map.put(create_args(ctx), "name", String.duplicate("a", 256)))
+
+    assert message =~ "255"
+    assert Operately.Repo.aggregate(Project, :count) == 0
+  end
+
   test "call/2 creates a project from a template" do
     ctx = setup_ctx()
 
@@ -40,7 +51,6 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateProjectTest do
   defp setup_ctx do
     %{}
     |> Factory.setup()
-    |> Factory.enable_feature("project_templates")
     |> Factory.add_space(:space)
     |> Factory.add_project_template(:template, :space, name: "Launch template", duration_days: 30)
   end

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useState } from "react";
 import { IconFileText, IconGripVertical, IconMessageCircle } from "../../icons";
 import { DateField } from "../../DateField";
@@ -16,6 +17,7 @@ import {
 import { useShortcutFieldFocusRestore } from "../hooks/useShortcutFieldFocusRestore";
 
 interface CardProps {
+  draggingDisabled?: boolean;
   task: TaskBoard.Task;
   containerId: string;
   index: number;
@@ -30,6 +32,7 @@ interface CardProps {
 }
 
 export function Card({
+  draggingDisabled = false,
   task,
   containerId,
   index,
@@ -42,12 +45,14 @@ export function Card({
   onTaskClick,
   selected = false,
 }: CardProps) {
+  const { t } = useTranslation();
   const [currentAssignees, setCurrentAssignees] = useState<TaskBoard.Person[]>(task.assignees || []);
   const [currentDueDate, setCurrentDueDate] = useState<DateField.ContextualDate | null>(task.dueDate || null);
   const [currentDueOffsetDays, setCurrentDueOffsetDays] = useState<number | null>(task.dueOffsetDays ?? null);
   const [assigneeFieldOpen, setAssigneeFieldOpen] = useState(false);
   const [dueDateFieldOpen, setDueDateFieldOpen] = useState(false);
   const { ref, isDragging, closestEdge } = useSortableItem({
+    disabled: draggingDisabled,
     itemId: task.id,
     index,
     containerId,
@@ -169,11 +174,12 @@ export function Card({
     <div
       ref={ref as React.RefObject<HTMLDivElement>}
       className={classNames(
-        "relative rounded-lg border bg-surface-base px-3.5 py-3 shadow-xs group w-full cursor-grab focus-visible:outline-none transition-[border-color,box-shadow] hover:border-surface-outline hover:shadow-sm",
+        "relative rounded-lg border bg-surface-base px-3.5 py-3 shadow-xs group w-full focus-visible:outline-none transition-[border-color,box-shadow] hover:border-surface-outline hover:shadow-sm",
         selected
           ? "border-brand-1 bg-[rgba(224,242,254,0.75)] shadow-[inset_0_0_0_2px_var(--color-brand-1)] dark:bg-[rgba(37,99,235,0.20)]"
           : "border-surface-subtle dark:border-stroke-base",
         {
+          "cursor-grab": !draggingDisabled,
           "opacity-60": isDimmed,
           "cursor-grabbing": isDragging,
         },
@@ -186,11 +192,13 @@ export function Card({
     >
       {dropIndicatorEdge && <DropIndicator edge={dropIndicatorEdge} />}
       <div className="flex items-start gap-2">
-        <IconGripVertical
-          size={16}
-          className="mt-0.5 flex-shrink-0 text-content-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-          aria-hidden="true"
-        />
+        {!draggingDisabled && (
+          <IconGripVertical
+            size={16}
+            className="mt-0.5 flex-shrink-0 text-content-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            aria-hidden="true"
+          />
+        )}
         <div className="flex-1 min-w-0 flex flex-col gap-2">
           <div onMouseDown={stopDragFromInteractive}>
             <div
@@ -211,7 +219,7 @@ export function Card({
               {shouldShowDescriptionIndicator && (
                 <span
                   className="inline-flex items-center gap-1"
-                  title="Has description"
+                  title={t("Has description")}
                   data-test-id="description-indicator"
                 >
                   <IconFileText size={14} />
@@ -219,7 +227,11 @@ export function Card({
               )}
 
               {shouldShowCommentsIndicator && (
-                <span className="inline-flex items-center gap-1" title="Has comments" data-test-id="comments-indicator">
+                <span
+                  className="inline-flex items-center gap-1"
+                  title={t("Has comments")}
+                  data-test-id="comments-indicator"
+                >
                   <IconMessageCircle size={14} />
                   {shouldShowCommentCount && <span>{task.commentCount}</span>}
                 </span>
@@ -234,7 +246,7 @@ export function Card({
                     onChange={onTaskDueOffsetDaysChange ? handleDueOffsetDaysChange : undefined}
                     variant="inline"
                     hideCalendarIcon={true}
-                    placeholder={hasDueDate ? "" : "Set when due"}
+                    placeholder={hasDueDate ? "" : t("Set when due")}
                     readonly={!onTaskDueOffsetDaysChange}
                     className={dateFieldClassName}
                     testId={createTestId("kanban-card-due-offset", task.id)}
@@ -248,7 +260,7 @@ export function Card({
                     variant="inline"
                     hideCalendarIcon={true}
                     showOverdueWarning={!task.status?.closed}
-                    placeholder={currentDueDate ? "" : "Set due date"}
+                    placeholder={currentDueDate ? "" : t("Set due date")}
                     readonly={!onTaskDueDateChange}
                     size="small"
                     calendarOnly

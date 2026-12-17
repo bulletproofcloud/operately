@@ -1,18 +1,30 @@
+import { useTaskArchiveChange } from "./useTaskArchiveChange";
 import * as React from "react";
 
-import Api, { type TaskStatus, type TasksCreateInput } from "@/api";
+import { type TaskStatus, type TasksCreateInput } from "@/api";
 import * as Milestones from "../milestones";
 import * as Tasks from "./index";
 
 import { compareIds, usePaths } from "@/routes/paths";
-import { PageCache } from "@/routes/PageCache";
 import { serializeContextualDate } from "../contextualDates";
 import * as Signals from "@/signals";
 
+import i18n, { translationText } from "@/i18n";
 import { DateField, showErrorToast, TaskBoard, TaskPage } from "turboui";
 import { serializeTaskDescription } from "./descriptionSerialization";
 import { applyTaskMove } from "./listOrdering";
 import { isTaskVisible, normalizeMilestonesOrderingState } from "./milestoneOrdering";
+import {
+  useCreateTask,
+  useDeleteTask,
+  useUpdateTaskAssignee,
+  useUpdateTaskDescription,
+  useUpdateTaskDueDate,
+  useUpdateTaskMilestoneAndOrdering,
+  useUpdateTaskName,
+  useUpdateTaskReminders,
+  useUpdateTaskStatus,
+} from "./taskLifecycle";
 
 interface TasksSnapshot {
   tasks: TaskBoard.Task[];
@@ -21,8 +33,8 @@ interface TasksSnapshot {
 
 interface Attrs {
   backendTasks: Tasks.Task[];
+  tasksLoaded?: boolean;
   projectId: string;
-  cacheKey: string;
   milestones: TaskBoard.Milestone[];
   setMilestones?: React.Dispatch<React.SetStateAction<TaskBoard.Milestone[]>>;
   refresh?: () => Promise<void>;
@@ -30,27 +42,40 @@ interface Attrs {
 
 export function useProjectTasksForTurboUi({
   backendTasks,
+  tasksLoaded = true,
   projectId,
-  cacheKey,
   milestones,
   setMilestones,
   refresh,
 }: Attrs) {
   const paths = usePaths();
+  const createTaskMutation = useCreateTask();
+  const updateTaskDueDateMutation = useUpdateTaskDueDate();
+  const updateTaskRemindersMutation = useUpdateTaskReminders();
+  const updateTaskAssigneeMutation = useUpdateTaskAssignee();
+  const updateTaskNameMutation = useUpdateTaskName();
+  const updateTaskDescriptionMutation = useUpdateTaskDescription();
+  const updateTaskStatusMutation = useUpdateTaskStatus();
+  const updateTaskMilestoneMutation = useUpdateTaskMilestoneAndOrdering();
+  const deleteTaskMutation = useDeleteTask("active");
   const [tasks, setTasks] = React.useState(Tasks.parseTasksForTurboUi(paths, backendTasks, { type: "project" }));
 
+  const [parsedBackendTasks, setParsedBackendTasks] = React.useState(backendTasks);
+
   React.useEffect(() => {
+    setParsedBackendTasks(backendTasks);
     setTasks(Tasks.parseTasksForTurboUi(paths, backendTasks, { type: "project" }));
   }, [backendTasks, paths]);
 
   React.useEffect(() => {
-    if (!setMilestones) return;
+    // Wait for the task query and its parsed state before pruning saved ordering.
+    if (!setMilestones || !tasksLoaded || parsedBackendTasks !== backendTasks) return;
 
     const normalized = normalizeMilestonesOrderingState(milestones, tasks);
     if (normalized !== milestones) {
-      setMilestones(normalized);
+      setMilestones((current) => normalizeMilestonesOrderingState(current, tasks));
     }
-  }, [milestones, setMilestones, tasks]);
+  }, [milestones, setMilestones, tasks, tasksLoaded, parsedBackendTasks, backendTasks]);
 
   const createSnapshot = React.useCallback(
     (): TasksSnapshot => ({
@@ -103,14 +128,6 @@ export function useProjectTasksForTurboUi({
     [setMilestones],
   );
 
-  const invalidateAndRefresh = React.useCallback(async () => {
-    PageCache.invalidate(cacheKey);
-
-    if (refresh) {
-      await refresh();
-    }
-  }, [cacheKey, refresh]);
-
   const createTask = async (task: TaskBoard.NewTaskPayload) => {
     const snapshot = createSnapshot();
     const tempId = `temp-${Date.now()}`;
@@ -152,7 +169,7 @@ export function useProjectTasksForTurboUi({
         input.status = backendStatus;
       }
 
-      const res = await Api.tasks.create(input);
+      const res = await createTaskMutation.mutateAsync(input);
 
       // Replace temporary task with real task
       const realTask = Tasks.parseTaskForTurboUi(paths, res.task, { type: "project" });
@@ -177,22 +194,22 @@ export function useProjectTasksForTurboUi({
         );
       }
 
-      await invalidateAndRefresh();
+      await refresh?.();
 
       return { success: true };
     } catch (e) {
       console.error("Failed to create task", e);
-      showErrorToast("Error", "Failed to create task");
+      showErrorToast(translationText(i18n.t("Error")), translationText(i18n.t("Failed to create task")));
       restoreSnapshot(snapshot);
       return { success: false };
     }
   };
 
   const updateTaskDueDate = async (taskId: string, dueDate: DateField.ContextualDate | null) => {
-    return Api.tasks
-      .updateDueDate({ taskId, dueDate: serializeContextualDate(dueDate), type: "project" })
+    return updateTaskDueDateMutation
+      .mutateAsync({ taskId, dueDate: serializeContextualDate(dueDate), type: "project" })
       .then(() => {
-        invalidateAndRefresh();
+        refresh?.();
 
         setTasks((prev) =>
           prev.map((t) => {
@@ -207,7 +224,7 @@ export function useProjectTasksForTurboUi({
       })
       .catch((e) => {
         console.error("Failed to update task due date", e);
-        showErrorToast("Error", "Failed to update task due date");
+        showErrorToast(i18n.t("Error"), i18n.t("Failed to update task due date"));
 
         return false;
       });
@@ -226,23 +243,27 @@ export function useProjectTasksForTurboUi({
     );
 
     try {
-      await Api.tasks.updateReminders({ taskId, reminders: Tasks.serializeTaskReminders(reminders), type: "project" });
-      await invalidateAndRefresh();
+      await updateTaskRemindersMutation.mutateAsync({
+        taskId,
+        reminders: Tasks.serializeTaskReminders(reminders),
+        type: "project",
+      });
+      await refresh?.();
 
       return true;
     } catch (e) {
       console.error("Failed to update task reminders", e);
-      showErrorToast("Error", "Failed to update task reminders");
+      showErrorToast(i18n.t("Error"), i18n.t("Failed to update task reminders"));
       restoreSnapshot(snapshot);
       return false;
     }
   };
 
   const updateTaskAssignee = async (taskId: string, assignees: TaskBoard.Person[]) => {
-    return Api.tasks
-      .updateAssignee({ taskId, assigneeIds: assignees.map((assignee) => assignee.id), type: "project" })
+    return updateTaskAssigneeMutation
+      .mutateAsync({ taskId, assigneeIds: assignees.map((assignee) => assignee.id), type: "project" })
       .then(() => {
-        invalidateAndRefresh();
+        refresh?.();
 
         setTasks((prev) =>
           prev.map((t) => {
@@ -257,7 +278,7 @@ export function useProjectTasksForTurboUi({
       })
       .catch((e) => {
         console.error("Failed to update task assignee", e);
-        showErrorToast("Error", "Failed to update task assignee");
+        showErrorToast(i18n.t("Error"), i18n.t("Failed to update task assignee"));
 
         return false;
       });
@@ -266,7 +287,10 @@ export function useProjectTasksForTurboUi({
   const updateTaskName = React.useCallback(
     async (taskId: string, title: string) => {
       if (title.trim() === "") {
-        showErrorToast("Task name cannot be empty", "Failed to update task name.");
+        showErrorToast(
+          translationText(i18n.t("Task name cannot be empty")),
+          translationText(i18n.t("Failed to update task name.")),
+        );
         return false;
       }
 
@@ -282,17 +306,17 @@ export function useProjectTasksForTurboUi({
       );
 
       try {
-        await Api.tasks.updateName({ taskId, name: title, type: "project" });
-        await invalidateAndRefresh();
+        await updateTaskNameMutation.mutateAsync({ taskId, name: title, type: "project" });
+        await refresh?.();
         return true;
       } catch (e) {
         console.error("Failed to update task name", e);
-        showErrorToast("Error", "Failed to update task name.");
+        showErrorToast(translationText(i18n.t("Error")), translationText(i18n.t("Failed to update task name.")));
         restoreSnapshot(snapshot);
         return false;
       }
     },
-    [createSnapshot, invalidateAndRefresh, restoreSnapshot],
+    [createSnapshot, refresh, restoreSnapshot],
   );
 
   const updateTaskDescription = React.useCallback(
@@ -310,17 +334,17 @@ export function useProjectTasksForTurboUi({
       );
 
       try {
-        await Api.tasks.updateDescription({ taskId, description: serialized, type: "project" });
-        await invalidateAndRefresh();
+        await updateTaskDescriptionMutation.mutateAsync({ taskId, description: serialized, type: "project" });
+        await refresh?.();
         return true;
       } catch (e) {
         console.error("Failed to update task description", e);
-        showErrorToast("Error", "Failed to update task description.");
+        showErrorToast(i18n.t("Error"), i18n.t("Failed to update task description."));
         restoreSnapshot(snapshot);
         return false;
       }
     },
-    [createSnapshot, invalidateAndRefresh, restoreSnapshot],
+    [createSnapshot, refresh, restoreSnapshot],
   );
 
   const updateTaskStatus = async (taskId: string, status: TaskBoard.Status | null) => {
@@ -338,7 +362,7 @@ export function useProjectTasksForTurboUi({
     );
 
     try {
-      const response = await Api.tasks.updateStatus({ taskId, status: backendStatus, type: "project" });
+      const response = await updateTaskStatusMutation.mutateAsync({ taskId, status: backendStatus, type: "project" });
 
       const updatedTask = Tasks.parseTaskForTurboUi(paths, response.task, { type: "project" });
       setTasks((prev) =>
@@ -349,12 +373,12 @@ export function useProjectTasksForTurboUi({
 
       updateMilestonesFromServer(response.updatedMilestone ?? null, null);
 
-      await invalidateAndRefresh();
+      await refresh?.();
 
       return true;
     } catch (e) {
       console.error("Failed to update task status", e);
-      showErrorToast("Error", "Failed to update task status");
+      showErrorToast(i18n.t("Error"), i18n.t("Failed to update task status"));
       restoreSnapshot(snapshot);
       return false;
     }
@@ -369,7 +393,7 @@ export function useProjectTasksForTurboUi({
 
       if (!taskToMove) {
         console.error("Task not found", taskId);
-        showErrorToast("Error", "Something went wrong");
+        showErrorToast(i18n.t("Error"), i18n.t("Something went wrong"));
         return false;
       }
 
@@ -412,7 +436,7 @@ export function useProjectTasksForTurboUi({
         );
       }
 
-      const res = await Api.tasks.updateMilestoneAndOrdering({
+      const res = await updateTaskMilestoneMutation.mutateAsync({
         taskId,
         milestoneId: normalizedMilestoneId,
         index: indexInMilestone,
@@ -420,12 +444,12 @@ export function useProjectTasksForTurboUi({
 
       updateMilestonesFromServer(null, res.updatedMilestones);
 
-      await invalidateAndRefresh();
+      await refresh?.();
 
       return true;
     } catch (e) {
       console.error("Failed to update task milestone", e);
-      showErrorToast("Error", "Failed to update task milestone");
+      showErrorToast(i18n.t("Error"), i18n.t("Failed to update task milestone"));
       restoreSnapshot(snapshot);
       return false;
     }
@@ -437,7 +461,7 @@ export function useProjectTasksForTurboUi({
 
     if (!taskToDelete) {
       console.error("Task not found", taskId);
-      showErrorToast("Error", "Something went wrong");
+      showErrorToast(i18n.t("Error"), i18n.t("Something went wrong"));
       return { success: false };
     }
 
@@ -462,23 +486,26 @@ export function useProjectTasksForTurboUi({
     }
 
     try {
-      const response = await Api.tasks.delete({ taskId, type: "project" });
+      const response = await deleteTaskMutation.mutateAsync({ taskId, type: "project" });
 
       updateMilestonesFromServer(response.updatedMilestone ?? null, null);
 
-      await invalidateAndRefresh();
+      await refresh?.();
       Signals.publish(Signals.LocalSignal.RefreshReviewCount);
 
       return { success: true };
     } catch (e) {
       console.error("Failed to delete task", e);
-      showErrorToast("Error", "Failed to delete task");
+      showErrorToast(i18n.t("Error"), i18n.t("Failed to delete task"));
       restoreSnapshot(snapshot);
       return { success: false };
     }
   };
 
+  const updateTaskArchive = useTaskArchiveChange(setTasks);
+
   return {
+    updateTaskArchive,
     tasks,
     setTasks,
     createTask,

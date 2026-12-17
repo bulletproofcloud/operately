@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.KpiEntryCommentedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias OperatelyWeb.Paths
@@ -15,7 +16,7 @@ defmodule OperatelyEmail.Emails.KpiEntryCommentedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: kpi.space.name, who: author, action: "commented on a KPI update: #{kpi.name}")
+    |> subject(gettext("(%{location}) %{author} commented on a KPI update: %{kpi_name}", location: kpi.space.name, author: Operately.People.Person.short_name(author), kpi_name: kpi.name))
     |> assign(:author, author)
     |> assign(:comment, comment)
     |> assign(:name, kpi.name)
@@ -35,7 +36,7 @@ defmodule OperatelyEmail.Emails.KpiEntryCommentedEmail do
       parent_id: parent.id,
       parent_type: parent.type,
       parent_name: parent.name,
-      headline: "commented on a KPI update for \"#{kpi.name}\"",
+      headline: gettext("commented on a KPI update for \"%{kpi_name}\"", kpi_name: kpi.name),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: Paths.space_kpi_path(company, kpi.space, kpi, comment) |> Paths.to_url(),

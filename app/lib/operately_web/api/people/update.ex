@@ -3,6 +3,7 @@ defmodule OperatelyWeb.Api.People.Update do
   Updates a person's profile information.
   """
 
+  use Gettext, backend: OperatelyWeb.Gettext
   use TurboConnect.Mutation
   use OperatelyWeb.Api.Helpers
 
@@ -11,7 +12,9 @@ defmodule OperatelyWeb.Api.People.Update do
   @updatable_fields_for_oneself [
     :full_name,
     :title,
+    :title_setup_pending,
     :timezone,
+    :language,
     :manager_id,
     :theme,
     :time_format,
@@ -28,7 +31,9 @@ defmodule OperatelyWeb.Api.People.Update do
     field :id, :id, null: false
     field? :full_name, :string, null: false
     field? :title, :string, null: false
+    field? :title_setup_pending, :boolean, null: false
     field? :timezone, :string, null: false
+    field? :language, :language, null: true
     field? :time_format, :time_format, null: false
     field? :manager_id, :id, null: true
     field? :theme, :string, null: false
@@ -75,6 +80,7 @@ defmodule OperatelyWeb.Api.People.Update do
         Map.take(inputs, @updatable_fields_for_oneself)
         |> normalize_display_preferences()
         |> normalize_notification_preferences()
+        |> stringify_language()
       else
         Map.take(inputs, @updatable_fields_for_others)
       end
@@ -117,13 +123,21 @@ defmodule OperatelyWeb.Api.People.Update do
     put_preferences(inputs, %{key => value})
   end
 
+  defp stringify_language(%{language: nil} = inputs), do: inputs
+
+  defp stringify_language(%{language: language} = inputs) when is_atom(language) do
+    %{inputs | language: Atom.to_string(language)}
+  end
+
+  defp stringify_language(inputs), do: inputs
+
   defp changeset_error_message(%Ecto.Changeset{} = changeset) do
     case Enum.find_value(changeset.errors, fn
            {:manager_id, {message, _}} -> message
            _ -> nil
          end) do
-      nil -> "Invalid profile update"
-      message -> message
+      nil -> gettext("Invalid profile update")
+      message -> Operately.I18n.ValidationErrors.translate({message, []})
     end
   end
 end

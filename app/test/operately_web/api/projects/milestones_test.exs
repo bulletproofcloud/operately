@@ -210,6 +210,25 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       assert task.milestone.id == Paths.milestone_id(ctx.milestone)
       assert task.milestone.title == ctx.milestone.title
     end
+
+    test "it includes comments_count for tasks", ctx do
+      ctx =
+        ctx
+        |> Factory.preload(:task1, :project)
+        |> Factory.add_comment(:comment1, :task1)
+        |> Factory.add_comment(:comment2, :task1)
+        |> Factory.log_in_person(:creator)
+
+      assert {200, res} = query(ctx.conn, [:projects, :list_milestone_tasks], %{
+        milestone_id: Paths.milestone_id(ctx.milestone)
+      })
+
+      task_with_comments = Enum.find(res.tasks, &(&1.id == Paths.task_id(ctx.task1)))
+      task_without_comments = Enum.find(res.tasks, &(&1.id == Paths.task_id(ctx.task2)))
+
+      assert task_with_comments.comments_count == 2
+      assert task_without_comments.comments_count == 0
+    end
   end
 
   describe "update kanban" do
@@ -226,7 +245,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       ctx = Factory.log_in_person(ctx, :creator)
 
       status_input =
-        Enum.find(ctx.project.task_statuses || [], fn s -> s.value == "in_progress" end)
+        Enum.find(Operately.Projects.Project.task_statuses(ctx.project) || [], fn s -> s.value == "in_progress" end)
         |> then(fn status ->
           status
           |> Map.from_struct()
@@ -257,7 +276,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       ctx = Factory.log_in_person(ctx, :creator)
 
       status_input =
-        Enum.find(ctx.project.task_statuses || [], fn s -> s.value == "in_progress" end)
+        Enum.find(Operately.Projects.Project.task_statuses(ctx.project) || [], fn s -> s.value == "in_progress" end)
         |> then(fn status ->
           status
           |> Map.from_struct()
@@ -289,7 +308,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
         |> Factory.log_in_person(:creator)
 
       status_input =
-        Enum.find(ctx.project.task_statuses || [], fn s -> s.value == "in_progress" end)
+        Enum.find(Operately.Projects.Project.task_statuses(ctx.project) || [], fn s -> s.value == "in_progress" end)
         |> then(fn status ->
           status
           |> Map.from_struct()
@@ -336,7 +355,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
         |> Factory.log_in_person(:creator)
 
       status_input =
-        Enum.find(ctx.project.task_statuses || [], fn s -> s.value == "in_progress" end)
+        Enum.find(Operately.Projects.Project.task_statuses(ctx.project) || [], fn s -> s.value == "in_progress" end)
         |> then(fn status ->
           status
           |> Map.from_struct()
@@ -390,7 +409,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
         |> Factory.log_in_person(:creator)
 
       status_input =
-        Enum.find(ctx.project.task_statuses || [], fn s -> s.value == "in_progress" end)
+        Enum.find(Operately.Projects.Project.task_statuses(ctx.project) || [], fn s -> s.value == "in_progress" end)
         |> then(fn status ->
           status
           |> Map.from_struct()
@@ -915,7 +934,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       assert 0 == notifications_count(action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 1 == notifications_count(action: action)
@@ -958,7 +977,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       assert 0 == notifications_count(action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 2 == notifications_count(action: action)
@@ -987,7 +1006,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       action = "milestone_due_date_updating"
       activity = get_activity(milestone: ctx.milestone, action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
 
       # Creator should not receive notification even though they're subscribed
       assert notifications_count(action: action) == 0
@@ -1024,7 +1043,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       action = "milestone_due_date_updating"
       activity = get_activity(milestone: ctx.milestone, action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
 
       assert notifications_count(action: action) == 0
       assert fetch_notifications(activity.id, action: action) == []
@@ -1044,7 +1063,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       activity = get_activity(milestone: ctx.milestone, action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert notifications_count(action: action) == 1
@@ -1393,7 +1412,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       assert 0 == notifications_count(action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 1 == notifications_count(action: action)
@@ -1421,7 +1440,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       assert 0 == notifications_count(action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 2 == notifications_count(action: action)
@@ -1449,7 +1468,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       action = "milestone_description_updating"
       activity = get_activity(ctx.milestone.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 1 == notifications_count(action: action)
@@ -1468,7 +1487,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       activity = get_activity(ctx.milestone.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 2 == notifications_count(action: action)
@@ -1496,7 +1515,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
       action = "milestone_description_updating"
       activity = get_activity(ctx.milestone.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
 
       assert notifications_count(action: action) == 0
       assert fetch_notifications(activity.id, action: action) == []
@@ -1516,7 +1535,7 @@ defmodule OperatelyWeb.Api.Projects.MilestonesTest do
 
       activity = get_activity(ctx.milestone.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert notifications_count(action: action) == 1

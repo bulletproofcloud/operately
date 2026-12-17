@@ -1,5 +1,5 @@
-import Api, { Activity, CompaniesGetActivityInput } from "@/api";
-export type { Activity, ActivityContentGoalCheckIn, ActivityContentGoalTimeframeEditing, CommentThread } from "@/api";
+import { Activity } from "@/api";
+export type { Activity } from "@/api";
 
 import * as api from "@/api";
 import * as Time from "@/utils/time";
@@ -20,11 +20,6 @@ const TASK_UPDATE_ACTIONS = [
   "task_name_updating",
   "task_status_updating",
 ];
-
-export const getActivity = async (input: CompaniesGetActivityInput) => {
-  const response = await Api.companies.getActivity(input);
-  return response.activity!;
-};
 
 export interface ActivityGroup {
   date: Date;

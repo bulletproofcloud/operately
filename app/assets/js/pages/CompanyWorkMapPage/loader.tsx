@@ -1,46 +1,68 @@
-import Api, { type ProjectTemplate } from "@/api";
-import { Company, getCompany } from "@/models/companies";
-import { getWorkMap, WorkMapItem } from "@/models/workMap";
-import { PageCache } from "@/routes/PageCache";
-import { fetchAll } from "../../utils/async";
+import Api, { type Company, type ProjectTemplate, type Space, type WorkMapItem } from "@/api";
+import { useLoadedQuery } from "@/api/queryClient";
+import * as Pages from "@/components/Pages";
+import { useQuery } from "@tanstack/react-query";
 
-interface LoaderResult {
+interface LoadedData {
   data: {
     workMap: WorkMapItem[];
-    company: Company;
-    spacesCount: number;
+    company: Company | undefined;
+    editableSpaces: Space[];
     templates: ProjectTemplate[];
   };
-  cacheVersion: number;
+  creationData: {
+    isLoading: boolean;
+    error: Error | null;
+    retry: () => Promise<void>;
+  };
 }
 
-export function companyWorkMapCacheKey(companyId: string): string {
-  return `v13-CompanyWorkMap.company-${companyId}`;
+export async function loader() {
+  const companyInput = { includeGeneralSpace: true };
+  const workMapInput = {};
+  const editableSpacesInput = { query: "", accessLevel: "edit_access" as const };
+  const templatesInput = { archiveStatus: "active" as const };
+
+  await Api.companies.getWorkMapQuery(workMapInput);
+
+  return { companyInput, workMapInput, editableSpacesInput, templatesInput };
 }
 
-export async function loader({ params, refreshCache = false }): Promise<LoaderResult> {
-  return await PageCache.fetch({
-    cacheKey: companyWorkMapCacheKey(params.companyId),
-    refreshCache,
-    fetchFn: async () => {
-      const company = await getCompany({ includeGeneralSpace: true }).then((d) => d.company!);
+type LoaderResult = Awaited<ReturnType<typeof loader>>;
 
-      const { workMap, spacesCount, templates } = await fetchAll({
-        workMap: getWorkMap({}).then((d) => d.workMap),
-        spacesCount: Api.spaces.countByAccessLevel({ accessLevel: "edit_access" }).then((d) => d.count),
-        templates: Api.project_templates.list({ archiveStatus: "active" }).then((data) => data.templates ?? []),
-      });
+export function useLoadedData(): LoadedData {
+  const { companyInput, workMapInput, editableSpacesInput, templatesInput } = Pages.useLoadedData<LoaderResult>();
+  const { data: workMapData } = useLoadedQuery(Api.companies.getWorkMapQueryOptions(workMapInput));
 
-      return {
-        workMap,
-        company,
-        spacesCount,
-        templates,
-      };
+  const companyQuery = useQuery({ ...Api.companies.getQueryOptions(companyInput), retry: 2 });
+  const editableSpacesQuery = useQuery({ ...Api.spaces.searchQueryOptions(editableSpacesInput), retry: 2 });
+  const templatesQuery = useQuery({ ...Api.project_templates.listQueryOptions(templatesInput), retry: 2 });
+
+  if (!workMapData) {
+    throw new Error("Company Work Map data is unavailable");
+  }
+
+  const missingQueries = [
+    ...(!companyQuery.data?.company ? [companyQuery] : []),
+    ...(!editableSpacesQuery.data ? [editableSpacesQuery] : []),
+    ...(!templatesQuery.data ? [templatesQuery] : []),
+  ];
+  const failedQuery = missingQueries.find((query) => !query.isFetching && !query.isPending);
+  const error = failedQuery ? (failedQuery.error ?? new Error("Work Map creation data is unavailable")) : null;
+
+  return {
+    data: {
+      company: companyQuery.data?.company,
+      workMap: workMapData.workMap,
+      editableSpaces: editableSpacesQuery.data?.spaces ?? [],
+      templates: templatesQuery.data?.templates ?? [],
     },
-  });
-}
-
-export function useLoadedData(): LoaderResult {
-  return PageCache.useData(loader);
+    creationData: {
+      isLoading: missingQueries.length > 0 && !error,
+      error,
+      retry: async () => {
+        await Promise.all(missingQueries.map((query) => query.refetch()));
+      },
+    },
+  };
 }

@@ -1,12 +1,13 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import { ResourceHubPage } from "turboui";
 import {
-  folders,
-  getDraftEditPath,
   useAddFileWidgetProps,
   useNewFileModalsContextValue,
   useResourceHubNodesListProps,
+  useCreateFolder,
+  useRenameCollection,
 } from "@/models/resourceHubs";
 import { useResourceHubSearchProps } from "@/models/search/resourceHub";
 
@@ -16,6 +17,7 @@ import { buildResourceHubPageNavigation } from "./navigation";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
 
 export function Page() {
+  const { t } = useTranslation();
   const { resourceHub, nodes, draftNodes } = useLoadedData();
   const refresh = useRefresh();
   const paths = usePaths();
@@ -24,17 +26,23 @@ export function Page() {
 
   const newFileModalsContext = useNewFileModalsContextValue({ resourceHub });
   const addFileWidgetProps = useAddFileWidgetProps({ resourceHub, onUploaded: refresh });
-  const [createFolder] = folders.useCreate();
+  const { mutateAsync: createFolder } = useCreateFolder();
+  const { mutateAsync: renameCollection } = useRenameCollection({
+    resourceHubId: resourceHub.id,
+    spaceId: resourceHub.space?.id,
+  });
   const nodesListProps = useResourceHubNodesListProps({ resourceHub, type: "resource_hub", nodes, refetch: refresh });
 
   const props: ResourceHubPage.Props = {
-    title: resourceHub.name || "Resource Hub",
+    title: resourceHub.name || t("Docs & Files"),
     navigation: buildResourceHubPageNavigation(resourceHub, paths),
     resourceHub,
+    renameCollection: async (resourceHubId, newName) => {
+      await renameCollection({ resourceHubId, newName });
+    },
     drafts: {
       nodes: draftNodes,
-      draftsPath: paths.resourceHubDraftsPath(resourceHub.id!),
-      getDraftEditPath: (node) => getDraftEditPath(paths, node),
+      draftsPath: paths.resourceHubDraftsPath(resourceHub.id),
     },
     newFileModals: newFileModalsContext,
     addFileWidgetProps,
@@ -42,7 +50,7 @@ export function Page() {
     search,
     formattedTimePreferences,
     addFolderModalProps: {
-      resourceHubId: resourceHub.id!,
+      resourceHubId: resourceHub.id,
       onCreated: refresh,
       onCreateFolder: async (args) => {
         await createFolder({

@@ -7,6 +7,7 @@ defmodule Operately.Notifications.BufferedEmailWorker do
   alias Operately.Notifications.DigestItems
   alias Operately.Notifications.EmailWorker
   alias Operately.Notifications.Notification
+  alias Operately.People.Person
   alias Operately.Repo
   alias OperatelyEmail.Mailers.DigestMailer
 
@@ -21,6 +22,17 @@ defmodule Operately.Notifications.BufferedEmailWorker do
   end
 
   defp deliver_batch(batch) do
+    batch = Repo.preload(batch, person: :company)
+
+    if Person.active?(batch.person) do
+      deliver_active_batch(batch)
+    else
+      mark_batch(batch, %{status: :skipped, sent_at: nil, error: nil})
+      :ok
+    end
+  end
+
+  defp deliver_active_batch(batch) do
     mark_batch(batch, %{status: :sending, error: nil})
 
     notifications =
@@ -46,7 +58,11 @@ defmodule Operately.Notifications.BufferedEmailWorker do
 
   defp deliver_single_notification(notification, batch) do
     case EmailWorker.deliver(notification) do
-      {:ok, _result} ->
+      {:ok, :skipped} ->
+        mark_batch(batch, %{status: :skipped, sent_at: nil})
+        :ok
+
+      {:ok, :sent} ->
         mark_batch(batch, %{status: :sent, sent_at: current_time()})
         :ok
 
@@ -57,26 +73,27 @@ defmodule Operately.Notifications.BufferedEmailWorker do
   end
 
   defp deliver_digest(notifications, batch) do
-    batch = Repo.preload(batch, :person)
-    {digest_items, sent_notifications} = DigestItems.build(notifications, batch.person)
+    Operately.I18n.EffectiveLanguage.with_locale(batch.person, fn ->
+      {digest_items, sent_notifications} = DigestItems.build(notifications, batch.person)
 
-    case digest_items do
-      [] ->
-        mark_batch(batch, %{status: :skipped, sent_at: nil})
-        :ok
+      case digest_items do
+        [] ->
+          mark_batch(batch, %{status: :skipped, sent_at: nil})
+          :ok
 
-      _ ->
-        case DigestMailer.send(batch.person, batch, digest_items) do
-          {:ok, _result} ->
-            mark_notifications_sent(sent_notifications)
-            mark_batch(batch, %{status: :sent, sent_at: current_time()})
-            :ok
+        _ ->
+          case DigestMailer.send(batch.person, batch, digest_items) do
+            {:ok, _result} ->
+              mark_notifications_sent(sent_notifications)
+              mark_batch(batch, %{status: :sent, sent_at: current_time()})
+              :ok
 
-          {:error, reason} ->
-            mark_batch(batch, %{status: :failed, error: inspect(reason)})
-            {:error, reason}
-        end
-    end
+            {:error, reason} ->
+              mark_batch(batch, %{status: :failed, error: inspect(reason)})
+              {:error, reason}
+          end
+      end
+    end)
   end
 
   defp mark_notifications_sent(notifications) do

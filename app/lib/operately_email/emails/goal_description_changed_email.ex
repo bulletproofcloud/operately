@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.GoalDescriptionChangedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.{Goals, Repo}
@@ -13,7 +14,7 @@ defmodule OperatelyEmail.Emails.GoalDescriptionChangedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: goal.name, who: author, action: "updated the goal description")
+    |> subject(gettext("(%{goal_name}) %{author} updated the goal description", goal_name: goal.name, author: Operately.People.Person.short_name(author)))
     |> assign(:author, author)
     |> assign(:goal_name, goal.name)
     |> assign(:description, decode_description(activity.content["new_description"]))
@@ -44,7 +45,7 @@ defmodule OperatelyEmail.Emails.GoalDescriptionChangedEmail do
       parent_id: goal.id,
       parent_type: :goal,
       parent_name: goal.name,
-      headline: "updated the goal's description",
+      headline: gettext("updated the goal's description"),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: OperatelyWeb.Paths.goal_path(company, goal) |> OperatelyWeb.Paths.to_url(),

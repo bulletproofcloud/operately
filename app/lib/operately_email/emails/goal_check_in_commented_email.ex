@@ -1,23 +1,29 @@
 defmodule OperatelyEmail.Emails.GoalCheckInCommentedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
-  alias Operately.{Repo, Goals, Updates}
+  alias Operately.{Repo, Goals}
   alias Operately.Goals.Update
+  alias Operately.Updates.Comment
   alias OperatelyWeb.Paths
 
   def send(person, activity) do
+    case Repo.get(Comment, activity.content["comment_id"]) do
+      nil -> :skip
+      comment -> send_email(person, activity, comment)
+    end
+  end
+
+  defp send_email(person, activity, comment) do
     author = Repo.preload(activity, :author).author
     company = Repo.preload(author, :company).company
     goal = Goals.get_goal!(activity.content["goal_id"])
     {:ok, update} = Update.get(:system, id: activity.content["goal_check_in_id"])
-    comment = Updates.get_comment!(activity.content["comment_id"])
-    action = "commented on the check-in"
 
     company
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: goal.name, who: author, action: action)
-    |> assign(:action, action)
+    |> subject(gettext("(%{location}) %{author} commented on the check-in", location: goal.name, author: Operately.People.Person.short_name(author)))
     |> assign(:author, author)
     |> assign(:goal, goal)
     |> assign(:update, update)
@@ -27,8 +33,14 @@ defmodule OperatelyEmail.Emails.GoalCheckInCommentedEmail do
   end
 
   def buffered_item(_person, activity) do
+    case Repo.get(Comment, activity.content["comment_id"]) do
+      nil -> :skip
+      comment -> build_buffered_item(activity, comment)
+    end
+  end
+
+  defp build_buffered_item(activity, comment) do
     goal = Operately.Goals.get_goal!(activity.content["goal_id"])
-    comment = Operately.Updates.get_comment!(activity.content["comment_id"])
     content = comment.content
     author = Operately.Repo.preload(activity, :author).author
     company = Operately.Repo.preload(author, :company).company
@@ -38,7 +50,7 @@ defmodule OperatelyEmail.Emails.GoalCheckInCommentedEmail do
       parent_id: goal.id,
       parent_type: :goal,
       parent_name: goal.name,
-      headline: "commented on a goal check-in",
+      headline: gettext("commented on a goal check-in"),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: OperatelyWeb.Paths.goal_path(company, goal) |> OperatelyWeb.Paths.to_url(),

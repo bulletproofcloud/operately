@@ -25,16 +25,12 @@ defmodule Operately.Support.Features.CompaniesSteps do
     ctx
   end
 
-  step :navigate_to_the_loby, ctx do
-    ctx |> UI.visit("/")
+  step :navigate_to_new_company_page, ctx do
+    ctx |> UI.visit("/new")
   end
 
   step :navigate_to_new_company_page_with_billing_intent, ctx do
     ctx |> UI.visit("/new?plan=team&billing_period=monthly")
-  end
-
-  step :click_on_the_add_company_button, ctx do
-    ctx |> UI.click(testid: "add-company-card")
   end
 
   step :fill_in_company_form_and_submit, ctx do
@@ -43,6 +39,22 @@ defmodule Operately.Support.Features.CompaniesSteps do
     |> UI.fill(testid: "title", with: "System Administrator")
     |> UI.click(testid: "submit")
     |> UI.assert_text("Acme Co.")
+  end
+
+  step :submit_company_form_without_name, ctx do
+    ctx
+    |> UI.fill(testid: "title", with: "System Administrator")
+    |> UI.click(testid: "submit")
+  end
+
+  step :assert_company_name_is_required, ctx do
+    ctx
+    |> UI.assert_text("Can't be empty")
+    |> UI.assert_page("/new")
+
+    assert Companies.get_company_by_name("Acme Co.") == nil
+
+    ctx
   end
 
   step :assert_first_project_setup_is_shown, ctx do

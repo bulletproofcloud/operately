@@ -1,16 +1,18 @@
+import type { FormattedTimePreferences } from "../FormattedTime";
 //
 // Shared types for the Space KPIs proof-of-concept.
 //
 // This mirrors the backend bounded context `Operately.Kpis` described in the POC:
 //   - Kpi:      company_id + group_id scoped, name, unit, cadence, champion, creator
-//   - KpiEntry: append-only value samples (value + recorded_at + recorded_by)
+//   - KpiEntry: recorded values (value + period + recorded_by), with an edit
+//     history when a logged value is corrected
 //
 // Intentionally simpler than Goals/Targets: raw value + unit only, no
 // target/threshold fields.
 //
 import type { ReactNode } from "react";
 import type { Navigation } from "../Page/Navigation";
-import type { RichEditorHandlers } from "../RichEditor/useEditor";
+import type { RichTextHandlers } from "../RichContent/types";
 import { SidebarNotificationSection } from "../SidebarSection";
 
 export namespace SpaceKpisPage {
@@ -31,13 +33,24 @@ export namespace SpaceKpisPage {
     link: string;
   }
 
-  // Append-only sample of a KPI's value at a point in time.
+  // A recorded sample of a KPI's value at a point in time. Editing keeps the
+  // previous values on `edits` so a correction is visible, the way a GitHub
+  // comment still shows what was there before.
+  export interface KpiEntryEdit {
+    id: string;
+    previousValue: number;
+    previousPeriod: Date;
+    editedBy: Person | null;
+    editedAt: Date;
+  }
+
   export interface KpiEntry {
     id: string;
     value: number;
     recordedAt: Date;
     recordedBy: Person | null;
     commentsCount: number;
+    edits: KpiEntryEdit[];
   }
 
   // A date marked on the KPI chart, typically a launch, pricing change, or
@@ -84,8 +97,7 @@ export namespace SpaceKpisPage {
   }
 
   // Payload for the `updateKpi` mutation / `KpiUpdating` operation. Same shape
-  // as NewKpiInput plus the id of the KPI being edited. Entries are never edited
-  // here — they are append-only samples managed via recordKpiEntry.
+  // as NewKpiInput plus the id of the KPI being edited.
   export interface EditKpiInput {
     id: string;
     name: string;
@@ -107,6 +119,12 @@ export namespace SpaceKpisPage {
     comment?: Record<string, unknown>;
   }
 
+  export interface EditEntryInput {
+    entryId: string;
+    value: number;
+    period: string;
+  }
+
   export interface AnnotationInput {
     kpiId: string;
     date: string;
@@ -122,6 +140,7 @@ export namespace SpaceKpisPage {
   export type MutationResult = { success: boolean; id?: string; error?: string };
 
   export interface Props {
+    formattedTimePreferences: FormattedTimePreferences;
     space: Space;
 
     // Breadcrumb items shown in the page header, matching the other space tools
@@ -151,10 +170,12 @@ export namespace SpaceKpisPage {
     onDescriptionChange: (kpiId: string, description: Record<string, unknown>) => Promise<boolean>;
     onDeleteKpi: (kpiId: string) => Promise<MutationResult>;
     onRecordEntry: (input: RecordEntryInput) => Promise<MutationResult>;
+    onEditEntry: (input: EditEntryInput) => Promise<MutationResult>;
+    onDeleteEntry: (entryId: string) => Promise<MutationResult>;
     onAddAnnotation: (input: AnnotationInput) => Promise<MutationResult>;
     onEditAnnotation: (input: EditAnnotationInput) => Promise<MutationResult>;
     onDeleteAnnotation: (annotationId: string) => Promise<MutationResult>;
-    richTextHandlers: RichEditorHandlers;
+    richTextHandlers: RichTextHandlers;
 
     // Comments on a recorded update. The app supplies the comment thread so
     // TurboUI stays free of API calls; opening a row shows it in a slide-in.

@@ -1,7 +1,8 @@
-import Api, { type ProjectTemplate, type ProjectTemplateComment, type ProjectTemplateDiscussion } from "@/api";
-import * as Pages from "@/components/Pages";
+import i18n from "@/i18n";
+import { type ProjectTemplate } from "@/api";
+import { loader, useLoadedData } from "./loader";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
-import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
+import { useRichTextHandlers } from "@/hooks/useRichTextHandlers";
 import { useTemplateComments } from "@/models/projectTemplates/useTemplateComments";
 import * as People from "@/models/people";
 import { Paths, usePaths } from "@/routes/paths";
@@ -11,29 +12,16 @@ import React from "react";
 
 export default { name: "ProjectTemplateDiscussionPage", loader, Page } as PageModule;
 
-interface LoadedData {
-  template: ProjectTemplate;
-  discussion: ProjectTemplateDiscussion;
-  comments: ProjectTemplateComment[];
-}
-
-async function loader({ params }): Promise<LoadedData> {
-
-  const [templateResult, discussionResult, commentsResult] = await Promise.all([
-    Api.project_templates.get({ id: params.templateId }),
-    Api.project_templates.getDiscussion({ templateId: params.templateId, discussionId: params.id }),
-    Api.project_templates.listComments({ templateId: params.templateId, parentType: "discussion", parentId: params.id }),
-  ]);
-
-  return { template: templateResult.template, discussion: discussionResult.discussion, comments: commentsResult.comments };
-}
-
 function Page() {
-  const { template, discussion, comments } = Pages.useLoadedData<LoadedData>();
+  const { template, discussion, comments } = useLoadedData();
   const paths = usePaths();
-  const richTextHandlers = useRichEditorHandlers({ scope: { type: "space", id: template.space.id } });
   const formattedTimePreferences = useFormattedTimePreferences();
-  const canEdit = Boolean(template.permissions?.canEdit || template.permissions?.hasFullAccess);
+  const canEdit = !template.archivedAt && Boolean(template.permissions?.canEdit || template.permissions?.hasFullAccess);
+  const richTextHandlers = useRichTextHandlers({
+    scope: { type: "space", id: template.space.id },
+    templateComments: true,
+    taskList: { resourceType: "template_discussion", resourceId: discussion.id, field: "body", canEdit },
+  });
   const commentsProps = useTemplateComments({
     templateId: template.id,
     parentType: "discussion",
@@ -65,8 +53,8 @@ function Page() {
 function navigation(template: ProjectTemplate, paths: Paths) {
   return [
     { to: paths.spacePath(template.space.id), label: template.space.name },
-    { to: paths.spaceProjectTemplatesPath(template.space.id), label: "Project Templates" },
+    { to: paths.spaceProjectTemplatesPath(template.space.id), label: i18n.t("Project Templates") },
     { to: paths.projectTemplatePath(template.id), label: template.name },
-    { to: paths.projectTemplatePath(template.id, { tab: "discussions" }), label: "Discussions" },
+    { to: paths.projectTemplatePath(template.id, { tab: "discussions" }), label: i18n.t("Discussions") },
   ];
 }

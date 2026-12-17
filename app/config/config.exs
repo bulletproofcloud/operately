@@ -61,6 +61,10 @@ config :phoenix, :logger, false
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+config :operately, OperatelyWeb.Gettext,
+  default_locale: "en",
+  allowed_locales: ~w(en pt_BR de ru fr es)
+
 config :ueberauth, Ueberauth,
   base_path: "/accounts/auth",
   providers: [
@@ -94,6 +98,7 @@ config :operately, Oban,
   queues: [
     default: 10,
     mailer: 10,
+    analytics: 5,
     search_maintenance: 1
   ]
 

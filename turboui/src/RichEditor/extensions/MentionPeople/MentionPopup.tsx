@@ -1,6 +1,8 @@
+import type { EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 
 import { MentionList } from "./MentionList";
+import type { ComponentType } from "react";
 
 type MentionPopupProps = Record<string, any>;
 
@@ -18,14 +20,20 @@ export class MentionPopup {
   component: ReactRenderer | null;
   unmount: (() => void) | null;
 
-  constructor() {
+  cleanupOutsideClick: (() => void) | null = null;
+
+  constructor(
+    private dismiss?: (view: EditorView) => void,
+    private List: ComponentType<any> = MentionList,
+    private extraProps: Record<string, unknown> = {},
+  ) {
     this.component = null;
     this.unmount = null;
   }
 
   onStart(props: MentionPopupProps) {
-    this.component = new ReactRenderer(MentionList, {
-      props,
+    this.component = new ReactRenderer(this.List, {
+      props: { ...props, ...this.extraProps },
       editor: props.editor,
     });
 
@@ -35,12 +43,24 @@ export class MentionPopup {
 
     this.component.element.style.zIndex = String(MENTION_POPUP_Z_INDEX);
     this.unmount = props.mount(this.component.element);
+
+    if (this.dismiss) {
+      const element = this.component.element;
+      const editorElement = props.editor.view.dom as HTMLElement;
+      const onOutsideClick = (event: PointerEvent) => {
+        // The full path includes popup/editor elements hidden by Shadow DOM retargeting.
+        const path = event.composedPath();
+        if (!path.includes(element) && !path.includes(editorElement)) this.dismiss?.(props.editor.view);
+      };
+      element.ownerDocument.addEventListener("pointerdown", onOutsideClick, true);
+      this.cleanupOutsideClick = () => element.ownerDocument.removeEventListener("pointerdown", onOutsideClick, true);
+    }
   }
 
   onUpdate(props: MentionPopupProps) {
     if (!this.component) return;
 
-    this.component.updateProps(props);
+    this.component.updateProps({ ...props, ...this.extraProps });
   }
 
   onKeyDown(props: MentionPopupProps) {
@@ -57,6 +77,8 @@ export class MentionPopup {
   }
 
   onExit() {
+    this.cleanupOutsideClick?.();
+    this.cleanupOutsideClick = null;
     this.unmount?.();
 
     if (this.component !== null) {

@@ -1,21 +1,20 @@
+import i18n from "@/i18n";
 import * as React from "react";
 
-import Api from "@/api";
 import * as Tasks from "@/models/tasks";
+import * as Spaces from "@/models/spaces";
 
-import { PageCache } from "@/routes/PageCache";
-
-import { SpaceKanbanPage } from "turboui";
+import { SpaceKanbanPage, showErrorToast } from "turboui";
 
 interface UseSpaceTaskStatusesOptions {
-  spaceId: string;
+  boardId: string;
   tasks: SpaceKanbanPage.Task[];
   setTasks: React.Dispatch<React.SetStateAction<SpaceKanbanPage.Task[]>>;
-  refresh?: () => Promise<void> | void;
-  cacheKey: string;
 }
 
-export function useSpaceTaskStatuses({ spaceId, tasks, setTasks, refresh, cacheKey }: UseSpaceTaskStatusesOptions) {
+export function useSpaceTaskStatuses({ boardId, tasks, setTasks }: UseSpaceTaskStatusesOptions) {
+  const updateTaskStatuses = Spaces.useUpdateSpaceTaskStatuses();
+
   const handleStatusesChange = React.useCallback(
     async (payload: {
       nextStatuses: SpaceKanbanPage.StatusOption[];
@@ -58,23 +57,17 @@ export function useSpaceTaskStatuses({ spaceId, tasks, setTasks, refresh, cacheK
       );
 
       try {
-        await Api.spaces.updateTaskStatuses({
-          spaceId,
+        await updateTaskStatuses.mutateAsync({
+          boardId,
           taskStatuses,
           deletedStatusReplacements,
         });
-
-        PageCache.invalidate(cacheKey);
-
-        if (refresh) {
-          await refresh();
-        }
       } catch (e) {
         setTasks(previousTasks);
-        throw e;
+        showErrorToast(i18n.t("Error"), i18n.t("Failed to update task statuses"));
       }
     },
-    [cacheKey, refresh, setTasks, spaceId, tasks],
+    [setTasks, boardId, tasks, updateTaskStatuses],
   );
 
   return { handleStatusesChange };

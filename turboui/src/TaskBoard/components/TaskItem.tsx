@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { tn } from "../../i18n";
 import { IconFileText, IconMessageCircle } from "../../icons";
 import React, { useCallback, useState } from "react";
 import { DateField } from "../../DateField";
@@ -24,9 +26,9 @@ type DueDateFieldTarget = "mobile" | "desktop" | null;
 interface TaskItemProps {
   task: TaskWithIndex;
   milestoneId: string;
-  onTaskDueDateChange: (taskId: string, dueDate: DateField.ContextualDate | null) => void;
-  onTaskAssigneeChange: (taskId: string, assignees: Person[]) => void;
-  onTaskStatusChange: (taskId: string, status: Status | null) => void;
+  onTaskDueDateChange?: (taskId: string, dueDate: DateField.ContextualDate | null) => void;
+  onTaskAssigneeChange?: (taskId: string, assignees: Person[]) => void;
+  onTaskStatusChange?: (taskId: string, status: Status | null) => void;
   assigneePersonSearch?: PersonField.SearchData;
   statusOptions: StatusSelector.StatusOption[];
   draggingDisabled?: boolean;
@@ -48,6 +50,7 @@ export function TaskItem({
   onTaskClick,
   onTaskOpen,
 }: TaskItemProps) {
+  const { t } = useTranslation();
   const [currentAssignees, setCurrentAssignees] = useState<Person[]>(task.assignees || []);
   const [currentDueDate, setCurrentDueDate] = useState<DateField.ContextualDate | null>(task.dueDate || null);
   const [currentStatus, setCurrentStatus] = useState<StatusSelector.StatusOption | null>(
@@ -73,7 +76,7 @@ export function TaskItem({
     if (!element) return;
 
     const openAssigneeField = () => {
-      if (!assigneePersonSearch) return;
+      if (!onTaskAssigneeChange || !assigneePersonSearch) return;
 
       prepareFocusRestore();
       setAssigneeFieldOpen(true);
@@ -108,6 +111,7 @@ export function TaskItem({
       element.removeEventListener(OPEN_TASK_EVENT, openTask);
     };
   }, [
+    onTaskAssigneeChange,
     assigneePersonSearch,
     onTaskClick,
     onTaskDueDateChange,
@@ -221,6 +225,7 @@ export function TaskItem({
                   onChange={handleStatusChange}
                   size="md"
                   readonly={!onTaskStatusChange}
+                  testId="task-status"
                   isOpen={statusFieldOpen}
                   onOpenChange={handleStatusFieldOpenChange}
                   onCloseAutoFocus={restoreFocusOnCloseAutoFocus}
@@ -264,12 +269,12 @@ export function TaskItem({
               variant="inline"
               hideCalendarIcon={!!currentDueDate}
               showOverdueWarning={!task.status?.closed}
-              placeholder={currentDueDate ? "Set due date" : ""}
+              placeholder={currentDueDate ? t("Set due date") : ""}
               readonly={!onTaskDueDateChange}
               size={currentDueDate ? "small" : "lg"}
               calendarOnly
               testId="task-due-date-mobile"
-              ariaLabel="Set due date"
+              ariaLabel={t("Set due date")}
               className={
                 currentDueDate
                   ? ""
@@ -288,12 +293,12 @@ export function TaskItem({
               variant="inline"
               hideCalendarIcon={true}
               showOverdueWarning={!task.status?.closed}
-              placeholder={currentDueDate ? "" : "Set due date"}
+              placeholder={currentDueDate ? "" : t("Set due date")}
               readonly={!onTaskDueDateChange}
               size="small"
               calendarOnly
               testId="task-due-date"
-              ariaLabel="Set due date"
+              ariaLabel={t("Set due date")}
               className={
                 currentDueDate
                   ? ""
@@ -309,7 +314,7 @@ export function TaskItem({
             className="flex items-center justify-end flex-shrink-0 min-w-6 max-w-[7rem] h-6 cursor-pointer"
             onMouseDown={stopDragFromInteractive}
           >
-            {assigneePersonSearch ? (
+            {onTaskAssigneeChange && assigneePersonSearch ? (
               <AssigneesField
                 people={currentAssignees}
                 setPeople={handleAssigneesChange}
@@ -339,6 +344,7 @@ export function TaskItem({
 }
 
 function TaskTitleContent({ task }: { task: TaskWithIndex }) {
+  const { t } = useTranslation();
   return (
     <span className="inline-flex items-center gap-1.5 truncate max-w-full h-6 relative top-[-1px]">
       <span className="truncate">{task.title}</span>
@@ -346,7 +352,7 @@ function TaskTitleContent({ task }: { task: TaskWithIndex }) {
       {task.hasDescription && (
         <span
           className="text-content-dimmed flex-shrink-0"
-          title="Has description"
+          title={t("Has description")}
           data-test-id="description-indicator"
         >
           <IconFileText size={14} />
@@ -356,7 +362,7 @@ function TaskTitleContent({ task }: { task: TaskWithIndex }) {
       {task.hasComments && (
         <span
           className="text-content-dimmed flex items-center flex-shrink-0"
-          title={`${task.commentCount} comment${task.commentCount === 1 ? "" : "s"}`}
+          title={tn("1 comment", "{{count}} comments", task.commentCount ?? 0)}
           data-test-id="comments-indicator"
         >
           <IconMessageCircle size={14} />

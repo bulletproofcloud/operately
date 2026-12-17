@@ -1,13 +1,27 @@
-import { MilestoneKanbanPage } from "turboui";
+import { TaskBoard } from "turboui";
 
 import { compareIds, includesId } from "@/routes/paths";
 
 export type KanbanState = Record<string, string[]>;
 
+export function areKanbanStatesEqual(left: KanbanState, right: KanbanState): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+
+  for (const key of keys) {
+    const leftIds = left[key] ?? [];
+    const rightIds = right[key] ?? [];
+
+    if (leftIds.length !== rightIds.length) return false;
+    if (leftIds.some((id, index) => !compareIds(id, rightIds[index]))) return false;
+  }
+
+  return true;
+}
+
 export function parseKanbanState(
   raw: unknown,
-  statuses: MilestoneKanbanPage.StatusOption[],
-  tasks?: MilestoneKanbanPage.Task[],
+  statuses: TaskBoard.Status[],
+  tasks?: TaskBoard.Task[],
 ): KanbanState {
   const statusKeys = statuses.map((s) => s.value);
   const parsedState = parseRawKanbanState(raw, statusKeys);
@@ -49,7 +63,7 @@ function parseRawKanbanState(raw: unknown, statusKeys: string[]): KanbanState {
 
 function buildKanbanStateFromTasks(
   parsedState: KanbanState,
-  tasks: MilestoneKanbanPage.Task[],
+  tasks: TaskBoard.Task[],
   statusKeys: string[],
 ): KanbanState {
   const presentTaskIds = collectPresentTaskIds(parsedState, tasks, statusKeys);
@@ -58,7 +72,7 @@ function buildKanbanStateFromTasks(
   statusKeys.forEach((status) => {
     const orderedTasks = (parsedState[status] || [])
       .map((rawId) => tasks.find((task) => compareIds(task.id, rawId)))
-      .filter((task): task is MilestoneKanbanPage.Task => Boolean(task))
+      .filter((task): task is TaskBoard.Task => Boolean(task))
       .filter((task) => resolveTaskKanbanStatus(task, statusKeys) === status);
 
     const orderedIds = orderedTasks.map((task) => task.id);
@@ -75,7 +89,7 @@ function buildKanbanStateFromTasks(
 
 function collectPresentTaskIds(
   parsedState: KanbanState,
-  tasks: MilestoneKanbanPage.Task[],
+  tasks: TaskBoard.Task[],
   statusKeys: string[],
 ): string[] {
   const presentTaskIds: string[] = [];
@@ -97,7 +111,7 @@ function toCamelCaseStatusKey(key: string): string {
   return key.replace(/_([a-z])/g, (_match, group: string) => group.toUpperCase());
 }
 
-function resolveTaskKanbanStatus(task: MilestoneKanbanPage.Task, statusKeys: string[]): string {
+function resolveTaskKanbanStatus(task: TaskBoard.Task, statusKeys: string[]): string {
   const value = (task.status as any)?.value || (task.status as any)?.id;
 
   if (value && statusKeys.includes(value)) return value;

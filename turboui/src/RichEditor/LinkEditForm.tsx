@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { PrimaryButton, SecondaryButton } from "../Button";
 import classNames from "../utils/classnames";
 import { useLinkState, useTipTapEditor } from "./EditorContext";
+import { AUTO_LINK_SUPPRESSION_MARK } from "./extensions/Link/AutoLinkSuppression";
 
 export function useLinkEditFormClose() {
   const editor = useTipTapEditor();
@@ -25,6 +27,7 @@ export function useLinkEditFormClose() {
 }
 
 export function LinkEditForm({ editor }): JSX.Element {
+  const { t } = useTranslation();
   const [linkEditActive, setLinkEditActive] = useLinkState();
 
   const [link, setLink] = React.useState("");
@@ -33,7 +36,12 @@ export function LinkEditForm({ editor }): JSX.Element {
   const isSelectionLink = editor?.isActive("link");
 
   const unlink = React.useCallback(() => {
-    editor.chain().focus().extendMarkRange("link").unsetLink().run();
+    editor.chain().focus().extendMarkRange("link").unsetLink().setMark(AUTO_LINK_SUPPRESSION_MARK).run();
+    setLinkEditActive(false);
+  }, [editor]);
+
+  const cancel = React.useCallback(() => {
+    editor.chain().focus().run();
     setLinkEditActive(false);
   }, [editor]);
 
@@ -42,11 +50,14 @@ export function LinkEditForm({ editor }): JSX.Element {
     setError(hasError);
     if (hasError) return;
 
-    if (editor.isActive("link")) {
-      editor.chain().focus().extendMarkRange("link").setLink({ href: link.trim() }).run();
-    } else {
-      editor.chain().focus().setLink({ href: link.trim() }).run();
+    const chain = editor.chain().focus();
+
+    if (editor.isActive("link")) chain.extendMarkRange("link");
+    if (editor.state.selection.empty && editor.isActive(AUTO_LINK_SUPPRESSION_MARK)) {
+      chain.extendMarkRange(AUTO_LINK_SUPPRESSION_MARK);
     }
+
+    chain.unsetMark(AUTO_LINK_SUPPRESSION_MARK).setLink({ href: link.trim() }).run();
 
     setLinkEditActive(false);
   }, [editor, link]);
@@ -80,7 +91,7 @@ export function LinkEditForm({ editor }): JSX.Element {
               },
             )}
             value={link}
-            placeholder="ex. https://example.com"
+            placeholder={t("ex. https://example.com")}
             onChange={(e) => setLink(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -92,21 +103,21 @@ export function LinkEditForm({ editor }): JSX.Element {
           {isSelectionLink ? (
             <>
               <PrimaryButton onClick={save} size="xxs">
-                Save
+                {t("Save")}
               </PrimaryButton>
 
               <SecondaryButton onClick={unlink} size="xxs">
-                Unlink
+                {t("Unlink")}
               </SecondaryButton>
             </>
           ) : (
             <>
               <PrimaryButton onClick={save} size="xxs">
-                Add
+                {t("Add")}
               </PrimaryButton>
 
-              <SecondaryButton onClick={unlink} size="xxs">
-                Cancel
+              <SecondaryButton onClick={cancel} size="xxs">
+                {t("Cancel")}
               </SecondaryButton>
             </>
           )}

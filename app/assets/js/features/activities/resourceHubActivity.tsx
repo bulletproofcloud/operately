@@ -15,39 +15,31 @@ type ScopeData = ParentData & {
 
 type ParentDescriptor = {
   link: JSX.Element;
-  label: "goal" | "project" | "space";
+  name: string;
   page: "goal" | "project" | "space";
 };
 
-export function resourceHubParentParts(page: string, data: ParentData): Array<string | JSX.Element> {
-  const parent = visibleParentDescriptor(page, data);
-
-  if (!parent) return [];
-
-  return ["in the", parent.link, parent.label];
-}
-
-function resourceHubParentDescriptor(data: ParentData): ParentDescriptor | null {
+function resourceHubParentDescriptor(paths: Paths, data: ParentData): ParentDescriptor | null {
   if (data.project) {
     return {
-      link: projectLink(data.project),
-      label: "project",
+      link: projectLink(paths, data.project),
+      name: data.project.name,
       page: "project",
     };
   }
 
   if (data.goal) {
     return {
-      link: goalDocsAndFilesLink(data.goal),
-      label: "goal",
+      link: goalDocsAndFilesLink(paths, data.goal),
+      name: data.goal.name,
       page: "goal",
     };
   }
 
   if (data.space) {
     return {
-      link: spaceLink(data.space),
-      label: "space",
+      link: spaceLink(paths, data.space),
+      name: data.space.name,
       page: "space",
     };
   }
@@ -55,8 +47,8 @@ function resourceHubParentDescriptor(data: ParentData): ParentDescriptor | null 
   return null;
 }
 
-export function visibleParentDescriptor(page: string, data: ParentData): ParentDescriptor | null {
-  const parent = resourceHubParentDescriptor(data);
+export function visibleParentDescriptor(paths: Paths, page: string, data: ParentData): ParentDescriptor | null {
+  const parent = resourceHubParentDescriptor(paths, data);
 
   if (!parent) return null;
   if (page === parent.page) return null;

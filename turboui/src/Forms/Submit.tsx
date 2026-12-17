@@ -1,32 +1,29 @@
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 
 import { PrimaryButton, SecondaryButton } from "../Button";
 import classNames from "../utils/classnames";
 import { useFormContext } from "./context";
+import { translationText } from "../i18n";
 import type { SubmitProps } from "./types";
 
-const DEFAULT_SUBMIT_PROPS: Required<Pick<SubmitProps, "saveText" | "cancelText" | "layout" | "buttonSize" | "submitOnEnter">> = {
-  saveText: "Save",
-  cancelText: "Cancel",
+const DEFAULT_SUBMIT_PROPS: Required<Pick<SubmitProps, "layout" | "buttonSize" | "submitOnEnter">> = {
   layout: "left",
   buttonSize: "sm",
   submitOnEnter: false,
 };
 
 export function Submit(props: SubmitProps) {
+  const { t } = useTranslation();
   const form = useFormContext();
-  const {
-    buttonSize,
-    cancelText,
-    className,
-    containerClassName,
-    layout,
-    saveText,
-    submitOnEnter,
-    testId,
-  } = { ...DEFAULT_SUBMIT_PROPS, ...props };
+  const { buttonSize, className, containerClassName, layout, submitOnEnter, testId } = {
+    ...DEFAULT_SUBMIT_PROPS,
+    ...props,
+  };
+  const saveText = props.saveText ?? translationText(t("Save"));
+  const cancelText = props.cancelText ?? translationText(t("Cancel"));
   const isLoading = form.state === "submitting" || form.state === "uploading";
-  const label = form.state === "uploading" ? "Uploading..." : saveText;
+  const label = form.state === "uploading" ? translationText(t("Uploading...")) : saveText;
   const buttonType = submitOnEnter ? "submit" : "button";
 
   const containerStyles = classNames(
@@ -42,12 +39,26 @@ export function Submit(props: SubmitProps) {
 
   return (
     <div className={containerStyles}>
-      <PrimaryButton type={buttonType} size={buttonSize} loading={isLoading} testId={testId ?? "submit"} onClick={handleSubmit} className={className}>
+      <PrimaryButton
+        type={buttonType}
+        size={buttonSize}
+        loading={isLoading}
+        disabled={props.disabled}
+        testId={testId ?? "submit"}
+        onClick={handleSubmit}
+        className={className}
+      >
         {label}
       </PrimaryButton>
 
       {form.hasCancel ? (
-        <SecondaryButton type="button" size={buttonSize} testId="cancel" onClick={() => void form.actions.cancel()}>
+        <SecondaryButton
+          type="button"
+          size={buttonSize}
+          testId="cancel"
+          disabled={props.cancelDisabled}
+          onClick={() => void form.actions.cancel()}
+        >
           {cancelText}
         </SecondaryButton>
       ) : null}

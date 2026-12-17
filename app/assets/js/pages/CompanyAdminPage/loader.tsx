@@ -1,26 +1,27 @@
+import Api from "@/api";
+import { useLoadedQuery } from "@/api/queryClient";
 import * as Pages from "@/components/Pages";
-import * as Companies from "@/models/companies";
 
-interface LoaderResult {
-  company: Companies.Company;
-  adminIds: string[];
-  ownerIds: string[];
+export async function loader() {
+  const companyInput = { includeAdmins: true, includeOwners: true, includePermissions: true };
+
+  await Api.companies.getQuery(companyInput);
+
+  return { companyInput };
 }
 
-export async function loader(): Promise<LoaderResult> {
-  const company = await Companies.getCompany({
-    includeAdmins: true,
-    includeOwners: true,
-    includePermissions: true,
-  }).then((d) => d.company!);
+type LoaderResult = Awaited<ReturnType<typeof loader>>;
+
+export function useLoadedData() {
+  const { companyInput } = Pages.useLoadedData<LoaderResult>();
+  const { data } = useLoadedQuery(Api.companies.getQueryOptions(companyInput));
+  const company = data?.company;
+
+  if (!company) throw new Error("Company administration data is unavailable");
 
   return {
-    company: company,
-    adminIds: company.admins?.map((a) => a.id) || [],
-    ownerIds: company.owners?.map((o) => o.id) || [],
+    company,
+    adminIds: (company.admins ?? []).map((a) => a.id),
+    ownerIds: (company.owners ?? []).map((o) => o.id),
   };
-}
-
-export function useLoadedData(): LoaderResult {
-  return Pages.useLoadedData() as LoaderResult;
 }

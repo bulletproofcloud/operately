@@ -16,10 +16,13 @@ import {
   useNavigationType,
 } from "react-router";
 
+import { PagePreloading } from "./routes/preloading/PagePreloading";
 import { createAppRoutes } from "./routes";
+import { reportError } from "./routes/reportError";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 
 import Api from "@/api";
+import { startAnalytics } from "@/analytics";
 import AdminApi from "@/ee/admin_api";
 import "./i18n";
 
@@ -27,6 +30,9 @@ import "@/api/socket";
 import { ToasterBar } from "turboui";
 import { installSentryAxiosInterceptor } from "@/utils/axiosErrorReporting";
 import { configureSentryUser } from "@/utils/sentryContext";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/api/queryClient";
+import { registerApplicationTeardown } from "@/applicationTeardown";
 
 Api.default.setBasePath("/api/v2");
 AdminApi.default.setBasePath("/admin/api/v1");
@@ -58,20 +64,30 @@ const createRouter = window.appConfig.sentry.enabled
   ? Sentry.wrapCreateBrowserRouterV7(createBrowserRouter)
   : createBrowserRouter;
 const routes = createAppRoutes(createRouter);
+startAnalytics(routes);
 
 const rootElement: HTMLElement | null = document.getElementById("root");
 
 const App: JSX.Element = (
   <React.StrictMode>
-    <ToasterBar />
-    <ThemeProvider>
-      <RouterProvider router={routes} />
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToasterBar />
+      <ThemeProvider>
+        <PagePreloading router={routes}>
+          <RouterProvider router={routes} onError={reportError} />
+        </PagePreloading>
+      </ThemeProvider>
+    </QueryClientProvider>
   </React.StrictMode>
 );
 
 if (rootElement !== null) {
-  createRoot(rootElement).render(App);
+  const root = createRoot(rootElement);
+  registerApplicationTeardown(() => {
+    root.unmount();
+    routes.dispose();
+  });
+  root.render(App);
 } else {
   console.error("Root element not found");
 }

@@ -1,13 +1,16 @@
+import { useLoadedData } from "@/pages/GoalActivityPage/loader";
+import { useTaskList } from "@/models/richContent/taskListLifecycle";
 import React from "react";
 
 import * as PageOptions from "@/components/PaperContainer/PageOptions";
 import { Activity, ActivityContentGoalDiscussionCreation } from "@/api";
 
-import { useMe } from "@/contexts/CurrentCompanyContext";
 import { usePaths } from "@/routes/paths";
 import { Link, IconEdit, isContentEmpty, RichContent, Summary } from "turboui";
-import { ActivityHandler } from "../interfaces";
-import { feedTitle, goalLink } from "./../feedItemLinks";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { activityAuthorName, goalLink } from "./../feedItemLinks";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 
 const GoalDiscussionCreation: ActivityHandler = {
@@ -25,11 +28,19 @@ const GoalDiscussionCreation: ActivityHandler = {
 
   PageContent({ activity }: { activity: Activity }) {
     const { mentionedPersonLookup } = useRichEditorHandlers();
+    const canEdit = useCanEditDiscussion();
+    const taskList = useTaskList({
+      resourceType: "goal_discussion",
+      resourceId: activity.commentThread?.id ?? "",
+      field: "message",
+      canEdit,
+    });
 
     return (
       <div>
         {activity.commentThread && !isContentEmpty(activity.commentThread.message) && (
           <RichContent
+            taskList={taskList}
             content={activity.commentThread!.message!}
             mentionedPersonLookup={mentionedPersonLookup}
             parseContent
@@ -40,15 +51,15 @@ const GoalDiscussionCreation: ActivityHandler = {
   },
 
   PageOptions({ activity }: { activity: Activity }) {
-    const me = useMe()!;
+    const canEdit = useCanEditDiscussion();
     const paths = usePaths();
 
     return (
       <PageOptions.Root testId="options">
-        {activity.author!.id! === me?.id && (
+        {canEdit && (
           <PageOptions.Link
             icon={IconEdit}
-            title="Edit"
+            title={i18n.t("Edit")}
             to={paths.goalDiscussionEditPath(activity.id!)}
             testId="edit"
             keepOutsideOnBigScreen
@@ -74,15 +85,27 @@ const GoalDiscussionCreation: ActivityHandler = {
     );
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
-    const paths = usePaths();
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const path = paths.goalActivityPath(activity.id!);
     const link = <Link to={path}>{activity.commentThread!.title}</Link>;
 
     if (page === "goal") {
-      return feedTitle(activity, "posted ", link);
+      return (
+        <Trans
+          i18nKey="{{author}} posted <discussion>{{title}}</discussion>"
+          values={{ author: activityAuthorName(activity), title: activity.commentThread?.title }}
+          components={{ discussion: link }}
+        />
+      );
     } else {
-      return feedTitle(activity, "posted ", link, " on the ", goalLink(content(activity).goal!), " goal");
+      const goal = content(activity).goal;
+      return (
+        <Trans
+          i18nKey="{{author}} posted <discussion>{{title}}</discussion> on the <goal>{{goalName}}</goal> goal"
+          values={{ author: activityAuthorName(activity), title: activity.commentThread?.title, goalName: goal.name }}
+          components={{ discussion: link, goal: goalLink(paths, goal) }}
+        />
+      );
     }
   },
 
@@ -99,7 +122,7 @@ const GoalDiscussionCreation: ActivityHandler = {
   },
 
   NotificationTitle({ activity }: { activity: Activity }) {
-    return "Posted: " + activity.commentThread!.title!;
+    return i18n.t("Posted: {{title}}", { title: activity.commentThread?.title });
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {
@@ -112,3 +135,8 @@ function content(activity: Activity): ActivityContentGoalDiscussionCreation {
 }
 
 export default GoalDiscussionCreation;
+
+function useCanEditDiscussion(): boolean {
+  const { goal } = useLoadedData();
+  return goal.permissions?.canEdit ?? false;
+}

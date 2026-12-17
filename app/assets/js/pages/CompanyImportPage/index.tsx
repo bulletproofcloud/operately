@@ -1,18 +1,16 @@
 import * as React from "react";
 
 import { PageModule } from "@/routes/types";
-import Api from "@/api";
 import * as Blobs from "@/models/blobs";
 import * as CompanyExports from "@/models/companyExports";
 import { Paths } from "@/routes/paths";
 import { CompanyImportPage, showErrorToast, showSuccessToast } from "turboui";
+import { useTranslation } from "react-i18next";
 
-import { useLoadedData, loader } from "./loader";
+import { useLoadedData, loader, onNavigate } from "./loader";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
 
-export default { name: "CompanyImportPage", loader, Page } as PageModule;
-
-const POLL_INTERVAL_MS = 2_000;
+export default { name: "CompanyImportPage", loader, onNavigate, Page } as PageModule;
 
 const EMPTY_UPLOAD_STATE: CompanyImportPage.UploadedFileState = {
   blobId: null,
@@ -22,26 +20,11 @@ const EMPTY_UPLOAD_STATE: CompanyImportPage.UploadedFileState = {
 };
 
 function Page() {
-  const { importRuns } = useLoadedData();
+  const { t } = useTranslation();
+  const { importRuns: runs } = useLoadedData();
   const formattedTimePreferences = useFormattedTimePreferences();
-  const [runs, setRuns] = React.useState(() => CompanyExports.sortRuns(importRuns));
   const [packageFile, setPackageFile] = React.useState<CompanyImportPage.UploadedFileState>(EMPTY_UPLOAD_STATE);
-  const [starting, setStarting] = React.useState(false);
-
-  const refreshRuns = React.useCallback(async () => {
-    const response = await Api.company_transfers.listImportRuns({});
-    setRuns(CompanyExports.sortRuns(response.importRuns));
-  }, []);
-
-  React.useEffect(() => {
-    if (!runs.some(CompanyExports.isActiveRun)) return;
-
-    const interval = window.setInterval(() => {
-      refreshRuns().catch(() => null);
-    }, POLL_INTERVAL_MS);
-
-    return () => window.clearInterval(interval);
-  }, [refreshRuns, runs]);
+  const { mutateAsync: startImport, isPending: starting } = CompanyExports.useStartImport();
 
   const uploadArtifact = React.useCallback(async (file: File) => {
     setPackageFile({
@@ -70,29 +53,24 @@ function Page() {
         uploading: false,
       });
 
-      showErrorToast("Upload failed", `Failed to upload ${file.name}. Please try again.`);
+      showErrorToast(t("Upload failed"), t("Failed to upload {{name}}. Please try again.", { name: file.name }));
     }
-  }, []);
+  }, [t]);
 
   const handleStartImport = React.useCallback(async () => {
     if (starting || !packageFile.blobId) return;
 
-    setStarting(true);
-
     try {
-      await Api.company_transfers.startImport({
+      await startImport({
         packageBlobId: packageFile.blobId,
       });
 
       setPackageFile(EMPTY_UPLOAD_STATE);
-      showSuccessToast("Import started", "The company is being imported in the background.");
-      await refreshRuns();
+      showSuccessToast(t("Import started"), t("The company is being imported in the background."));
     } catch {
-      showErrorToast("Failed to start import", "Please confirm the package finished uploading and try again.");
-    } finally {
-      setStarting(false);
+      showErrorToast(t("Failed to start import"), t("Please confirm the package finished uploading and try again."));
     }
-  }, [packageFile.blobId, refreshRuns, starting]);
+  }, [packageFile.blobId, startImport, starting, t]);
 
   const handleClearPackageFile = React.useCallback(() => {
     if (starting) return;
@@ -110,7 +88,7 @@ function Page() {
       canUpload={canUpload}
       canStartImport={canStartImport}
       backPath={Paths.lobbyPath()}
-      uploadsUnavailableMessage="Uploads are unavailable for this account."
+      uploadsUnavailableMessage={t("Uploads are unavailable for this account.")}
       onSelectPackageFile={uploadArtifact}
       onClearPackageFile={handleClearPackageFile}
       onStartImport={handleStartImport}

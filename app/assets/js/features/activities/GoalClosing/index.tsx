@@ -3,15 +3,16 @@ import * as React from "react";
 import { ActivityContentGoalClosing } from "@/api";
 import { Activity } from "@/models/activities";
 
-import { usePaths } from "@/routes/paths";
 import { isContentEmpty, Link, RichContent, StatusBadge, Summary } from "turboui";
-import { feedTitle, goalLink } from "../feedItemLinks";
-import { ActivityHandler } from "../interfaces";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { activityAuthorName, goalLink } from "../feedItemLinks";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 
 const GoalClosing: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
-    return `Goal closed`;
+    return i18n.t("Goal closed");
   },
 
   pagePath(paths, activity: Activity): string {
@@ -19,7 +20,7 @@ const GoalClosing: ActivityHandler = {
   },
 
   PageTitle(_props: { activity: any }) {
-    return <>Goal closed</>;
+    return <Trans i18nKey="Goal closed" />;
   },
 
   PageContent({ activity }: { activity: Activity }) {
@@ -35,6 +36,7 @@ const GoalClosing: ActivityHandler = {
         {activity.commentThread && !isContentEmpty(activity.commentThread.message) && (
           <div className="mt-4">
             <RichContent
+              taskList={{ canEdit: false }}
               content={activity.commentThread.message}
               mentionedPersonLookup={mentionedPersonLookup}
               parseContent
@@ -72,15 +74,27 @@ const GoalClosing: ActivityHandler = {
     );
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; content: any; page: any }) {
-    const paths = usePaths();
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const path = paths.goalActivityPath(activity.id!);
-    const link = <Link to={path}>closed</Link>;
+    const link = <Link to={path}>{null}</Link>;
 
     if (page === "goal") {
-      return feedTitle(activity, link, "the goal");
+      return (
+        <Trans
+          i18nKey="{{author}} <action>closed</action> the goal"
+          values={{ author: activityAuthorName(activity) }}
+          components={{ action: link }}
+        />
+      );
     } else {
-      return feedTitle(activity, link, "the", goalLink(content(activity).goal!), "goal");
+      const goal = content(activity).goal;
+      return (
+        <Trans
+          i18nKey="{{author}} <action>closed</action> the <goal>{{goalName}}</goal> goal"
+          values={{ author: activityAuthorName(activity), goalName: goal.name }}
+          components={{ action: link, goal: goalLink(paths, goal) }}
+        />
+      );
     }
   },
 
@@ -97,7 +111,7 @@ const GoalClosing: ActivityHandler = {
   },
 
   NotificationTitle(_: { activity: Activity }) {
-    return "Closed the goal";
+    return i18n.t("Closed the goal");
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {

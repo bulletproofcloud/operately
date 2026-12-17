@@ -16,7 +16,7 @@ defmodule Operately.Oidc.FetchOrLinkAccountOperation do
     with :ok <- check_email_verified(identity) do
       case AccountIdentity.get_account(identity.issuer, identity.subject) do
         %Account{} = account -> finish(account, identity, :existing)
-        nil -> link_or_create(identity, Keyword.get(opts, :invite?, false))
+        nil -> link_or_create(identity, opts)
       end
     end
   end
@@ -25,19 +25,23 @@ defmodule Operately.Oidc.FetchOrLinkAccountOperation do
     if Config.require_verified_email?() and not identity.email_verified, do: {:error, :email_not_verified}, else: :ok
   end
 
-  defp link_or_create(identity, invite?) do
+  defp link_or_create(identity, opts) do
     case Account.get(:system, email: identity.email) do
       {:ok, account} ->
         with {:ok, _} <- AccountIdentity.link(account, identity.issuer, identity.subject), do: finish(account, identity, :linked)
 
       {:error, _} ->
-        if invite? or Config.signup_allowed?(), do: create(identity), else: {:error, :no_account}
+        if Keyword.get(opts, :invite?, false) or Config.signup_allowed?() do
+          create(identity, Keyword.get(opts, :analytics_context, %{}))
+        else
+          {:error, :no_account}
+        end
     end
   end
 
-  defp create(identity) do
+  defp create(identity, analytics_context) do
     Repo.transaction(fn ->
-      with {:ok, account} <- Account.create(identity.name || identity.email, identity.email, random_password()),
+      with {:ok, account} <- Account.create(identity.name || identity.email, identity.email, random_password(), analytics_context),
            {:ok, _} <- AccountIdentity.link(account, identity.issuer, identity.subject) do
         account
       else

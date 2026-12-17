@@ -1,10 +1,11 @@
 import type { ActivityContentTaskCommentDeleting } from "@/api";
 import type { Activity } from "@/models/activities";
-import { Paths, usePaths } from "@/routes/paths";
+import { Paths } from "@/routes/paths";
 import React from "react";
 import { Link } from "turboui";
-import { feedTitle, projectLink, spaceLink } from "../feedItemLinks";
-import type { ActivityHandler } from "../interfaces";
+import { Trans } from "../i18n";
+import { activityAuthorName, projectLink, spaceLink, taskActivityPath } from "../feedItemLinks";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
 const TaskCommentDeleting: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
@@ -15,18 +16,18 @@ const TaskCommentDeleting: ActivityHandler = {
     const { project, space, task } = content(activity);
 
     if (task && project) {
-      return paths.taskPath(task.id);
+      return taskActivityPath(paths, task);
     }
 
     if (task) {
-      return paths.spaceKanbanPath(space.id, { taskId: task.id });
+      return taskActivityPath(paths, task, space.id);
     }
 
     if (project) {
       return paths.projectPath(project.id, { tab: "tasks" });
     }
 
-    return paths.spaceKanbanPath(space.id);
+    return paths.spacePath(space.id);
   },
 
   PageTitle(_props: { activity: any }) {
@@ -41,24 +42,53 @@ const TaskCommentDeleting: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: string }) {
-    const paths = usePaths();
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const { project, space, task, taskName } = content(activity);
-    const taskLink = task ? <Link to={taskPath(paths, activity)}>{task.name}</Link> : `"${taskName}"`;
+    const taskLink = task ? <Link to={taskPath(paths, activity)}>{null}</Link> : <React.Fragment />;
+    const values = {
+      author: activityAuthorName(activity),
+      taskName: task ? task.name : `"${taskName}"`,
+      projectName: project?.name,
+      spaceName: space.name,
+    };
 
     if (page === "project") {
-      return feedTitle(activity, "deleted a comment on", taskLink);
+      return (
+        <Trans
+          i18nKey="{{author}} deleted a comment on <task>{{taskName}}</task>"
+          values={values}
+          components={{ task: taskLink }}
+        />
+      );
     }
 
     if (page === "space" && !project) {
-      return feedTitle(activity, "deleted a comment on", taskLink);
+      return (
+        <Trans
+          i18nKey="{{author}} deleted a comment on <task>{{taskName}}</task>"
+          values={values}
+          components={{ task: taskLink }}
+        />
+      );
     }
 
     if (project) {
-      return feedTitle(activity, "deleted a comment on", taskLink, "in the", projectLink(project), "project");
+      return (
+        <Trans
+          i18nKey="{{author}} deleted a comment on <task>{{taskName}}</task> in the <project>{{projectName}}</project> project"
+          values={values}
+          components={{ task: taskLink, project: projectLink(paths, project) }}
+        />
+      );
     }
 
-    return feedTitle(activity, "deleted a comment on", taskLink, "in the", spaceLink(space), "space");
+    return (
+      <Trans
+        i18nKey="{{author}} deleted a comment on <task>{{taskName}}</task> in the <space>{{spaceName}}</space> space"
+        values={values}
+        components={{ task: taskLink, space: spaceLink(paths, space) }}
+      />
+    );
   },
 
   FeedItemContent(_props: { activity: Activity; page: any }) {
@@ -79,7 +109,7 @@ const TaskCommentDeleting: ActivityHandler = {
 
   NotificationTitle({ activity }: { activity: Activity }) {
     const { task, taskName } = content(activity);
-    return <>Re: {task?.name ?? taskName}</>;
+    return <Trans i18nKey="Re: {{title}}" values={{ title: task?.name ?? taskName }} />;
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {
@@ -101,18 +131,18 @@ function taskPath(paths: Paths, activity: Activity) {
   const { project, space, task } = content(activity);
 
   if (task && project) {
-    return paths.taskPath(task.id);
+    return taskActivityPath(paths, task);
   }
 
   if (task) {
-    return paths.spaceKanbanPath(space.id, { taskId: task.id });
+    return taskActivityPath(paths, task, space.id);
   }
 
   if (project) {
     return paths.projectPath(project.id, { tab: "tasks" });
   }
 
-  return paths.spaceKanbanPath(space.id);
+  return paths.spacePath(space.id);
 }
 
 export default TaskCommentDeleting;

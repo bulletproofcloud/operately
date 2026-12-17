@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 import { useNavigate } from "react-router";
 
@@ -12,6 +13,7 @@ import { SubscribersSelector } from "../Subscriptions";
 import type { DocumentEditPage as DocumentEditPageNS } from "./types";
 
 export function DocumentEditPage(props: DocumentEditPageNS.Props) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const form = Forms.useForm<DocumentEditPageNS.Values>({
@@ -21,10 +23,10 @@ export function DocumentEditPage(props: DocumentEditPageNS.Props) {
     },
     validate: (addError) => {
       if (!form.values.title.trim()) {
-        addError("title", "Title is required");
+        addError("title", t("Title is required"));
       }
       if (isContentEmpty(form.values.content)) {
-        addError("content", "Content is required");
+        addError("content", t("Content is required"));
       }
     },
     cancel: () => navigate(props.cancelLink),
@@ -35,16 +37,21 @@ export function DocumentEditPage(props: DocumentEditPageNS.Props) {
   });
 
   return (
-    <Page title={props.pageTitle} size="medium" navigation={props.navigation} testId={props.testId ?? "document-edit-page"}>
+    <Page
+      title={props.pageTitle}
+      size="medium"
+      navigation={props.navigation}
+      testId={props.testId ?? "document-edit-page"}
+    >
       <Forms.Form form={form}>
         <div className="px-12 py-10">
           <Forms.FieldGroup>
-            <Forms.TitleInput field="title" placeholder="Title..." />
+            <Forms.TitleInput field="title" placeholder={t("Title...")} />
 
             <Forms.RichTextArea
               field="content"
               richTextHandlers={props.richTextHandlers}
-              placeholder="Write here..."
+              placeholder={t("Write here...")}
               hideBorder
               showToolbarTopBorder
               fontSize="text-lg"
@@ -66,13 +73,14 @@ export function DocumentEditPage(props: DocumentEditPageNS.Props) {
 }
 
 function FormActions({ hidePublishAction }: { hidePublishAction: boolean }) {
+  const { t } = useTranslation();
   const form = Forms.useFormContext();
 
   return (
     <div className="flex items-center justify-start gap-4 mt-8">
       <Forms.SubmitButton
         name="submit"
-        text="Save Changes"
+        text={t("Save Changes")}
         buttonSize="base"
         primary
         onClick={() => form.actions.submit("save")}
@@ -80,12 +88,12 @@ function FormActions({ hidePublishAction }: { hidePublishAction: boolean }) {
       {!hidePublishAction && (
         <Forms.SubmitButton
           name="publish-draft"
-          text="Publish Now"
+          text={t("Publish Now")}
           buttonSize="base"
           onClick={() => form.actions.submit("publish-draft")}
         />
       )}
-      <Forms.SubmitButton name="cancel" text="Cancel" buttonSize="base" onClick={() => form.actions.cancel()} />
+      <Forms.SubmitButton name="cancel" text={t("Cancel")} buttonSize="base" onClick={() => form.actions.cancel()} />
     </div>
   );
 }

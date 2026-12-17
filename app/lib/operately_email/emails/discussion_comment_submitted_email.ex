@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.DiscussionCommentSubmittedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.Repo
@@ -18,7 +19,7 @@ defmodule OperatelyEmail.Emails.DiscussionCommentSubmittedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: space.name, who: author, action: "commented on: #{title}")
+    |> subject(gettext("(%{location}) %{author} commented on: %{title}", location: space.name, author: Operately.People.Person.short_name(author), title: title))
     |> assign(:author, author)
     |> assign(:discussion, message)
     |> assign(:title, title)
@@ -40,7 +41,7 @@ defmodule OperatelyEmail.Emails.DiscussionCommentSubmittedEmail do
       parent_id: space.id,
       parent_type: :space,
       parent_name: space.name,
-      headline: "commented on the discussion \"#{title}\"",
+      headline: gettext("commented on the discussion \"%{title}\"", title: title),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: Paths.message_path(company, message, comment) |> Paths.to_url(),

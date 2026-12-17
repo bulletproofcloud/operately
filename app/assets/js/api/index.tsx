@@ -1,6 +1,8 @@
 import React from "react";
 import axios from "axios";
+import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { handleStaleClientError } from "./staleClient";
+import { queryClient } from "./queryClient";
 
 function toCamel(o: any) {
   var newO: any, origKey: any, newKey: any, value: any;
@@ -62,32 +64,6 @@ function toSnake(o: any) {
     }
   }
   return newO;
-}
-
-type UseQueryHookResult<ResultT> = { data: ResultT | null; loading: boolean; error: Error | null; refetch: () => void };
-
-export function useQuery<ResultT>(fn: () => Promise<ResultT>): UseQueryHookResult<ResultT> {
-  const [data, setData] = React.useState<ResultT | null>(null);
-  const [loading, setLoading] = React.useState<boolean>(true);
-  const [error, setError] = React.useState<Error | null>(null);
-
-  const fetchData = React.useCallback(() => {
-    setError(null);
-
-    fn()
-      .then(setData)
-      .catch(setError)
-      .finally(() => setLoading(false));
-  }, []);
-
-  React.useEffect(() => fetchData(), []);
-
-  const refetch = React.useCallback(() => {
-    setLoading(true);
-    fetchData();
-  }, []);
-
-  return { data, loading, error, refetch };
 }
 
 type UseMutationHookResult<InputT, ResultT> = [
@@ -544,12 +520,54 @@ export interface ActivityContentKpiCreated {
   kpiName: string;
 }
 
+export interface ActivityContentKpiDeleted {
+  __typename: "activity_content_kpi_deleted";
+  space: Space | null;
+  kpiName: string;
+}
+
+export interface ActivityContentKpiEdited {
+  __typename: "activity_content_kpi_edited";
+  space: Space | null;
+  kpi: Kpi | null;
+  oldName: string;
+  newName: string;
+}
+
 export interface ActivityContentKpiEntryCommented {
   __typename: "activity_content_kpi_entry_commented";
   space: Space;
   kpi: Kpi | null;
   entry: KpiEntry | null;
   comment: Comment | null;
+}
+
+export interface ActivityContentKpiEntryDeleted {
+  __typename: "activity_content_kpi_entry_deleted";
+  space: Space;
+  kpi: Kpi | null;
+  value: number;
+  period: string;
+}
+
+export interface ActivityContentKpiEntryEdited {
+  __typename: "activity_content_kpi_entry_edited";
+  space: Space;
+  kpi: Kpi | null;
+  entry: KpiEntry | null;
+  oldValue: number;
+  newValue: number;
+  oldPeriod: string;
+  newPeriod: string;
+}
+
+export interface ActivityContentKpiEntryLogged {
+  __typename: "activity_content_kpi_entry_logged";
+  space: Space;
+  kpi: Kpi | null;
+  entry: KpiEntry | null;
+  value: number;
+  period: string;
 }
 
 export interface ActivityContentMessageArchiving {
@@ -874,6 +892,13 @@ export interface ActivityContentProjectTimelineEdited {
   updatedMilestones?: ActivityMilestone[] | null;
 }
 
+export interface ActivityContentResourceHubDeleted {
+  __typename: "activity_content_resource_hub_deleted";
+  space?: Space | null;
+  resourceHub?: ResourceHub | null;
+  name: string;
+}
+
 export interface ActivityContentResourceHubDocumentCommented {
   __typename: "activity_content_resource_hub_document_commented";
   goal?: Goal | null;
@@ -882,6 +907,7 @@ export interface ActivityContentResourceHubDocumentCommented {
   resourceHub?: ResourceHub | null;
   document?: ResourceHubDocument | null;
   comment?: Comment | null;
+  inlineThreadId?: Id | null;
 }
 
 export interface ActivityContentResourceHubDocumentCreated {
@@ -910,6 +936,27 @@ export interface ActivityContentResourceHubDocumentEdited {
   space?: Space | null;
   resourceHub?: ResourceHub | null;
   document?: ResourceHubDocument | null;
+}
+
+export interface ActivityContentResourceHubDocumentInlineThreadResolutionChanged {
+  __typename: "activity_content_resource_hub_document_inline_thread_resolution_changed";
+  goal?: Goal | null;
+  project?: Project | null;
+  space?: Space | null;
+  resourceHub?: ResourceHub | null;
+  document?: ResourceHubDocument | null;
+  inlineThreadId: Id;
+  resolved: boolean;
+}
+
+export interface ActivityContentResourceHubDocumentPublicSharingChanged {
+  __typename: "activity_content_resource_hub_document_public_sharing_changed";
+  goal?: Goal | null;
+  project?: Project | null;
+  space?: Space | null;
+  resourceHub?: ResourceHub | null;
+  document?: ResourceHubDocument | null;
+  enabled: boolean;
 }
 
 export interface ActivityContentResourceHubDocumentVersionRestored {
@@ -1038,6 +1085,14 @@ export interface ActivityContentResourceHubLinkEdited {
   previousUrl?: string | null;
 }
 
+export interface ActivityContentResourceHubRenamed {
+  __typename: "activity_content_resource_hub_renamed";
+  space?: Space | null;
+  resourceHub?: ResourceHub | null;
+  oldName: string;
+  newName: string;
+}
+
 export interface ActivityContentSpaceAdded {
   __typename: "activity_content_space_added";
   companyId?: string | null;
@@ -1073,11 +1128,21 @@ export interface ActivityContentSpaceTaskCommented {
 
 export interface ActivityContentTaskAdding {
   __typename: "activity_content_task_adding";
+  boardId?: Id | null;
   space: Space;
   project: Project | null;
   milestone: Milestone | null;
   task: Task | null;
   taskName: string;
+}
+
+export interface ActivityContentTaskArchiveUpdating {
+  __typename: "activity_content_task_archive_updating";
+  space: Space;
+  project: Project | null;
+  task: Task | null;
+  name: string;
+  archived: boolean;
 }
 
 export interface ActivityContentTaskAssigneeAssignment {
@@ -1097,6 +1162,43 @@ export interface ActivityContentTaskAssigneeUpdating {
   newAssignee: Person;
   addedAssignees: Person[];
   removedAssignees: Person[];
+}
+
+export interface ActivityContentTaskBoardArchived {
+  __typename: "activity_content_task_board_archived";
+  space: Space | null;
+  boardId: Id;
+  name: string;
+}
+
+export interface ActivityContentTaskBoardCreated {
+  __typename: "activity_content_task_board_created";
+  space: Space | null;
+  boardId: Id;
+  name: string;
+}
+
+export interface ActivityContentTaskBoardDefaultChanged {
+  __typename: "activity_content_task_board_default_changed";
+  space: Space | null;
+  boardId: Id;
+  previousBoardId: Id | null;
+  name: string;
+}
+
+export interface ActivityContentTaskBoardRenamed {
+  __typename: "activity_content_task_board_renamed";
+  space: Space | null;
+  boardId: Id;
+  oldName: string;
+  newName: string;
+}
+
+export interface ActivityContentTaskBoardRestored {
+  __typename: "activity_content_task_board_restored";
+  space: Space | null;
+  boardId: Id;
+  name: string;
 }
 
 export interface ActivityContentTaskClosing {
@@ -1152,6 +1254,8 @@ export interface ActivityContentTaskMilestoneUpdating {
 
 export interface ActivityContentTaskMoving {
   __typename: "activity_content_task_moving";
+  originBoardId?: Id | null;
+  destinationBoardId?: Id | null;
   task: Task | null;
   taskName: string;
   originType: TaskType;
@@ -1552,6 +1656,27 @@ export interface CreateTargetInput {
   index?: number | null;
 }
 
+export interface CuratedTemplate {
+  __typename: "curated_template";
+  id: Id;
+  type: CuratedTemplateType;
+  title: string;
+  slug: string;
+  summary?: string | null;
+  category?: string | null;
+  contentLanguage: string;
+  updatedAt: string;
+  definition?: Json;
+  previewData?: Json;
+}
+
+export interface CuratedTemplateInstantiation {
+  __typename: "curated_template_instantiation";
+  resourceType: CuratedTemplateType;
+  resourceId: Id;
+  spaceId: Id;
+}
+
 export interface DeletedStatusReplacement {
   deletedStatusId: string;
   replacementStatusId: string;
@@ -1619,6 +1744,24 @@ export interface EditProjectTimelineNewMilestoneInput {
   title: string;
   description: string | null;
   dueDate: ContextualDate;
+}
+
+export interface EmailChangeRequest {
+  __typename: "email_change_request";
+  id: string;
+  email: string;
+  expiresAt: string;
+  attemptsRemaining: number;
+  stage: EmailChangeStage;
+  codeRecipient: string;
+  authorizationExpiresAt: string | null;
+}
+
+export interface EmailChangeState {
+  __typename: "email_change_state";
+  currentEmail: string;
+  pending: EmailChangeRequest | null;
+  retryAfter: number;
 }
 
 export interface Goal {
@@ -1766,6 +1909,33 @@ export interface GoalUpdatePermissions {
   canComment?: boolean | null;
 }
 
+export interface InlineAnchor {
+  __typename: "inline_anchor";
+  sourceVersion: number;
+  sourceFrom: number;
+  sourceTo: number;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  currentVersion: number;
+  currentFrom: number | null;
+  currentTo: number | null;
+  status: InlineAnchorStatus;
+}
+
+export interface InlineThread {
+  __typename: "inline_thread";
+  id: Id;
+  resourceType: InlineThreadResourceType;
+  resourceId: Id;
+  author: Person | null;
+  resolvedAt: string | null;
+  resolvedBy: Person | null;
+  insertedAt: string;
+  anchor: InlineAnchor;
+  messages: Comment[];
+}
+
 export interface InviteLink {
   __typename: "invite_link";
   id?: string | null;
@@ -1815,8 +1985,18 @@ export interface KpiEntry {
   period: string;
   recordedBy?: Person | null;
   commentsCount?: number | null;
+  edits?: KpiEntryEdit[] | null;
   insertedAt?: string | null;
   updatedAt?: string | null;
+}
+
+export interface KpiEntryEdit {
+  __typename: "kpi_entry_edit";
+  id: Id;
+  previousValue: number;
+  previousPeriod: string;
+  editedBy?: Person | null;
+  insertedAt?: string | null;
 }
 
 export interface McpGrant {
@@ -1892,6 +2072,7 @@ export interface Panel {
 
 export interface Person {
   __typename: "person";
+  titleSetupPending?: boolean;
   id: string;
   url?: string;
   fullName: string;
@@ -1902,6 +2083,7 @@ export interface Person {
   type: string;
   description?: string | null;
   timezone?: string | null;
+  language?: Language | null;
   timeFormat?: TimeFormat;
   emailPreference?: EmailPreferenceValues;
   emailWindowMinutes?: EmailWindowMinutes;
@@ -2087,6 +2269,12 @@ export interface ProjectReviewRequest {
   reviewId?: string | null;
   content?: string | null;
   author?: Person | null;
+}
+
+export interface ProjectTaskCompletion {
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
 }
 
 export interface ProjectTemplate {
@@ -2277,6 +2465,14 @@ export interface ProjectTemplateUploadedFile {
   description?: Json | null;
 }
 
+export interface PublicDocument {
+  __typename: "public_document";
+  name: string;
+  content: string;
+  publishedAt: string;
+  updatedAt: string;
+}
+
 export interface QuickSearchDiscussion {
   id: string;
   title: string;
@@ -2298,6 +2494,11 @@ export interface Reaction {
   person: Person | null;
 }
 
+export interface ResolvedResourceLink {
+  url: string;
+  title: string;
+}
+
 export interface ResourceAccessInput {
   resourceType: ResourceAccessTypes;
   resourceId: Id;
@@ -2315,12 +2516,14 @@ export interface ResourceHub {
   nodes?: ResourceHubNode[] | null;
   potentialSubscribers?: Subscriber[] | null;
   permissions?: ResourceHubPermissions | null;
+  position?: number | null;
   insertedAt?: string | null;
   updatedAt?: string | null;
 }
 
 export interface ResourceHubDocument {
   __typename: "resource_hub_document";
+  publicUrl?: string | null;
   id: string;
   url?: string;
   author?: Person | null;
@@ -2421,6 +2624,7 @@ export interface ResourceHubLink {
 
 export interface ResourceHubNode {
   __typename: "resource_hub_node";
+  pathToNode?: ResourceHubFolder[] | null;
   id?: string | null;
   name?: string | null;
   type?: string | null;
@@ -2451,7 +2655,16 @@ export interface ResourceHubPermissions {
   canEditFile?: boolean | null;
   canEditLink?: boolean | null;
   canRenameFolder?: boolean | null;
+  canRenameHub?: boolean | null;
   canView?: boolean | null;
+}
+
+export interface ResourceHubSummary {
+  __typename: "resource_hub_summary";
+  id: Id;
+  name: string;
+  position: number;
+  isDefault: boolean;
 }
 
 export interface ResourceHubUploadedFile {
@@ -2497,6 +2710,7 @@ export interface ReviewAssignmentOrigin {
 }
 
 export interface SearchNavigationTarget {
+  boardId?: Id | null;
   resourceHubId?: string | null;
   folderId?: string | null;
   documentId?: string | null;
@@ -2555,8 +2769,10 @@ export interface Space {
   permissions?: SpacePermissions | null;
   members?: Person[] | null;
   accessLevels?: AccessLevels | null;
+  tools?: SpaceToolSettings;
   potentialSubscribers?: Subscriber[] | null;
   notifications?: Notification[] | null;
+  defaultTaskBoardId?: Id | null;
   taskStatuses?: TaskStatus[] | null;
   tasksKanbanState?: Json | null;
 }
@@ -2574,6 +2790,14 @@ export interface SpaceSetupInput {
   description: string;
 }
 
+export interface SpaceToolSettings {
+  tasksEnabled: boolean;
+  discussionsEnabled: boolean;
+  resourceHubEnabled: boolean;
+  kpisEnabled: boolean;
+  templatesEnabled: boolean;
+}
+
 export interface SpaceTools {
   __typename: "space_tools";
   tasksEnabled: boolean;
@@ -2586,6 +2810,7 @@ export interface SpaceTools {
   messagesBoards: MessagesBoard[] | null;
   resourceHubs: ResourceHub[] | null;
   tasks: Task[] | null;
+  taskBoards?: TaskBoardSummary[] | null;
   kpis: Kpi[] | null;
   templates: ProjectTemplate[] | null;
 }
@@ -2627,11 +2852,14 @@ export interface Target {
 
 export interface Task {
   __typename: "task";
+  spaceId?: Id | null;
+  boardId?: Id | null;
   id: string;
   url?: string;
   name: string;
   insertedAt?: string | null;
   updatedAt?: string | null;
+  archivedAt?: string | null;
   closedAt?: string | null;
   dueDate?: ContextualDate | null;
   reminders?: TaskReminder[] | null;
@@ -2650,6 +2878,28 @@ export interface Task {
   subscriptionList?: SubscriptionList | null;
   availableStatuses?: TaskStatus[] | null;
   type: TaskType;
+}
+
+export interface TaskBoard {
+  __typename: "task_board";
+  spaceId?: Id | null;
+  projectId?: Id | null;
+  id: Id;
+  name: string;
+  archivedAt: string | null;
+  taskStatuses: TaskStatus[];
+  tasksKanbanState: Json;
+}
+
+export interface TaskBoardSummary {
+  __typename: "task_board_summary";
+  spaceId?: Id | null;
+  projectId?: Id | null;
+  id: Id;
+  name: string;
+  position: number;
+  isDefault: boolean;
+  archivedAt: string | null;
 }
 
 export interface TaskReminder {
@@ -2797,7 +3047,10 @@ export interface WorkMapItem {
   state: WorkMapItemState;
   status: WorkMapItemStatus;
   taskStatus: TaskStatus | null;
+  taskStatuses?: TaskStatus[] | null;
+  canEditTask?: boolean | null;
   progress: number | null;
+  taskCompletion?: ProjectTaskCompletion | null;
   space: Space | null;
   spacePath: string | null;
   project: Project | null;
@@ -2843,7 +3096,12 @@ export type ActivityContent =
   | ActivityContentDiscussionEditing
   | ActivityContentDiscussionPosting
   | ActivityContentKpiCreated
+  | ActivityContentKpiDeleted
+  | ActivityContentKpiEdited
+  | ActivityContentKpiEntryLogged
   | ActivityContentKpiEntryCommented
+  | ActivityContentKpiEntryEdited
+  | ActivityContentKpiEntryDeleted
   | ActivityContentKpiAnnotationAdded
   | ActivityContentKpiAnnotationEdited
   | ActivityContentKpiAnnotationDeleted
@@ -2894,9 +3152,11 @@ export type ActivityContent =
   | ActivityContentProjectReviewSubmitted
   | ActivityContentProjectTimelineEdited
   | ActivityContentResourceHubDocumentCommented
+  | ActivityContentResourceHubDocumentInlineThreadResolutionChanged
   | ActivityContentResourceHubDocumentCreated
   | ActivityContentResourceHubDocumentDeleted
   | ActivityContentResourceHubDocumentEdited
+  | ActivityContentResourceHubDocumentPublicSharingChanged
   | ActivityContentResourceHubDocumentVersionRestored
   | ActivityContentResourceHubFileCommented
   | ActivityContentResourceHubFileCreated
@@ -2906,6 +3166,13 @@ export type ActivityContent =
   | ActivityContentResourceHubFolderCreated
   | ActivityContentResourceHubFolderDeleted
   | ActivityContentResourceHubFolderRenamed
+  | ActivityContentResourceHubDeleted
+  | ActivityContentResourceHubRenamed
+  | ActivityContentTaskBoardCreated
+  | ActivityContentTaskBoardRenamed
+  | ActivityContentTaskBoardDefaultChanged
+  | ActivityContentTaskBoardArchived
+  | ActivityContentTaskBoardRestored
   | ActivityContentResourceHubLinkCommented
   | ActivityContentResourceHubLinkCreated
   | ActivityContentResourceHubLinkDeleted
@@ -2923,13 +3190,12 @@ export type ActivityContent =
   | ActivityContentTaskReopening
   | ActivityContentTaskSizeChange
   | ActivityContentTaskStatusChange
+  | ActivityContentTaskArchiveUpdating
   | ActivityContentTaskStatusUpdating
   | ActivityContentTaskUpdate;
 
 export type ActivityDataUnion =
-  | ActivityEventDataProjectCreate
-  | ActivityEventDataMilestoneCreate
-  | ActivityEventDataCommentPost;
+  ActivityEventDataProjectCreate | ActivityEventDataMilestoneCreate | ActivityEventDataCommentPost;
 
 export type ActivityResourceUnion = Project | Update | Milestone | Comment;
 
@@ -2953,13 +3219,7 @@ export type UpdateContent =
   | UpdateContentMessage;
 
 export type AccessOptions =
-  | "no_access"
-  | "minimal_access"
-  | "view_access"
-  | "comment_access"
-  | "edit_access"
-  | "admin_access"
-  | "full_access";
+  "no_access" | "minimal_access" | "view_access" | "comment_access" | "edit_access" | "admin_access" | "full_access";
 
 export type AccountTheme = "dark" | "light" | "system";
 
@@ -2976,6 +3236,20 @@ export type BillingStatus = "free" | "active" | "past_due" | "canceled";
 export type CheckInState = "draft" | "scheduled" | "published";
 
 export type CliAuthStatus = "pending" | "authenticated" | "failed" | "no_companies" | "expired";
+
+export type CommentListEntityType =
+  | "project_check_in"
+  | "project_retrospective"
+  | "project_discussion"
+  | "goal_update"
+  | "goal_discussion"
+  | "message"
+  | "resource_hub_document"
+  | "resource_hub_file"
+  | "resource_hub_link"
+  | "space_task"
+  | "project_task"
+  | "kpi_entry";
 
 export type CommentParentType =
   | "project_check_in"
@@ -2994,9 +3268,27 @@ export type CommentParentType =
 
 export type ContextualDateType = "day" | "month" | "quarter" | "year";
 
+export type CuratedTemplateType = "kpi" | "goal" | "project";
+
 export type DiscussionState = "draft" | "scheduled" | "published";
 
 export type DocumentState = "draft" | "published";
+
+export type EmailChangeOutcome =
+  | "success"
+  | "invalid_email"
+  | "email_unchanged"
+  | "email_taken"
+  | "rate_limited"
+  | "delivery_unavailable"
+  | "delivery_failed"
+  | "request_invalid"
+  | "code_expired"
+  | "authorization_expired"
+  | "invalid_code"
+  | "too_many_attempts";
+
+export type EmailChangeStage = "current_email" | "new_email";
 
 export type EmailPreferenceValues = "buffered";
 
@@ -3005,14 +3297,13 @@ export type GoalCheckInStatus = "on_track" | "caution" | "off_track";
 export type GoalPrivacyValues = "public" | "internal" | "confidential" | "secret";
 
 export type GoalStatus =
-  | "on_track"
-  | "achieved"
-  | "missed"
-  | "paused"
-  | "caution"
-  | "off_track"
-  | "pending"
-  | "outdated";
+  "on_track" | "achieved" | "missed" | "paused" | "caution" | "off_track" | "pending" | "outdated";
+
+export type InlineAnchorStatus = "attached" | "unattached";
+
+export type InlineThreadResourceType = "resource_hub_document";
+
+export type Language = "en" | "pt-BR" | "de" | "ru" | "fr" | "es";
 
 export type MilestoneCommentAction = "none" | "complete" | "reopen";
 
@@ -3035,15 +3326,7 @@ export type ProjectTemplateCommentParentType = "discussion" | "document" | "file
 export type ProjectTemplatePersonRole = "champion" | "reviewer" | "contributor";
 
 export type ProjectTemplateResourceLinkType =
-  | "airtable"
-  | "dropbox"
-  | "figma"
-  | "google"
-  | "google_doc"
-  | "google_sheet"
-  | "google_slides"
-  | "notion"
-  | "other";
+  "airtable" | "dropbox" | "figma" | "google" | "google_doc" | "google_sheet" | "google_slides" | "notion" | "other";
 
 export type ProjectTemplateResourceType = "folder" | "document" | "file" | "link";
 
@@ -3083,15 +3366,7 @@ export type ReactionParentType =
 export type ResourceAccessTypes = "space" | "goal" | "project";
 
 export type ResourceHubLinkType =
-  | "airtable"
-  | "dropbox"
-  | "figma"
-  | "google"
-  | "google_doc"
-  | "google_sheet"
-  | "google_slides"
-  | "notion"
-  | "other";
+  "airtable" | "dropbox" | "figma" | "google" | "google_doc" | "google_sheet" | "google_slides" | "notion" | "other";
 
 export type ReviewAssignmentDueStatus = "overdue" | "due_today" | "due_soon" | "upcoming" | "none";
 
@@ -3108,6 +3383,34 @@ export type ReviewAssignmentTypes =
   | "kpi_update"
   | "project_retrospective"
   | "goal_retrospective";
+
+export type RichTextField = "description" | "content" | "message" | "body";
+
+export type RichTextResourceType =
+  | "link"
+  | "file"
+  | "task"
+  | "project"
+  | "goal"
+  | "milestone"
+  | "document"
+  | "kpi"
+  | "project_check_in"
+  | "project_retrospective"
+  | "goal_check_in"
+  | "project_discussion"
+  | "goal_discussion"
+  | "space_discussion"
+  | "comment"
+  | "person"
+  | "project_template"
+  | "template_discussion"
+  | "template_document"
+  | "template_file"
+  | "template_link"
+  | "template_comment"
+  | "template_milestone"
+  | "template_task";
 
 export type SearchMatchedField = "title" | "name" | "content" | "description" | "message";
 
@@ -3151,6 +3454,8 @@ export type SubscriptionParentType =
 
 export type SuccessStatus = "achieved" | "missed";
 
+export type TaskBoardArchiveStatus = "active" | "archived" | "all";
+
 export type TaskReminderType = "before_due" | "due_day" | "overdue" | "on_date";
 
 export type TaskType = "space" | "project";
@@ -3162,14 +3467,7 @@ export type WorkMapItemPrivacy = "public" | "internal" | "confidential" | "secre
 export type WorkMapItemState = "active" | "paused" | "closed";
 
 export type WorkMapItemStatus =
-  | "on_track"
-  | "achieved"
-  | "missed"
-  | "paused"
-  | "caution"
-  | "off_track"
-  | "pending"
-  | "outdated";
+  "on_track" | "achieved" | "missed" | "paused" | "caution" | "off_track" | "pending" | "outdated";
 
 export type WorkMapItemType = "project" | "goal";
 
@@ -3224,7 +3522,7 @@ export interface CliAuthStatusResult {
 
 export interface CommentsListInput {
   entityId: Id;
-  entityType: CommentParentType;
+  entityType: CommentListEntityType;
 }
 
 export interface CommentsListResult {
@@ -3302,14 +3600,18 @@ export interface CompaniesListActivitiesInput {
   scopeId: string;
   scopeType: ActivityScopeType;
   actions: string[];
+  cursor?: string | null;
+  paginate?: boolean;
 }
 
 export interface CompaniesListActivitiesResult {
   activities: Activity[];
+  nextCursor: string | null;
 }
 
 export interface CompaniesQuickSearchInput {
   query: string;
+  includeCompleted?: boolean;
 }
 
 export interface CompaniesQuickSearchResult {
@@ -3366,6 +3668,35 @@ export interface CompanyTransfersListImportRunsResult {
   importRuns: CompanyImportRun[];
 }
 
+export interface CuratedTemplatesGetInput {
+  slug: string;
+  language: string;
+}
+
+export interface CuratedTemplatesGetResult {
+  template: CuratedTemplate;
+}
+
+export interface CuratedTemplatesGetByIdInput {
+  id: Id;
+}
+
+export interface CuratedTemplatesGetByIdResult {
+  template: CuratedTemplate;
+}
+
+export interface CuratedTemplatesListInput {
+  type?: CuratedTemplateType;
+  category?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface CuratedTemplatesListResult {
+  templates: CuratedTemplate[];
+  total: number;
+}
+
 export interface DocumentsGetInput {
   id: Id;
   includeAuthor?: boolean | null;
@@ -3387,6 +3718,14 @@ export interface DocumentsGetResult {
   document: ResourceHubDocument;
 }
 
+export interface DocumentsGetPublicInput {
+  token: string;
+}
+
+export interface DocumentsGetPublicResult {
+  document: PublicDocument;
+}
+
 export interface DocumentsGetVersionInput {
   documentId: Id;
   versionNumber: number;
@@ -3402,6 +3741,12 @@ export interface DocumentsListVersionsInput {
 
 export interface DocumentsListVersionsResult {
   versions: DocumentVersion[];
+}
+
+export interface EmailChangesGetInput {}
+
+export interface EmailChangesGetResult {
+  state: EmailChangeState;
 }
 
 export interface FilesGetInput {
@@ -3421,6 +3766,14 @@ export interface FilesGetInput {
 
 export interface FilesGetResult {
   file: ResourceHubFile;
+}
+
+export interface GetLanguageInput {
+  companyId?: string | null;
+}
+
+export interface GetLanguageResult {
+  language: string;
 }
 
 export interface GetThemeInput {}
@@ -3526,7 +3879,7 @@ export interface GoalsListDiscussionsInput {
 }
 
 export interface GoalsListDiscussionsResult {
-  discussions: Discussion[];
+  discussions: GoalDiscussion[];
 }
 
 export interface GoalsSearchParentGoalInput {
@@ -3536,6 +3889,15 @@ export interface GoalsSearchParentGoalInput {
 
 export interface GoalsSearchParentGoalResult {
   goals: Goal[];
+}
+
+export interface InlineThreadsListInput {
+  resourceType: InlineThreadResourceType;
+  resourceId: Id;
+}
+
+export interface InlineThreadsListResult {
+  threads: InlineThread[];
 }
 
 export interface InvitationsGetInvitationInput {
@@ -3672,6 +4034,12 @@ export interface PeopleGetMeResult {
   me: Person;
 }
 
+export interface PeopleGetTaskOrderingInput {}
+
+export interface PeopleGetTaskOrderingResult {
+  taskIds: string[];
+}
+
 export interface PeopleListInput {
   onlySuspended?: boolean;
   includeSuspended?: boolean;
@@ -3691,6 +4059,12 @@ export interface PeopleListAssignmentsResult {
   dueSoon: ReviewAssignmentGroup[];
   needsReview: ReviewAssignmentGroup[];
   upcoming: ReviewAssignmentGroup[];
+}
+
+export interface PeopleListMyTasksInput {}
+
+export interface PeopleListMyTasksResult {
+  tasks: Task[];
 }
 
 export interface PeopleListPossibleManagersInput {
@@ -3717,6 +4091,7 @@ export interface ProductReleasesGetLatestInput {}
 
 export interface ProductReleasesGetLatestResult {
   productRelease?: ProductRelease | null;
+  canAnnounce: boolean;
 }
 
 export interface ProjectTemplatesGetInput {
@@ -3993,6 +4368,22 @@ export interface ResourceHubsGetFolderResult {
   folder: ResourceHubFolder;
 }
 
+export interface ResourceHubsListInput {
+  spaceId: Id;
+}
+
+export interface ResourceHubsListResult {
+  hubs: ResourceHubSummary[];
+}
+
+export interface ResourceHubsListDraftsInput {
+  resourceHubId: Id;
+}
+
+export interface ResourceHubsListDraftsResult {
+  draftNodes: ResourceHubNode[];
+}
+
 export interface ResourceHubsListNodesInput {
   resourceHubId?: Id | null;
   folderId?: Id | null;
@@ -4012,6 +4403,14 @@ export interface ResourceHubsSearchInput {
 
 export interface ResourceHubsSearchResult {
   nodes: ResourceHubNode[];
+}
+
+export interface RichContentResolveLinksInput {
+  urls: string[];
+}
+
+export interface RichContentResolveLinksResult {
+  links: ResolvedResourceLink[];
 }
 
 export interface SiteMessagesListActiveInput {}
@@ -4095,6 +4494,7 @@ export interface SpacesListMembersResult {
 
 export interface SpacesListTasksInput {
   spaceId: Id;
+  boardId?: Id | null;
 }
 
 export interface SpacesListTasksResult {
@@ -4149,12 +4549,34 @@ export interface TasksGetResult {
   markdown?: string;
 }
 
+export interface TasksGetBoardInput {
+  spaceId?: Id | null;
+  projectId?: Id | null;
+  boardId?: Id | null;
+}
+
+export interface TasksGetBoardResult {
+  board: TaskBoard;
+}
+
 export interface TasksListInput {
-  projectId: Id;
+  projectId?: Id | null;
+  spaceId?: Id | null;
+  boardId?: Id | null;
 }
 
 export interface TasksListResult {
   tasks: Task[];
+}
+
+export interface TasksListBoardsInput {
+  spaceId?: Id | null;
+  projectId?: Id | null;
+  archiveStatus?: TaskBoardArchiveStatus;
+}
+
+export interface TasksListBoardsResult {
+  boards: TaskBoardSummary[];
 }
 
 export interface TasksListPotentialAssigneesInput {
@@ -4169,10 +4591,12 @@ export interface TasksListPotentialAssigneesResult {
 }
 
 export interface TasksListTaskStatusesInput {
-  taskId: Id;
+  taskId?: Id | null;
+  boardId?: Id | null;
 }
 
 export interface TasksListTaskStatusesResult {
+  boardId: Id | null;
   taskStatuses: TaskStatus[];
 }
 
@@ -4202,6 +4626,16 @@ export interface AddFirstCompanyInput {
 
 export interface AddFirstCompanyResult {
   company?: Company | null;
+}
+
+export interface AnalyticsSyncContextInput {
+  context?: Json | null;
+}
+
+export interface AnalyticsSyncContextResult {
+  optedOut: boolean;
+  companyId?: string | null;
+  acquisition: Json;
 }
 
 export interface ApiTokensCreateInput {
@@ -4486,7 +4920,7 @@ export interface CompaniesCreateAdminsResult {}
 export interface CompaniesCreateMemberInput {
   fullName: string;
   email: string;
-  title: string;
+  title?: string;
 }
 
 export interface CompaniesCreateMemberResult {
@@ -4642,6 +5076,20 @@ export interface CreateEmailActivationCodeInput {
 
 export interface CreateEmailActivationCodeResult {}
 
+export interface CuratedTemplatesInstantiateInput {
+  templateId: Id;
+  spaceId: Id;
+  championId?: Id | null;
+  reviewerId?: Id | null;
+  startDate?: string | null;
+}
+
+export interface CuratedTemplatesInstantiateResult {
+  resourceType: CuratedTemplateType;
+  resourceId: Id;
+  spaceId: Id;
+}
+
 export interface DeleteCompanyInput {}
 
 export interface DeleteCompanyResult {
@@ -4707,6 +5155,62 @@ export interface DocumentsUpdateResult {
   document?: ResourceHubDocument | null;
 }
 
+export interface DocumentsUpdatePublicSharingInput {
+  documentId: Id;
+  enabled: boolean;
+}
+
+export interface DocumentsUpdatePublicSharingResult {
+  publicUrl: string | null;
+}
+
+export interface EmailChangesCancelInput {
+  requestId: string;
+}
+
+export interface EmailChangesCancelResult {
+  outcome: EmailChangeOutcome;
+  state: EmailChangeState;
+}
+
+export interface EmailChangesConfirmInput {
+  requestId: string;
+  code: string;
+}
+
+export interface EmailChangesConfirmResult {
+  outcome: EmailChangeOutcome;
+  state: EmailChangeState;
+}
+
+export interface EmailChangesRequestInput {
+  email: string;
+}
+
+export interface EmailChangesRequestResult {
+  outcome: EmailChangeOutcome;
+  state: EmailChangeState;
+}
+
+export interface EmailChangesResendInput {
+  requestId: string;
+}
+
+export interface EmailChangesResendResult {
+  outcome: EmailChangeOutcome;
+  state: EmailChangeState;
+}
+
+export interface EmailChangesVerifyCurrentInput {
+  requestId: string;
+  code: string;
+}
+
+export interface EmailChangesVerifyCurrentResult {
+  outcome: EmailChangeOutcome;
+  state: EmailChangeState;
+}
+
 export interface FilesCreateInput {
   resourceHubId: Id;
   folderId?: Id | null;
@@ -4759,7 +5263,7 @@ export interface GoalsChangeParentInput {
 }
 
 export interface GoalsChangeParentResult {
-  goal?: Goal | null;
+  success: boolean;
 }
 
 export interface GoalsCloseInput {
@@ -4958,8 +5462,8 @@ export interface GoalsUpdateCheckResult {
 
 export interface GoalsUpdateCheckInInput {
   id: Id;
-  dueDate: ContextualDate | null;
-  status: GoalCheckInStatus;
+  dueDate?: ContextualDate | null;
+  status?: GoalCheckInStatus;
   content: Json;
   state?: CheckInState | null;
   newTargetValues?: string | null;
@@ -5085,6 +5589,62 @@ export interface GoalsUpdateTargetValueResult {
   success: boolean;
 }
 
+export interface InlineThreadsCreateInput {
+  resourceType: InlineThreadResourceType;
+  resourceId: Id;
+  sourceVersion: number;
+  from: number;
+  to: number;
+  quote: string;
+  content: Json;
+}
+
+export interface InlineThreadsCreateResult {
+  thread: InlineThread;
+}
+
+export interface InlineThreadsDeleteMessageInput {
+  messageId: Id;
+}
+
+export interface InlineThreadsDeleteMessageResult {
+  thread: InlineThread | null;
+}
+
+export interface InlineThreadsReopenInput {
+  threadId: Id;
+}
+
+export interface InlineThreadsReopenResult {
+  thread: InlineThread;
+}
+
+export interface InlineThreadsReplyInput {
+  threadId: Id;
+  content: Json;
+}
+
+export interface InlineThreadsReplyResult {
+  thread: InlineThread;
+}
+
+export interface InlineThreadsResolveInput {
+  threadId: Id;
+}
+
+export interface InlineThreadsResolveResult {
+  thread: InlineThread;
+}
+
+export interface InlineThreadsUpdateMessageInput {
+  messageId: Id;
+  content: Json;
+}
+
+export interface InlineThreadsUpdateMessageResult {
+  thread: InlineThread;
+}
+
 export interface InvitationsGetCompanyInviteLinkInput {}
 
 export interface InvitationsGetCompanyInviteLinkResult {
@@ -5171,6 +5731,14 @@ export interface KpisDeleteKpiAnnotationResult {
   annotation: KpiAnnotation;
 }
 
+export interface KpisDeleteKpiEntryInput {
+  entryId: Id;
+}
+
+export interface KpisDeleteKpiEntryResult {
+  entry: KpiEntry;
+}
+
 export interface KpisEditKpiInput {
   kpiId: Id;
   name?: string | null;
@@ -5192,6 +5760,16 @@ export interface KpisEditKpiAnnotationInput {
 
 export interface KpisEditKpiAnnotationResult {
   annotation: KpiAnnotation;
+}
+
+export interface KpisEditKpiEntryInput {
+  entryId: Id;
+  value?: number | null;
+  period?: string | null;
+}
+
+export interface KpisEditKpiEntryResult {
+  entry: KpiEntry;
 }
 
 export interface KpisLogKpiEntryInput {
@@ -5297,7 +5875,9 @@ export interface PeopleUpdateInput {
   id: Id;
   fullName?: string;
   title?: string;
+  titleSetupPending?: boolean;
   timezone?: string;
+  language?: Language | null;
   timeFormat?: TimeFormat;
   managerId?: Id | null;
   theme?: string;
@@ -5321,6 +5901,14 @@ export interface PeopleUpdatePictureInput {
 
 export interface PeopleUpdatePictureResult {
   person: Person;
+}
+
+export interface PeopleUpdateTaskOrderingInput {
+  taskIds: Id[];
+}
+
+export interface PeopleUpdateTaskOrderingResult {
+  taskIds: string[];
 }
 
 export interface PeopleUpdateThemeInput {
@@ -6144,6 +6732,15 @@ export interface ResourceHubsCopyFolderResult {
   folderId: Id;
 }
 
+export interface ResourceHubsCreateInput {
+  spaceId: Id;
+  name: string;
+}
+
+export interface ResourceHubsCreateResult {
+  hub: ResourceHubSummary;
+}
+
 export interface ResourceHubsCreateFolderInput {
   resourceHubId: Id;
   folderId?: Id | null;
@@ -6154,11 +6751,28 @@ export interface ResourceHubsCreateFolderResult {
   folder: ResourceHubFolder;
 }
 
+export interface ResourceHubsDeleteInput {
+  resourceHubId: Id;
+}
+
+export interface ResourceHubsDeleteResult {
+  success: boolean;
+}
+
 export interface ResourceHubsDeleteFolderInput {
   folderId: Id;
 }
 
 export interface ResourceHubsDeleteFolderResult {
+  success: boolean;
+}
+
+export interface ResourceHubsRenameInput {
+  resourceHubId: Id;
+  newName: string;
+}
+
+export interface ResourceHubsRenameResult {
   success: boolean;
 }
 
@@ -6171,6 +6785,15 @@ export interface ResourceHubsRenameFolderResult {
   success: boolean;
 }
 
+export interface ResourceHubsReorderInput {
+  spaceId: Id;
+  resourceHubIds: Id[];
+}
+
+export interface ResourceHubsReorderResult {
+  success: boolean;
+}
+
 export interface ResourceHubsUpdateParentFolderInput {
   resourceId: Id;
   resourceType: string;
@@ -6178,6 +6801,19 @@ export interface ResourceHubsUpdateParentFolderInput {
 }
 
 export interface ResourceHubsUpdateParentFolderResult {
+  success: boolean;
+}
+
+export interface RichContentSetTaskItemCheckedInput {
+  resourceType: RichTextResourceType;
+  resourceId: Id;
+  field: RichTextField;
+  itemPath: number[];
+  expectedContent: Json;
+  checked: boolean;
+}
+
+export interface RichContentSetTaskItemCheckedResult {
   success: boolean;
 }
 
@@ -6274,12 +6910,14 @@ export interface SpacesUpdateDiscussionResult {
 
 export interface SpacesUpdateKanbanInput {
   spaceId: Id;
+  boardId?: Id | null;
   taskId: Id;
   status: TaskStatus;
   kanbanState: Json;
 }
 
 export interface SpacesUpdateKanbanResult {
+  boardId: Id;
   task: Task;
 }
 
@@ -6303,11 +6941,13 @@ export interface SpacesUpdatePermissionsResult {
 
 export interface SpacesUpdateTaskStatusesInput {
   spaceId: Id;
+  boardId?: Id | null;
   taskStatuses: TaskStatus[];
   deletedStatusReplacements?: DeletedStatusReplacement[] | null;
 }
 
 export interface SpacesUpdateTaskStatusesResult {
+  boardId: Id;
   success: boolean;
 }
 
@@ -6321,9 +6961,19 @@ export interface SpacesUpdateToolsResult {
   tools: SpaceTools;
 }
 
+export interface TasksArchiveBoardInput {
+  spaceId: Id;
+  boardId: Id;
+}
+
+export interface TasksArchiveBoardResult {
+  success: boolean;
+}
+
 export interface TasksCreateInput {
   type: TaskType;
   id: Id;
+  boardId?: Id | null;
   milestoneId?: Id | null;
   name: string;
   assigneeId?: Id | null;
@@ -6337,6 +6987,15 @@ export interface TasksCreateResult {
   task: Task;
   updatedMilestone?: Milestone;
   updatedSpace?: Space;
+}
+
+export interface TasksCreateBoardInput {
+  spaceId: Id;
+  name: string;
+}
+
+export interface TasksCreateBoardResult {
+  board: TaskBoardSummary;
 }
 
 export interface TasksDeleteInput {
@@ -6353,12 +7012,60 @@ export interface TasksMoveInput {
   taskId: Id;
   destinationType: TaskType;
   destinationId: Id;
+  destinationBoardId?: Id | null;
+  destinationStatusId?: string | null;
 }
 
 export interface TasksMoveResult {
+  boardId: Id | null;
   task: Task;
   destinationType: TaskType;
   destinationId: Id;
+}
+
+export interface TasksRenameBoardInput {
+  boardId: Id;
+  newName: string;
+}
+
+export interface TasksRenameBoardResult {
+  success: boolean;
+}
+
+export interface TasksReorderBoardsInput {
+  spaceId: Id;
+  boardIds: Id[];
+}
+
+export interface TasksReorderBoardsResult {
+  success: boolean;
+}
+
+export interface TasksRestoreBoardInput {
+  spaceId: Id;
+  boardId: Id;
+}
+
+export interface TasksRestoreBoardResult {
+  success: boolean;
+}
+
+export interface TasksSetDefaultBoardInput {
+  spaceId: Id;
+  boardId: Id;
+}
+
+export interface TasksSetDefaultBoardResult {
+  success: boolean;
+}
+
+export interface TasksUpdateArchiveInput {
+  taskId: Id;
+  archived: boolean;
+}
+
+export interface TasksUpdateArchiveResult {
+  task: Task;
 }
 
 export interface TasksUpdateAssigneeInput {
@@ -6370,6 +7077,29 @@ export interface TasksUpdateAssigneeInput {
 
 export interface TasksUpdateAssigneeResult {
   task: Task;
+}
+
+export interface TasksUpdateBoardKanbanInput {
+  boardId: Id;
+  taskId: Id;
+  status: TaskStatus;
+  kanbanState: Json;
+}
+
+export interface TasksUpdateBoardKanbanResult {
+  boardId: Id;
+  task: Task;
+}
+
+export interface TasksUpdateBoardStatusesInput {
+  boardId: Id;
+  taskStatuses: TaskStatus[];
+  deletedStatusReplacements?: DeletedStatusReplacement[] | null;
+}
+
+export interface TasksUpdateBoardStatusesResult {
+  boardId: Id;
+  success: boolean;
 }
 
 export interface TasksUpdateDescriptionInput {
@@ -6446,22 +7176,6 @@ export interface TasksUpdateStatusResult {
 class ApiNamespaceCompanyTransfers {
   constructor(private client: ApiClient) {}
 
-  async getExportRun(input: CompanyTransfersGetExportRunInput): Promise<CompanyTransfersGetExportRunResult> {
-    return this.client.get("/company_transfers/get_export_run", input);
-  }
-
-  async getImportRun(input: CompanyTransfersGetImportRunInput): Promise<CompanyTransfersGetImportRunResult> {
-    return this.client.get("/company_transfers/get_import_run", input);
-  }
-
-  async listExportRuns(input: CompanyTransfersListExportRunsInput): Promise<CompanyTransfersListExportRunsResult> {
-    return this.client.get("/company_transfers/list_export_runs", input);
-  }
-
-  async listImportRuns(input: CompanyTransfersListImportRunsInput): Promise<CompanyTransfersListImportRunsResult> {
-    return this.client.get("/company_transfers/list_import_runs", input);
-  }
-
   async createImportArtifactBlobs(
     input: CompanyTransfersCreateImportArtifactBlobsInput,
   ): Promise<CompanyTransfersCreateImportArtifactBlobsResult> {
@@ -6479,14 +7193,6 @@ class ApiNamespaceCompanyTransfers {
 
 class ApiNamespaceCliAuth {
   constructor(private client: ApiClient) {}
-
-  async companyCreationStatus(input: CliAuthCompanyCreationStatusInput): Promise<CliAuthCompanyCreationStatusResult> {
-    return this.client.get("/cli_auth/company_creation_status", input);
-  }
-
-  async status(input: CliAuthStatusInput): Promise<CliAuthStatusResult> {
-    return this.client.get("/cli_auth/status", input);
-  }
 
   async authEmailCode(input: CliAuthAuthEmailCodeInput): Promise<CliAuthAuthEmailCodeResult> {
     return this.client.post("/cli_auth/auth_email_code", input);
@@ -6540,10 +7246,6 @@ class ApiNamespaceCliAuth {
 class ApiNamespaceMcpGrants {
   constructor(private client: ApiClient) {}
 
-  async list(input: McpGrantsListInput): Promise<McpGrantsListResult> {
-    return this.client.get("/mcp_grants/list", input);
-  }
-
   async revoke(input: McpGrantsRevokeInput): Promise<McpGrantsRevokeResult> {
     return this.client.post("/mcp_grants/revoke", input);
   }
@@ -6551,10 +7253,6 @@ class ApiNamespaceMcpGrants {
 
 class ApiNamespaceApiTokens {
   constructor(private client: ApiClient) {}
-
-  async list(input: ApiTokensListInput): Promise<ApiTokensListResult> {
-    return this.client.get("/api_tokens/list", input);
-  }
 
   async create(input: ApiTokensCreateInput): Promise<ApiTokensCreateResult> {
     return this.client.post("/api_tokens/create", input);
@@ -6575,22 +7273,6 @@ class ApiNamespaceApiTokens {
 
 class ApiNamespaceInvitations {
   constructor(private client: ApiClient) {}
-
-  async getInvitation(input: InvitationsGetInvitationInput): Promise<InvitationsGetInvitationResult> {
-    return this.client.get("/invitations/get_invitation", input);
-  }
-
-  async getInviteLinkAvailability(
-    input: InvitationsGetInviteLinkAvailabilityInput,
-  ): Promise<InvitationsGetInviteLinkAvailabilityResult> {
-    return this.client.get("/invitations/get_invite_link_availability", input);
-  }
-
-  async getInviteLinkByToken(
-    input: InvitationsGetInviteLinkByTokenInput,
-  ): Promise<InvitationsGetInviteLinkByTokenResult> {
-    return this.client.get("/invitations/get_invite_link_by_token", input);
-  }
 
   async getCompanyInviteLink(
     input: InvitationsGetCompanyInviteLinkInput,
@@ -6624,41 +7306,13 @@ class ApiNamespaceInvitations {
 class ApiNamespaceProductReleases {
   constructor(private client: ApiClient) {}
 
-  async getLatest(input: ProductReleasesGetLatestInput): Promise<ProductReleasesGetLatestResult> {
-    return this.client.get("/product_releases/get_latest", input);
-  }
-
   async dismiss(input: ProductReleasesDismissInput): Promise<ProductReleasesDismissResult> {
     return this.client.post("/product_releases/dismiss", input);
   }
 }
 
-class ApiNamespaceSiteMessages {
-  constructor(private client: ApiClient) {}
-
-  async listActive(input: SiteMessagesListActiveInput): Promise<SiteMessagesListActiveResult> {
-    return this.client.get("/site_messages/list_active", input);
-  }
-}
-
 class ApiNamespaceBilling {
   constructor(private client: ApiClient) {}
-
-  async get(input: BillingGetInput): Promise<BillingGetResult> {
-    return this.client.get("/billing/get", input);
-  }
-
-  async getAccessState(input: BillingGetAccessStateInput): Promise<BillingGetAccessStateResult> {
-    return this.client.get("/billing/get_access_state", input);
-  }
-
-  async getCatalog(input: BillingGetCatalogInput): Promise<BillingGetCatalogResult> {
-    return this.client.get("/billing/get_catalog", input);
-  }
-
-  async getLimitWarnings(input: BillingGetLimitWarningsInput): Promise<BillingGetLimitWarningsResult> {
-    return this.client.get("/billing/get_limit_warnings", input);
-  }
 
   async cancel(input: BillingCancelInput): Promise<BillingCancelResult> {
     return this.client.post("/billing/cancel", input);
@@ -6693,12 +7347,32 @@ class ApiNamespaceBilling {
   }
 }
 
-class ApiNamespaceRoot {
+class ApiNamespaceEmailChanges {
   constructor(private client: ApiClient) {}
 
-  async getTheme(input: GetThemeInput): Promise<GetThemeResult> {
-    return this.client.get("/get_theme", input);
+  async cancel(input: EmailChangesCancelInput): Promise<EmailChangesCancelResult> {
+    return this.client.post("/email_changes/cancel", input);
   }
+
+  async confirm(input: EmailChangesConfirmInput): Promise<EmailChangesConfirmResult> {
+    return this.client.post("/email_changes/confirm", input);
+  }
+
+  async request(input: EmailChangesRequestInput): Promise<EmailChangesRequestResult> {
+    return this.client.post("/email_changes/request", input);
+  }
+
+  async resend(input: EmailChangesResendInput): Promise<EmailChangesResendResult> {
+    return this.client.post("/email_changes/resend", input);
+  }
+
+  async verifyCurrent(input: EmailChangesVerifyCurrentInput): Promise<EmailChangesVerifyCurrentResult> {
+    return this.client.post("/email_changes/verify_current", input);
+  }
+}
+
+class ApiNamespaceRoot {
+  constructor(private client: ApiClient) {}
 
   async addCompanyOwners(input: AddCompanyOwnersInput): Promise<AddCompanyOwnersResult> {
     return this.client.post("/add_company_owners", input);
@@ -6762,18 +7436,6 @@ class ApiNamespaceRoot {
 class ApiNamespaceNotifications {
   constructor(private client: ApiClient) {}
 
-  async getUnreadCount(input: NotificationsGetUnreadCountInput): Promise<NotificationsGetUnreadCountResult> {
-    return this.client.get("/notifications/get_unread_count", input);
-  }
-
-  async isSubscribed(input: NotificationsIsSubscribedInput): Promise<NotificationsIsSubscribedResult> {
-    return this.client.get("/notifications/is_subscribed", input);
-  }
-
-  async list(input: NotificationsListInput): Promise<NotificationsListResult> {
-    return this.client.get("/notifications/list", input);
-  }
-
   async markAllAsRead(input: NotificationsMarkAllAsReadInput): Promise<NotificationsMarkAllAsReadResult> {
     return this.client.post("/notifications/mark_all_as_read", input);
   }
@@ -6804,10 +7466,6 @@ class ApiNamespaceNotifications {
 class ApiNamespaceFiles {
   constructor(private client: ApiClient) {}
 
-  async get(input: FilesGetInput): Promise<FilesGetResult> {
-    return this.client.get("/files/get", input);
-  }
-
   async create(input: FilesCreateInput): Promise<FilesCreateResult> {
     return this.client.post("/files/create", input);
   }
@@ -6824,10 +7482,6 @@ class ApiNamespaceFiles {
 class ApiNamespaceLinks {
   constructor(private client: ApiClient) {}
 
-  async get(input: LinksGetInput): Promise<LinksGetResult> {
-    return this.client.get("/links/get", input);
-  }
-
   async create(input: LinksCreateInput): Promise<LinksCreateResult> {
     return this.client.post("/links/create", input);
   }
@@ -6843,18 +7497,6 @@ class ApiNamespaceLinks {
 
 class ApiNamespaceDocuments {
   constructor(private client: ApiClient) {}
-
-  async get(input: DocumentsGetInput): Promise<DocumentsGetResult> {
-    return this.client.get("/documents/get", input);
-  }
-
-  async getVersion(input: DocumentsGetVersionInput): Promise<DocumentsGetVersionResult> {
-    return this.client.get("/documents/get_version", input);
-  }
-
-  async listVersions(input: DocumentsListVersionsInput): Promise<DocumentsListVersionsResult> {
-    return this.client.get("/documents/list_versions", input);
-  }
 
   async create(input: DocumentsCreateInput): Promise<DocumentsCreateResult> {
     return this.client.post("/documents/create", input);
@@ -6875,41 +7517,45 @@ class ApiNamespaceDocuments {
   async update(input: DocumentsUpdateInput): Promise<DocumentsUpdateResult> {
     return this.client.post("/documents/update", input);
   }
+
+  async updatePublicSharing(input: DocumentsUpdatePublicSharingInput): Promise<DocumentsUpdatePublicSharingResult> {
+    return this.client.post("/documents/update_public_sharing", input);
+  }
 }
 
 class ApiNamespaceResourceHubs {
   constructor(private client: ApiClient) {}
 
-  async get(input: ResourceHubsGetInput): Promise<ResourceHubsGetResult> {
-    return this.client.get("/resource_hubs/get", input);
-  }
-
-  async getFolder(input: ResourceHubsGetFolderInput): Promise<ResourceHubsGetFolderResult> {
-    return this.client.get("/resource_hubs/get_folder", input);
-  }
-
-  async listNodes(input: ResourceHubsListNodesInput): Promise<ResourceHubsListNodesResult> {
-    return this.client.get("/resource_hubs/list_nodes", input);
-  }
-
-  async search(input: ResourceHubsSearchInput): Promise<ResourceHubsSearchResult> {
-    return this.client.get("/resource_hubs/search", input);
-  }
-
   async copyFolder(input: ResourceHubsCopyFolderInput): Promise<ResourceHubsCopyFolderResult> {
     return this.client.post("/resource_hubs/copy_folder", input);
+  }
+
+  async create(input: ResourceHubsCreateInput): Promise<ResourceHubsCreateResult> {
+    return this.client.post("/resource_hubs/create", input);
   }
 
   async createFolder(input: ResourceHubsCreateFolderInput): Promise<ResourceHubsCreateFolderResult> {
     return this.client.post("/resource_hubs/create_folder", input);
   }
 
+  async delete(input: ResourceHubsDeleteInput): Promise<ResourceHubsDeleteResult> {
+    return this.client.post("/resource_hubs/delete", input);
+  }
+
   async deleteFolder(input: ResourceHubsDeleteFolderInput): Promise<ResourceHubsDeleteFolderResult> {
     return this.client.post("/resource_hubs/delete_folder", input);
   }
 
+  async rename(input: ResourceHubsRenameInput): Promise<ResourceHubsRenameResult> {
+    return this.client.post("/resource_hubs/rename", input);
+  }
+
   async renameFolder(input: ResourceHubsRenameFolderInput): Promise<ResourceHubsRenameFolderResult> {
     return this.client.post("/resource_hubs/rename_folder", input);
+  }
+
+  async reorder(input: ResourceHubsReorderInput): Promise<ResourceHubsReorderResult> {
+    return this.client.post("/resource_hubs/reorder", input);
   }
 
   async updateParentFolder(input: ResourceHubsUpdateParentFolderInput): Promise<ResourceHubsUpdateParentFolderResult> {
@@ -6919,10 +7565,6 @@ class ApiNamespaceResourceHubs {
 
 class ApiNamespaceComments {
   constructor(private client: ApiClient) {}
-
-  async list(input: CommentsListInput): Promise<CommentsListResult> {
-    return this.client.get("/comments/list", input);
-  }
 
   async create(input: CommentsCreateInput): Promise<CommentsCreateResult> {
     return this.client.post("/comments/create", input);
@@ -6939,38 +7581,6 @@ class ApiNamespaceComments {
 
 class ApiNamespaceCompanies {
   constructor(private client: ApiClient) {}
-
-  async get(input: CompaniesGetInput): Promise<CompaniesGetResult> {
-    return this.client.get("/companies/get", input);
-  }
-
-  async getActivity(input: CompaniesGetActivityInput): Promise<CompaniesGetActivityResult> {
-    return this.client.get("/companies/get_activity", input);
-  }
-
-  async getFlatWorkMap(input: CompaniesGetFlatWorkMapInput): Promise<CompaniesGetFlatWorkMapResult> {
-    return this.client.get("/companies/get_flat_work_map", input);
-  }
-
-  async getWorkMap(input: CompaniesGetWorkMapInput): Promise<CompaniesGetWorkMapResult> {
-    return this.client.get("/companies/get_work_map", input);
-  }
-
-  async list(input: CompaniesListInput): Promise<CompaniesListResult> {
-    return this.client.get("/companies/list", input);
-  }
-
-  async listActivities(input: CompaniesListActivitiesInput): Promise<CompaniesListActivitiesResult> {
-    return this.client.get("/companies/list_activities", input);
-  }
-
-  async quickSearch(input: CompaniesQuickSearchInput): Promise<CompaniesQuickSearchResult> {
-    return this.client.get("/companies/quick_search", input);
-  }
-
-  async search(input: CompaniesSearchInput): Promise<CompaniesSearchResult> {
-    return this.client.get("/companies/search", input);
-  }
 
   async convertMemberToGuest(input: CompaniesConvertMemberToGuestInput): Promise<CompaniesConvertMemberToGuestResult> {
     return this.client.post("/companies/convert_member_to_guest", input);
@@ -7036,48 +7646,16 @@ class ApiNamespaceCompanies {
 class ApiNamespacePeople {
   constructor(private client: ApiClient) {}
 
-  async get(input: PeopleGetInput): Promise<PeopleGetResult> {
-    return this.client.get("/people/get", input);
-  }
-
-  async getAccount(input: PeopleGetAccountInput): Promise<PeopleGetAccountResult> {
-    return this.client.get("/people/get_account", input);
-  }
-
-  async getAssignmentsCount(input: PeopleGetAssignmentsCountInput): Promise<PeopleGetAssignmentsCountResult> {
-    return this.client.get("/people/get_assignments_count", input);
-  }
-
-  async getBinded(input: PeopleGetBindedInput): Promise<PeopleGetBindedResult> {
-    return this.client.get("/people/get_binded", input);
-  }
-
-  async getMe(input: PeopleGetMeInput): Promise<PeopleGetMeResult> {
-    return this.client.get("/people/get_me", input);
-  }
-
-  async list(input: PeopleListInput): Promise<PeopleListResult> {
-    return this.client.get("/people/list", input);
-  }
-
-  async listAssignments(input: PeopleListAssignmentsInput): Promise<PeopleListAssignmentsResult> {
-    return this.client.get("/people/list_assignments", input);
-  }
-
-  async listPossibleManagers(input: PeopleListPossibleManagersInput): Promise<PeopleListPossibleManagersResult> {
-    return this.client.get("/people/list_possible_managers", input);
-  }
-
-  async search(input: PeopleSearchInput): Promise<PeopleSearchResult> {
-    return this.client.get("/people/search", input);
-  }
-
   async update(input: PeopleUpdateInput): Promise<PeopleUpdateResult> {
     return this.client.post("/people/update", input);
   }
 
   async updatePicture(input: PeopleUpdatePictureInput): Promise<PeopleUpdatePictureResult> {
     return this.client.post("/people/update_picture", input);
+  }
+
+  async updateTaskOrdering(input: PeopleUpdateTaskOrderingInput): Promise<PeopleUpdateTaskOrderingResult> {
+    return this.client.post("/people/update_task_ordering", input);
   }
 
   async updateTheme(input: PeopleUpdateThemeInput): Promise<PeopleUpdateThemeResult> {
@@ -7087,14 +7665,6 @@ class ApiNamespacePeople {
 
 class ApiNamespaceKpis {
   constructor(private client: ApiClient) {}
-
-  async getKpi(input: KpisGetKpiInput): Promise<KpisGetKpiResult> {
-    return this.client.get("/kpis/get_kpi", input);
-  }
-
-  async listKpis(input: KpisListKpisInput): Promise<KpisListKpisResult> {
-    return this.client.get("/kpis/list_kpis", input);
-  }
 
   async addKpiAnnotation(input: KpisAddKpiAnnotationInput): Promise<KpisAddKpiAnnotationResult> {
     return this.client.post("/kpis/add_kpi_annotation", input);
@@ -7112,12 +7682,20 @@ class ApiNamespaceKpis {
     return this.client.post("/kpis/delete_kpi_annotation", input);
   }
 
+  async deleteKpiEntry(input: KpisDeleteKpiEntryInput): Promise<KpisDeleteKpiEntryResult> {
+    return this.client.post("/kpis/delete_kpi_entry", input);
+  }
+
   async editKpi(input: KpisEditKpiInput): Promise<KpisEditKpiResult> {
     return this.client.post("/kpis/edit_kpi", input);
   }
 
   async editKpiAnnotation(input: KpisEditKpiAnnotationInput): Promise<KpisEditKpiAnnotationResult> {
     return this.client.post("/kpis/edit_kpi_annotation", input);
+  }
+
+  async editKpiEntry(input: KpisEditKpiEntryInput): Promise<KpisEditKpiEntryResult> {
+    return this.client.post("/kpis/edit_kpi_entry", input);
   }
 
   async logKpiEntry(input: KpisLogKpiEntryInput): Promise<KpisLogKpiEntryResult> {
@@ -7127,46 +7705,6 @@ class ApiNamespaceKpis {
 
 class ApiNamespaceSpaces {
   constructor(private client: ApiClient) {}
-
-  async countByAccessLevel(input: SpacesCountByAccessLevelInput): Promise<SpacesCountByAccessLevelResult> {
-    return this.client.get("/spaces/count_by_access_level", input);
-  }
-
-  async get(input: SpacesGetInput): Promise<SpacesGetResult> {
-    return this.client.get("/spaces/get", input);
-  }
-
-  async getDiscussion(input: SpacesGetDiscussionInput): Promise<SpacesGetDiscussionResult> {
-    return this.client.get("/spaces/get_discussion", input);
-  }
-
-  async list(input: SpacesListInput): Promise<SpacesListResult> {
-    return this.client.get("/spaces/list", input);
-  }
-
-  async listDiscussions(input: SpacesListDiscussionsInput): Promise<SpacesListDiscussionsResult> {
-    return this.client.get("/spaces/list_discussions", input);
-  }
-
-  async listMembers(input: SpacesListMembersInput): Promise<SpacesListMembersResult> {
-    return this.client.get("/spaces/list_members", input);
-  }
-
-  async listTasks(input: SpacesListTasksInput): Promise<SpacesListTasksResult> {
-    return this.client.get("/spaces/list_tasks", input);
-  }
-
-  async listTools(input: SpacesListToolsInput): Promise<SpacesListToolsResult> {
-    return this.client.get("/spaces/list_tools", input);
-  }
-
-  async search(input: SpacesSearchInput): Promise<SpacesSearchResult> {
-    return this.client.get("/spaces/search", input);
-  }
-
-  async searchPotentialMembers(input: SpacesSearchPotentialMembersInput): Promise<SpacesSearchPotentialMembersResult> {
-    return this.client.get("/spaces/search_potential_members", input);
-  }
 
   async addMembers(input: SpacesAddMembersInput): Promise<SpacesAddMembersResult> {
     return this.client.post("/spaces/add_members", input);
@@ -7234,24 +7772,16 @@ class ApiNamespaceSpaces {
 class ApiNamespaceTasks {
   constructor(private client: ApiClient) {}
 
-  async get(input: TasksGetInput): Promise<TasksGetResult> {
-    return this.client.get("/tasks/get", input);
-  }
-
-  async list(input: TasksListInput): Promise<TasksListResult> {
-    return this.client.get("/tasks/list", input);
-  }
-
-  async listPotentialAssignees(input: TasksListPotentialAssigneesInput): Promise<TasksListPotentialAssigneesResult> {
-    return this.client.get("/tasks/list_potential_assignees", input);
-  }
-
-  async listTaskStatuses(input: TasksListTaskStatusesInput): Promise<TasksListTaskStatusesResult> {
-    return this.client.get("/tasks/list_task_statuses", input);
+  async archiveBoard(input: TasksArchiveBoardInput): Promise<TasksArchiveBoardResult> {
+    return this.client.post("/tasks/archive_board", input);
   }
 
   async create(input: TasksCreateInput): Promise<TasksCreateResult> {
     return this.client.post("/tasks/create", input);
+  }
+
+  async createBoard(input: TasksCreateBoardInput): Promise<TasksCreateBoardResult> {
+    return this.client.post("/tasks/create_board", input);
   }
 
   async delete(input: TasksDeleteInput): Promise<TasksDeleteResult> {
@@ -7262,8 +7792,36 @@ class ApiNamespaceTasks {
     return this.client.post("/tasks/move", input);
   }
 
+  async renameBoard(input: TasksRenameBoardInput): Promise<TasksRenameBoardResult> {
+    return this.client.post("/tasks/rename_board", input);
+  }
+
+  async reorderBoards(input: TasksReorderBoardsInput): Promise<TasksReorderBoardsResult> {
+    return this.client.post("/tasks/reorder_boards", input);
+  }
+
+  async restoreBoard(input: TasksRestoreBoardInput): Promise<TasksRestoreBoardResult> {
+    return this.client.post("/tasks/restore_board", input);
+  }
+
+  async setDefaultBoard(input: TasksSetDefaultBoardInput): Promise<TasksSetDefaultBoardResult> {
+    return this.client.post("/tasks/set_default_board", input);
+  }
+
+  async updateArchive(input: TasksUpdateArchiveInput): Promise<TasksUpdateArchiveResult> {
+    return this.client.post("/tasks/update_archive", input);
+  }
+
   async updateAssignee(input: TasksUpdateAssigneeInput): Promise<TasksUpdateAssigneeResult> {
     return this.client.post("/tasks/update_assignee", input);
+  }
+
+  async updateBoardKanban(input: TasksUpdateBoardKanbanInput): Promise<TasksUpdateBoardKanbanResult> {
+    return this.client.post("/tasks/update_board_kanban", input);
+  }
+
+  async updateBoardStatuses(input: TasksUpdateBoardStatusesInput): Promise<TasksUpdateBoardStatusesResult> {
+    return this.client.post("/tasks/update_board_statuses", input);
   }
 
   async updateDescription(input: TasksUpdateDescriptionInput): Promise<TasksUpdateDescriptionResult> {
@@ -7299,22 +7857,6 @@ class ApiNamespaceTasks {
 
 class ApiNamespaceProjectTemplates {
   constructor(private client: ApiClient) {}
-
-  async get(input: ProjectTemplatesGetInput): Promise<ProjectTemplatesGetResult> {
-    return this.client.get("/project_templates/get", input);
-  }
-
-  async getDiscussion(input: ProjectTemplatesGetDiscussionInput): Promise<ProjectTemplatesGetDiscussionResult> {
-    return this.client.get("/project_templates/get_discussion", input);
-  }
-
-  async list(input: ProjectTemplatesListInput): Promise<ProjectTemplatesListResult> {
-    return this.client.get("/project_templates/list", input);
-  }
-
-  async listComments(input: ProjectTemplatesListCommentsInput): Promise<ProjectTemplatesListCommentsResult> {
-    return this.client.get("/project_templates/list_comments", input);
-  }
 
   async archive(input: ProjectTemplatesArchiveInput): Promise<ProjectTemplatesArchiveResult> {
     return this.client.post("/project_templates/archive", input);
@@ -7465,72 +8007,6 @@ class ApiNamespaceProjectTemplates {
 
 class ApiNamespaceProjects {
   constructor(private client: ApiClient) {}
-
-  async countChildren(input: ProjectsCountChildrenInput): Promise<ProjectsCountChildrenResult> {
-    return this.client.get("/projects/count_children", input);
-  }
-
-  async get(input: ProjectsGetInput): Promise<ProjectsGetResult> {
-    return this.client.get("/projects/get", input);
-  }
-
-  async getCheckIn(input: ProjectsGetCheckInInput): Promise<ProjectsGetCheckInResult> {
-    return this.client.get("/projects/get_check_in", input);
-  }
-
-  async getContributor(input: ProjectsGetContributorInput): Promise<ProjectsGetContributorResult> {
-    return this.client.get("/projects/get_contributor", input);
-  }
-
-  async getDiscussion(input: ProjectsGetDiscussionInput): Promise<ProjectsGetDiscussionResult> {
-    return this.client.get("/projects/get_discussion", input);
-  }
-
-  async getMilestone(input: ProjectsGetMilestoneInput): Promise<ProjectsGetMilestoneResult> {
-    return this.client.get("/projects/get_milestone", input);
-  }
-
-  async getRetrospective(input: ProjectsGetRetrospectiveInput): Promise<ProjectsGetRetrospectiveResult> {
-    return this.client.get("/projects/get_retrospective", input);
-  }
-
-  async list(input: ProjectsListInput): Promise<ProjectsListResult> {
-    return this.client.get("/projects/list", input);
-  }
-
-  async listCheckIns(input: ProjectsListCheckInsInput): Promise<ProjectsListCheckInsResult> {
-    return this.client.get("/projects/list_check_ins", input);
-  }
-
-  async listContributors(input: ProjectsListContributorsInput): Promise<ProjectsListContributorsResult> {
-    return this.client.get("/projects/list_contributors", input);
-  }
-
-  async listDiscussions(input: ProjectsListDiscussionsInput): Promise<ProjectsListDiscussionsResult> {
-    return this.client.get("/projects/list_discussions", input);
-  }
-
-  async listMilestoneTasks(input: ProjectsListMilestoneTasksInput): Promise<ProjectsListMilestoneTasksResult> {
-    return this.client.get("/projects/list_milestone_tasks", input);
-  }
-
-  async listMilestones(input: ProjectsListMilestonesInput): Promise<ProjectsListMilestonesResult> {
-    return this.client.get("/projects/list_milestones", input);
-  }
-
-  async search(input: ProjectsSearchInput): Promise<ProjectsSearchResult> {
-    return this.client.get("/projects/search", input);
-  }
-
-  async searchParentGoal(input: ProjectsSearchParentGoalInput): Promise<ProjectsSearchParentGoalResult> {
-    return this.client.get("/projects/search_parent_goal", input);
-  }
-
-  async searchPotentialContributors(
-    input: ProjectsSearchPotentialContributorsInput,
-  ): Promise<ProjectsSearchPotentialContributorsResult> {
-    return this.client.get("/projects/search_potential_contributors", input);
-  }
 
   async acknowledgeCheckIn(input: ProjectsAcknowledgeCheckInInput): Promise<ProjectsAcknowledgeCheckInResult> {
     return this.client.post("/projects/acknowledge_check_in", input);
@@ -7698,42 +8174,6 @@ class ApiNamespaceProjects {
 class ApiNamespaceGoals {
   constructor(private client: ApiClient) {}
 
-  async countChildren(input: GoalsCountChildrenInput): Promise<GoalsCountChildrenResult> {
-    return this.client.get("/goals/count_children", input);
-  }
-
-  async get(input: GoalsGetInput): Promise<GoalsGetResult> {
-    return this.client.get("/goals/get", input);
-  }
-
-  async getCheckIn(input: GoalsGetCheckInInput): Promise<GoalsGetCheckInResult> {
-    return this.client.get("/goals/get_check_in", input);
-  }
-
-  async list(input: GoalsListInput): Promise<GoalsListResult> {
-    return this.client.get("/goals/list", input);
-  }
-
-  async listAccessMembers(input: GoalsListAccessMembersInput): Promise<GoalsListAccessMembersResult> {
-    return this.client.get("/goals/list_access_members", input);
-  }
-
-  async listCheckIns(input: GoalsListCheckInsInput): Promise<GoalsListCheckInsResult> {
-    return this.client.get("/goals/list_check_ins", input);
-  }
-
-  async listContributors(input: GoalsListContributorsInput): Promise<GoalsListContributorsResult> {
-    return this.client.get("/goals/list_contributors", input);
-  }
-
-  async listDiscussions(input: GoalsListDiscussionsInput): Promise<GoalsListDiscussionsResult> {
-    return this.client.get("/goals/list_discussions", input);
-  }
-
-  async searchParentGoal(input: GoalsSearchParentGoalInput): Promise<GoalsSearchParentGoalResult> {
-    return this.client.get("/goals/search_parent_goal", input);
-  }
-
   async acknowledgeCheckIn(input: GoalsAcknowledgeCheckInInput): Promise<GoalsAcknowledgeCheckInResult> {
     return this.client.post("/goals/acknowledge_check_in", input);
   }
@@ -7873,6 +8313,50 @@ class ApiNamespaceGoals {
   }
 }
 
+class ApiNamespaceCuratedTemplates {
+  constructor(private client: ApiClient) {}
+
+  async instantiate(input: CuratedTemplatesInstantiateInput): Promise<CuratedTemplatesInstantiateResult> {
+    return this.client.post("/curated_templates/instantiate", input);
+  }
+}
+
+class ApiNamespaceRichContent {
+  constructor(private client: ApiClient) {}
+
+  async setTaskItemChecked(input: RichContentSetTaskItemCheckedInput): Promise<RichContentSetTaskItemCheckedResult> {
+    return this.client.post("/rich_content/set_task_item_checked", input);
+  }
+}
+
+class ApiNamespaceInlineThreads {
+  constructor(private client: ApiClient) {}
+
+  async create(input: InlineThreadsCreateInput): Promise<InlineThreadsCreateResult> {
+    return this.client.post("/inline_threads/create", input);
+  }
+
+  async deleteMessage(input: InlineThreadsDeleteMessageInput): Promise<InlineThreadsDeleteMessageResult> {
+    return this.client.post("/inline_threads/delete_message", input);
+  }
+
+  async reopen(input: InlineThreadsReopenInput): Promise<InlineThreadsReopenResult> {
+    return this.client.post("/inline_threads/reopen", input);
+  }
+
+  async reply(input: InlineThreadsReplyInput): Promise<InlineThreadsReplyResult> {
+    return this.client.post("/inline_threads/reply", input);
+  }
+
+  async resolve(input: InlineThreadsResolveInput): Promise<InlineThreadsResolveResult> {
+    return this.client.post("/inline_threads/resolve", input);
+  }
+
+  async updateMessage(input: InlineThreadsUpdateMessageInput): Promise<InlineThreadsUpdateMessageResult> {
+    return this.client.post("/inline_threads/update_message", input);
+  }
+}
+
 class ApiNamespaceReactions {
   constructor(private client: ApiClient) {}
 
@@ -7885,6 +8369,14 @@ class ApiNamespaceReactions {
   }
 }
 
+class ApiNamespaceAnalytics {
+  constructor(private client: ApiClient) {}
+
+  async syncContext(input: AnalyticsSyncContextInput): Promise<AnalyticsSyncContextResult> {
+    return this.client.post("/analytics/sync_context", input);
+  }
+}
+
 export class ApiClient {
   private basePath: string;
   private headers: any;
@@ -7894,8 +8386,8 @@ export class ApiClient {
   public apiNamespaceApiTokens: ApiNamespaceApiTokens;
   public apiNamespaceInvitations: ApiNamespaceInvitations;
   public apiNamespaceProductReleases: ApiNamespaceProductReleases;
-  public apiNamespaceSiteMessages: ApiNamespaceSiteMessages;
   public apiNamespaceBilling: ApiNamespaceBilling;
+  public apiNamespaceEmailChanges: ApiNamespaceEmailChanges;
   public apiNamespaceRoot: ApiNamespaceRoot;
   public apiNamespaceNotifications: ApiNamespaceNotifications;
   public apiNamespaceFiles: ApiNamespaceFiles;
@@ -7911,7 +8403,11 @@ export class ApiClient {
   public apiNamespaceProjectTemplates: ApiNamespaceProjectTemplates;
   public apiNamespaceProjects: ApiNamespaceProjects;
   public apiNamespaceGoals: ApiNamespaceGoals;
+  public apiNamespaceCuratedTemplates: ApiNamespaceCuratedTemplates;
+  public apiNamespaceRichContent: ApiNamespaceRichContent;
+  public apiNamespaceInlineThreads: ApiNamespaceInlineThreads;
   public apiNamespaceReactions: ApiNamespaceReactions;
+  public apiNamespaceAnalytics: ApiNamespaceAnalytics;
 
   constructor() {
     this.apiNamespaceCompanyTransfers = new ApiNamespaceCompanyTransfers(this);
@@ -7920,8 +8416,8 @@ export class ApiClient {
     this.apiNamespaceApiTokens = new ApiNamespaceApiTokens(this);
     this.apiNamespaceInvitations = new ApiNamespaceInvitations(this);
     this.apiNamespaceProductReleases = new ApiNamespaceProductReleases(this);
-    this.apiNamespaceSiteMessages = new ApiNamespaceSiteMessages(this);
     this.apiNamespaceBilling = new ApiNamespaceBilling(this);
+    this.apiNamespaceEmailChanges = new ApiNamespaceEmailChanges(this);
     this.apiNamespaceRoot = new ApiNamespaceRoot(this);
     this.apiNamespaceNotifications = new ApiNamespaceNotifications(this);
     this.apiNamespaceFiles = new ApiNamespaceFiles(this);
@@ -7937,7 +8433,11 @@ export class ApiClient {
     this.apiNamespaceProjectTemplates = new ApiNamespaceProjectTemplates(this);
     this.apiNamespaceProjects = new ApiNamespaceProjects(this);
     this.apiNamespaceGoals = new ApiNamespaceGoals(this);
+    this.apiNamespaceCuratedTemplates = new ApiNamespaceCuratedTemplates(this);
+    this.apiNamespaceRichContent = new ApiNamespaceRichContent(this);
+    this.apiNamespaceInlineThreads = new ApiNamespaceInlineThreads(this);
     this.apiNamespaceReactions = new ApiNamespaceReactions(this);
+    this.apiNamespaceAnalytics = new ApiNamespaceAnalytics(this);
   }
 
   setBasePath(basePath: string) {
@@ -7969,21 +8469,19 @@ export class ApiClient {
   }
 
   // @ts-ignore
-  async get(path: string, params: any) {
+  async get(path: string, params: any, basePath = this.getBasePath(), headers = this.getHeaders()) {
     try {
-      const response = await axios.get(this.getBasePath() + path, {
-        params: toSnake(params),
-        headers: this.getHeaders(),
-      });
-      return toCamel(response.data);
+      return await this.queryRequest(path, params, basePath, headers);
     } catch (error) {
       handleStaleClientError(error);
       throw error;
     }
   }
 
-  getTheme(input: GetThemeInput): Promise<GetThemeResult> {
-    return this.apiNamespaceRoot.getTheme(input);
+  // Cached queries report errors at their caller boundaries, never during speculation.
+  async queryRequest(path: string, params: any, basePath: string, headers: any) {
+    const response = await axios.get(basePath + path, { params: toSnake(params), headers });
+    return toCamel(response.data);
   }
 
   addCompanyOwners(input: AddCompanyOwnersInput): Promise<AddCompanyOwnersResult> {
@@ -8043,11 +8541,25 @@ export class ApiClient {
   }
 }
 
+function buildApiQueryKeyPrefix(client: ApiClient, path: string) {
+  return ["operately-api", client.getBasePath(), { ...client.getHeaders() }, path] as const;
+}
+
+function buildApiQueryKey<InputT>(client: ApiClient, path: string, input: InputT) {
+  return [...buildApiQueryKeyPrefix(client, path), input] as const;
+}
+
+function buildApiQueryOptions<InputT, ResultT>(client: ApiClient, path: string, input: InputT) {
+  return queryOptions({
+    queryKey: buildApiQueryKey(client, path, input),
+    // Read the effective key so layout scope overrides also apply to the request.
+    queryFn: ({ queryKey: [, basePath, headers, queryPath, queryInput] }): Promise<ResultT> =>
+      client.queryRequest(queryPath, queryInput, basePath, headers),
+  });
+}
+
 const defaultApiClient = new ApiClient();
 
-export async function getTheme(input: GetThemeInput): Promise<GetThemeResult> {
-  return defaultApiClient.getTheme(input);
-}
 export async function addCompanyOwners(input: AddCompanyOwnersInput): Promise<AddCompanyOwnersResult> {
   return defaultApiClient.addCompanyOwners(input);
 }
@@ -8095,8 +8607,126 @@ export async function resetPassword(input: ResetPasswordInput): Promise<ResetPas
   return defaultApiClient.resetPassword(input);
 }
 
-export function useGetTheme(input: GetThemeInput): UseQueryHookResult<GetThemeResult> {
-  return useQuery<GetThemeResult>(() => defaultApiClient.getTheme(input));
+export function getLanguageQueryKeyPrefix() {
+  return buildApiQueryKeyPrefix(defaultApiClient, "/get_language");
+}
+
+export function getLanguageQueryKey(input: GetLanguageInput) {
+  return buildApiQueryKey(defaultApiClient, "/get_language", input);
+}
+
+export function getLanguageQueryOptions(input: GetLanguageInput) {
+  return buildApiQueryOptions<GetLanguageInput, GetLanguageResult>(defaultApiClient, "/get_language", input);
+}
+
+export function getLanguageQuery(input: GetLanguageInput) {
+  return queryClient.query({
+    ...getLanguageQueryOptions(input),
+    staleTime: Infinity,
+  });
+}
+
+export function getThemeQueryKeyPrefix() {
+  return buildApiQueryKeyPrefix(defaultApiClient, "/get_theme");
+}
+
+export function getThemeQueryKey(input: GetThemeInput) {
+  return buildApiQueryKey(defaultApiClient, "/get_theme", input);
+}
+
+export function getThemeQueryOptions(input: GetThemeInput) {
+  return buildApiQueryOptions<GetThemeInput, GetThemeResult>(defaultApiClient, "/get_theme", input);
+}
+
+export function getThemeQuery(input: GetThemeInput) {
+  return queryClient.query({
+    ...getThemeQueryOptions(input),
+    staleTime: Infinity,
+  });
+}
+
+export function addCompanyOwnersMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: AddCompanyOwnersInput) => defaultApiClient.addCompanyOwners(input),
+  });
+}
+
+export function addCompanyTrustedEmailDomainMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: AddCompanyTrustedEmailDomainInput) => defaultApiClient.addCompanyTrustedEmailDomain(input),
+  });
+}
+
+export function addFirstCompanyMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: AddFirstCompanyInput) => defaultApiClient.addFirstCompany(input),
+  });
+}
+
+export function changePasswordMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: ChangePasswordInput) => defaultApiClient.changePassword(input),
+  });
+}
+
+export function completeCompanySetupMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: CompleteCompanySetupInput) => defaultApiClient.completeCompanySetup(input),
+  });
+}
+
+export function createAccountMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: CreateAccountInput) => defaultApiClient.createAccount(input),
+  });
+}
+
+export function createAvatarBlobMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: CreateAvatarBlobInput) => defaultApiClient.createAvatarBlob(input),
+  });
+}
+
+export function createBlobMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: CreateBlobInput) => defaultApiClient.createBlob(input),
+  });
+}
+
+export function createEmailActivationCodeMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: CreateEmailActivationCodeInput) => defaultApiClient.createEmailActivationCode(input),
+  });
+}
+
+export function deleteCompanyMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: DeleteCompanyInput) => defaultApiClient.deleteCompany(input),
+  });
+}
+
+export function joinCompanyMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: JoinCompanyInput) => defaultApiClient.joinCompany(input),
+  });
+}
+
+export function markBlobUploadedMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: MarkBlobUploadedInput) => defaultApiClient.markBlobUploaded(input),
+  });
+}
+
+export function requestPasswordResetMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: RequestPasswordResetInput) => defaultApiClient.requestPasswordReset(input),
+  });
+}
+
+export function resetPasswordMutationOptions() {
+  return mutationOptions({
+    mutationFn: (input: ResetPasswordInput) => defaultApiClient.resetPassword(input),
+  });
 }
 
 export function useAddCompanyOwners(): UseMutationHookResult<AddCompanyOwnersInput, AddCompanyOwnersResult> {
@@ -8184,65 +8814,133 @@ export function useResetPassword(): UseMutationHookResult<ResetPasswordInput, Re
 export default {
   default: defaultApiClient,
 
-  getTheme,
-  useGetTheme,
+  getLanguageQueryKeyPrefix,
+  getLanguageQueryKey,
+  getLanguageQueryOptions,
+  getLanguageQuery,
+  getThemeQueryKeyPrefix,
+  getThemeQueryKey,
+  getThemeQueryOptions,
+  getThemeQuery,
   addCompanyOwners,
   useAddCompanyOwners,
+  addCompanyOwnersMutationOptions,
   addCompanyTrustedEmailDomain,
   useAddCompanyTrustedEmailDomain,
+  addCompanyTrustedEmailDomainMutationOptions,
   addFirstCompany,
   useAddFirstCompany,
+  addFirstCompanyMutationOptions,
   changePassword,
   useChangePassword,
+  changePasswordMutationOptions,
   completeCompanySetup,
   useCompleteCompanySetup,
+  completeCompanySetupMutationOptions,
   createAccount,
   useCreateAccount,
+  createAccountMutationOptions,
   createAvatarBlob,
   useCreateAvatarBlob,
+  createAvatarBlobMutationOptions,
   createBlob,
   useCreateBlob,
+  createBlobMutationOptions,
   createEmailActivationCode,
   useCreateEmailActivationCode,
+  createEmailActivationCodeMutationOptions,
   deleteCompany,
   useDeleteCompany,
+  deleteCompanyMutationOptions,
   joinCompany,
   useJoinCompany,
+  joinCompanyMutationOptions,
   markBlobUploaded,
   useMarkBlobUploaded,
+  markBlobUploadedMutationOptions,
   requestPasswordReset,
   useRequestPasswordReset,
+  requestPasswordResetMutationOptions,
   resetPassword,
   useResetPassword,
+  resetPasswordMutationOptions,
 
   company_transfers: {
-    listExportRuns: (input: CompanyTransfersListExportRunsInput) =>
-      defaultApiClient.apiNamespaceCompanyTransfers.listExportRuns(input),
-    useListExportRuns: (input: CompanyTransfersListExportRunsInput) =>
-      useQuery<CompanyTransfersListExportRunsResult>(() =>
-        defaultApiClient.apiNamespaceCompanyTransfers.listExportRuns(input),
+    getExportRunQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/company_transfers/get_export_run"),
+    getExportRunQueryKey: (input: CompanyTransfersGetExportRunInput) =>
+      buildApiQueryKey(defaultApiClient, "/company_transfers/get_export_run", input),
+    getExportRunQueryOptions: (input: CompanyTransfersGetExportRunInput) =>
+      buildApiQueryOptions<CompanyTransfersGetExportRunInput, CompanyTransfersGetExportRunResult>(
+        defaultApiClient,
+        "/company_transfers/get_export_run",
+        input,
       ),
+    getExportRunQuery: (input: CompanyTransfersGetExportRunInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompanyTransfersGetExportRunInput, CompanyTransfersGetExportRunResult>(
+          defaultApiClient,
+          "/company_transfers/get_export_run",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getImportRun: (input: CompanyTransfersGetImportRunInput) =>
-      defaultApiClient.apiNamespaceCompanyTransfers.getImportRun(input),
-    useGetImportRun: (input: CompanyTransfersGetImportRunInput) =>
-      useQuery<CompanyTransfersGetImportRunResult>(() =>
-        defaultApiClient.apiNamespaceCompanyTransfers.getImportRun(input),
+    getImportRunQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/company_transfers/get_import_run"),
+    getImportRunQueryKey: (input: CompanyTransfersGetImportRunInput) =>
+      buildApiQueryKey(defaultApiClient, "/company_transfers/get_import_run", input),
+    getImportRunQueryOptions: (input: CompanyTransfersGetImportRunInput) =>
+      buildApiQueryOptions<CompanyTransfersGetImportRunInput, CompanyTransfersGetImportRunResult>(
+        defaultApiClient,
+        "/company_transfers/get_import_run",
+        input,
       ),
+    getImportRunQuery: (input: CompanyTransfersGetImportRunInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompanyTransfersGetImportRunInput, CompanyTransfersGetImportRunResult>(
+          defaultApiClient,
+          "/company_transfers/get_import_run",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listImportRuns: (input: CompanyTransfersListImportRunsInput) =>
-      defaultApiClient.apiNamespaceCompanyTransfers.listImportRuns(input),
-    useListImportRuns: (input: CompanyTransfersListImportRunsInput) =>
-      useQuery<CompanyTransfersListImportRunsResult>(() =>
-        defaultApiClient.apiNamespaceCompanyTransfers.listImportRuns(input),
+    listExportRunsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/company_transfers/list_export_runs"),
+    listExportRunsQueryKey: (input: CompanyTransfersListExportRunsInput) =>
+      buildApiQueryKey(defaultApiClient, "/company_transfers/list_export_runs", input),
+    listExportRunsQueryOptions: (input: CompanyTransfersListExportRunsInput) =>
+      buildApiQueryOptions<CompanyTransfersListExportRunsInput, CompanyTransfersListExportRunsResult>(
+        defaultApiClient,
+        "/company_transfers/list_export_runs",
+        input,
       ),
+    listExportRunsQuery: (input: CompanyTransfersListExportRunsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompanyTransfersListExportRunsInput, CompanyTransfersListExportRunsResult>(
+          defaultApiClient,
+          "/company_transfers/list_export_runs",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getExportRun: (input: CompanyTransfersGetExportRunInput) =>
-      defaultApiClient.apiNamespaceCompanyTransfers.getExportRun(input),
-    useGetExportRun: (input: CompanyTransfersGetExportRunInput) =>
-      useQuery<CompanyTransfersGetExportRunResult>(() =>
-        defaultApiClient.apiNamespaceCompanyTransfers.getExportRun(input),
+    listImportRunsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/company_transfers/list_import_runs"),
+    listImportRunsQueryKey: (input: CompanyTransfersListImportRunsInput) =>
+      buildApiQueryKey(defaultApiClient, "/company_transfers/list_import_runs", input),
+    listImportRunsQueryOptions: (input: CompanyTransfersListImportRunsInput) =>
+      buildApiQueryOptions<CompanyTransfersListImportRunsInput, CompanyTransfersListImportRunsResult>(
+        defaultApiClient,
+        "/company_transfers/list_import_runs",
+        input,
       ),
+    listImportRunsQuery: (input: CompanyTransfersListImportRunsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompanyTransfersListImportRunsInput, CompanyTransfersListImportRunsResult>(
+          defaultApiClient,
+          "/company_transfers/list_import_runs",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     createImportArtifactBlobs: (input: CompanyTransfersCreateImportArtifactBlobsInput) =>
       defaultApiClient.apiNamespaceCompanyTransfers.createImportArtifactBlobs(input),
@@ -8250,6 +8948,11 @@ export default {
       useMutation<CompanyTransfersCreateImportArtifactBlobsInput, CompanyTransfersCreateImportArtifactBlobsResult>(
         (input) => defaultApiClient.apiNamespaceCompanyTransfers.createImportArtifactBlobs(input),
       ),
+    createImportArtifactBlobsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompanyTransfersCreateImportArtifactBlobsInput) =>
+          defaultApiClient.apiNamespaceCompanyTransfers.createImportArtifactBlobs(input),
+      }),
 
     startImport: (input: CompanyTransfersStartImportInput) =>
       defaultApiClient.apiNamespaceCompanyTransfers.startImport(input),
@@ -8257,6 +8960,11 @@ export default {
       useMutation<CompanyTransfersStartImportInput, CompanyTransfersStartImportResult>((input) =>
         defaultApiClient.apiNamespaceCompanyTransfers.startImport(input),
       ),
+    startImportMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompanyTransfersStartImportInput) =>
+          defaultApiClient.apiNamespaceCompanyTransfers.startImport(input),
+      }),
 
     startExport: (input: CompanyTransfersStartExportInput) =>
       defaultApiClient.apiNamespaceCompanyTransfers.startExport(input),
@@ -8264,19 +8972,43 @@ export default {
       useMutation<CompanyTransfersStartExportInput, CompanyTransfersStartExportResult>((input) =>
         defaultApiClient.apiNamespaceCompanyTransfers.startExport(input),
       ),
+    startExportMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompanyTransfersStartExportInput) =>
+          defaultApiClient.apiNamespaceCompanyTransfers.startExport(input),
+      }),
   },
 
   cli_auth: {
-    status: (input: CliAuthStatusInput) => defaultApiClient.apiNamespaceCliAuth.status(input),
-    useStatus: (input: CliAuthStatusInput) =>
-      useQuery<CliAuthStatusResult>(() => defaultApiClient.apiNamespaceCliAuth.status(input)),
-
-    companyCreationStatus: (input: CliAuthCompanyCreationStatusInput) =>
-      defaultApiClient.apiNamespaceCliAuth.companyCreationStatus(input),
-    useCompanyCreationStatus: (input: CliAuthCompanyCreationStatusInput) =>
-      useQuery<CliAuthCompanyCreationStatusResult>(() =>
-        defaultApiClient.apiNamespaceCliAuth.companyCreationStatus(input),
+    companyCreationStatusQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/cli_auth/company_creation_status"),
+    companyCreationStatusQueryKey: (input: CliAuthCompanyCreationStatusInput) =>
+      buildApiQueryKey(defaultApiClient, "/cli_auth/company_creation_status", input),
+    companyCreationStatusQueryOptions: (input: CliAuthCompanyCreationStatusInput) =>
+      buildApiQueryOptions<CliAuthCompanyCreationStatusInput, CliAuthCompanyCreationStatusResult>(
+        defaultApiClient,
+        "/cli_auth/company_creation_status",
+        input,
       ),
+    companyCreationStatusQuery: (input: CliAuthCompanyCreationStatusInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CliAuthCompanyCreationStatusInput, CliAuthCompanyCreationStatusResult>(
+          defaultApiClient,
+          "/cli_auth/company_creation_status",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    statusQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/cli_auth/status"),
+    statusQueryKey: (input: CliAuthStatusInput) => buildApiQueryKey(defaultApiClient, "/cli_auth/status", input),
+    statusQueryOptions: (input: CliAuthStatusInput) =>
+      buildApiQueryOptions<CliAuthStatusInput, CliAuthStatusResult>(defaultApiClient, "/cli_auth/status", input),
+    statusQuery: (input: CliAuthStatusInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CliAuthStatusInput, CliAuthStatusResult>(defaultApiClient, "/cli_auth/status", input),
+        staleTime: Infinity,
+      }),
 
     startGoogleSignup: (input: CliAuthStartGoogleSignupInput) =>
       defaultApiClient.apiNamespaceCliAuth.startGoogleSignup(input),
@@ -8284,6 +9016,11 @@ export default {
       useMutation<CliAuthStartGoogleSignupInput, CliAuthStartGoogleSignupResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.startGoogleSignup(input),
       ),
+    startGoogleSignupMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthStartGoogleSignupInput) =>
+          defaultApiClient.apiNamespaceCliAuth.startGoogleSignup(input),
+      }),
 
     requestEmailCode: (input: CliAuthRequestEmailCodeInput) =>
       defaultApiClient.apiNamespaceCliAuth.requestEmailCode(input),
@@ -8291,129 +9028,246 @@ export default {
       useMutation<CliAuthRequestEmailCodeInput, CliAuthRequestEmailCodeResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.requestEmailCode(input),
       ),
+    requestEmailCodeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthRequestEmailCodeInput) =>
+          defaultApiClient.apiNamespaceCliAuth.requestEmailCode(input),
+      }),
 
     createToken: (input: CliAuthCreateTokenInput) => defaultApiClient.apiNamespaceCliAuth.createToken(input),
     useCreateToken: () =>
       useMutation<CliAuthCreateTokenInput, CliAuthCreateTokenResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.createToken(input),
       ),
+    createTokenMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthCreateTokenInput) => defaultApiClient.apiNamespaceCliAuth.createToken(input),
+      }),
 
     setupCompany: (input: CliAuthSetupCompanyInput) => defaultApiClient.apiNamespaceCliAuth.setupCompany(input),
     useSetupCompany: () =>
       useMutation<CliAuthSetupCompanyInput, CliAuthSetupCompanyResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.setupCompany(input),
       ),
+    setupCompanyMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthSetupCompanyInput) => defaultApiClient.apiNamespaceCliAuth.setupCompany(input),
+      }),
 
     authEmailCode: (input: CliAuthAuthEmailCodeInput) => defaultApiClient.apiNamespaceCliAuth.authEmailCode(input),
     useAuthEmailCode: () =>
       useMutation<CliAuthAuthEmailCodeInput, CliAuthAuthEmailCodeResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.authEmailCode(input),
       ),
+    authEmailCodeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthAuthEmailCodeInput) => defaultApiClient.apiNamespaceCliAuth.authEmailCode(input),
+      }),
 
     createCompany: (input: CliAuthCreateCompanyInput) => defaultApiClient.apiNamespaceCliAuth.createCompany(input),
     useCreateCompany: () =>
       useMutation<CliAuthCreateCompanyInput, CliAuthCreateCompanyResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.createCompany(input),
       ),
+    createCompanyMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthCreateCompanyInput) => defaultApiClient.apiNamespaceCliAuth.createCompany(input),
+      }),
 
     joinWithInvite: (input: CliAuthJoinWithInviteInput) => defaultApiClient.apiNamespaceCliAuth.joinWithInvite(input),
     useJoinWithInvite: () =>
       useMutation<CliAuthJoinWithInviteInput, CliAuthJoinWithInviteResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.joinWithInvite(input),
       ),
+    joinWithInviteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthJoinWithInviteInput) => defaultApiClient.apiNamespaceCliAuth.joinWithInvite(input),
+      }),
 
     joinCompany: (input: CliAuthJoinCompanyInput) => defaultApiClient.apiNamespaceCliAuth.joinCompany(input),
     useJoinCompany: () =>
       useMutation<CliAuthJoinCompanyInput, CliAuthJoinCompanyResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.joinCompany(input),
       ),
+    joinCompanyMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthJoinCompanyInput) => defaultApiClient.apiNamespaceCliAuth.joinCompany(input),
+      }),
 
     startGoogle: (input: CliAuthStartGoogleInput) => defaultApiClient.apiNamespaceCliAuth.startGoogle(input),
     useStartGoogle: () =>
       useMutation<CliAuthStartGoogleInput, CliAuthStartGoogleResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.startGoogle(input),
       ),
+    startGoogleMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthStartGoogleInput) => defaultApiClient.apiNamespaceCliAuth.startGoogle(input),
+      }),
 
     checkAccount: (input: CliAuthCheckAccountInput) => defaultApiClient.apiNamespaceCliAuth.checkAccount(input),
     useCheckAccount: () =>
       useMutation<CliAuthCheckAccountInput, CliAuthCheckAccountResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.checkAccount(input),
       ),
+    checkAccountMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthCheckAccountInput) => defaultApiClient.apiNamespaceCliAuth.checkAccount(input),
+      }),
 
     authPassword: (input: CliAuthAuthPasswordInput) => defaultApiClient.apiNamespaceCliAuth.authPassword(input),
     useAuthPassword: () =>
       useMutation<CliAuthAuthPasswordInput, CliAuthAuthPasswordResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.authPassword(input),
       ),
+    authPasswordMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthAuthPasswordInput) => defaultApiClient.apiNamespaceCliAuth.authPassword(input),
+      }),
 
     signup: (input: CliAuthSignupInput) => defaultApiClient.apiNamespaceCliAuth.signup(input),
     useSignup: () =>
       useMutation<CliAuthSignupInput, CliAuthSignupResult>((input) =>
         defaultApiClient.apiNamespaceCliAuth.signup(input),
       ),
+    signupMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CliAuthSignupInput) => defaultApiClient.apiNamespaceCliAuth.signup(input),
+      }),
   },
 
   mcp_grants: {
-    list: (input: McpGrantsListInput) => defaultApiClient.apiNamespaceMcpGrants.list(input),
-    useList: (input: McpGrantsListInput) =>
-      useQuery<McpGrantsListResult>(() => defaultApiClient.apiNamespaceMcpGrants.list(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/mcp_grants/list"),
+    listQueryKey: (input: McpGrantsListInput) => buildApiQueryKey(defaultApiClient, "/mcp_grants/list", input),
+    listQueryOptions: (input: McpGrantsListInput) =>
+      buildApiQueryOptions<McpGrantsListInput, McpGrantsListResult>(defaultApiClient, "/mcp_grants/list", input),
+    listQuery: (input: McpGrantsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<McpGrantsListInput, McpGrantsListResult>(defaultApiClient, "/mcp_grants/list", input),
+        staleTime: Infinity,
+      }),
 
     revoke: (input: McpGrantsRevokeInput) => defaultApiClient.apiNamespaceMcpGrants.revoke(input),
     useRevoke: () =>
       useMutation<McpGrantsRevokeInput, McpGrantsRevokeResult>((input) =>
         defaultApiClient.apiNamespaceMcpGrants.revoke(input),
       ),
+    revokeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: McpGrantsRevokeInput) => defaultApiClient.apiNamespaceMcpGrants.revoke(input),
+      }),
   },
 
   api_tokens: {
-    list: (input: ApiTokensListInput) => defaultApiClient.apiNamespaceApiTokens.list(input),
-    useList: (input: ApiTokensListInput) =>
-      useQuery<ApiTokensListResult>(() => defaultApiClient.apiNamespaceApiTokens.list(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/api_tokens/list"),
+    listQueryKey: (input: ApiTokensListInput) => buildApiQueryKey(defaultApiClient, "/api_tokens/list", input),
+    listQueryOptions: (input: ApiTokensListInput) =>
+      buildApiQueryOptions<ApiTokensListInput, ApiTokensListResult>(defaultApiClient, "/api_tokens/list", input),
+    listQuery: (input: ApiTokensListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ApiTokensListInput, ApiTokensListResult>(defaultApiClient, "/api_tokens/list", input),
+        staleTime: Infinity,
+      }),
 
     create: (input: ApiTokensCreateInput) => defaultApiClient.apiNamespaceApiTokens.create(input),
     useCreate: () =>
       useMutation<ApiTokensCreateInput, ApiTokensCreateResult>((input) =>
         defaultApiClient.apiNamespaceApiTokens.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ApiTokensCreateInput) => defaultApiClient.apiNamespaceApiTokens.create(input),
+      }),
 
     setReadOnly: (input: ApiTokensSetReadOnlyInput) => defaultApiClient.apiNamespaceApiTokens.setReadOnly(input),
     useSetReadOnly: () =>
       useMutation<ApiTokensSetReadOnlyInput, ApiTokensSetReadOnlyResult>((input) =>
         defaultApiClient.apiNamespaceApiTokens.setReadOnly(input),
       ),
+    setReadOnlyMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ApiTokensSetReadOnlyInput) => defaultApiClient.apiNamespaceApiTokens.setReadOnly(input),
+      }),
 
     updateName: (input: ApiTokensUpdateNameInput) => defaultApiClient.apiNamespaceApiTokens.updateName(input),
     useUpdateName: () =>
       useMutation<ApiTokensUpdateNameInput, ApiTokensUpdateNameResult>((input) =>
         defaultApiClient.apiNamespaceApiTokens.updateName(input),
       ),
+    updateNameMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ApiTokensUpdateNameInput) => defaultApiClient.apiNamespaceApiTokens.updateName(input),
+      }),
 
     delete: (input: ApiTokensDeleteInput) => defaultApiClient.apiNamespaceApiTokens.delete(input),
     useDelete: () =>
       useMutation<ApiTokensDeleteInput, ApiTokensDeleteResult>((input) =>
         defaultApiClient.apiNamespaceApiTokens.delete(input),
       ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ApiTokensDeleteInput) => defaultApiClient.apiNamespaceApiTokens.delete(input),
+      }),
   },
 
   invitations: {
-    getInviteLinkByToken: (input: InvitationsGetInviteLinkByTokenInput) =>
-      defaultApiClient.apiNamespaceInvitations.getInviteLinkByToken(input),
-    useGetInviteLinkByToken: (input: InvitationsGetInviteLinkByTokenInput) =>
-      useQuery<InvitationsGetInviteLinkByTokenResult>(() =>
-        defaultApiClient.apiNamespaceInvitations.getInviteLinkByToken(input),
+    getInvitationQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/invitations/get_invitation"),
+    getInvitationQueryKey: (input: InvitationsGetInvitationInput) =>
+      buildApiQueryKey(defaultApiClient, "/invitations/get_invitation", input),
+    getInvitationQueryOptions: (input: InvitationsGetInvitationInput) =>
+      buildApiQueryOptions<InvitationsGetInvitationInput, InvitationsGetInvitationResult>(
+        defaultApiClient,
+        "/invitations/get_invitation",
+        input,
       ),
+    getInvitationQuery: (input: InvitationsGetInvitationInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<InvitationsGetInvitationInput, InvitationsGetInvitationResult>(
+          defaultApiClient,
+          "/invitations/get_invitation",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getInvitation: (input: InvitationsGetInvitationInput) =>
-      defaultApiClient.apiNamespaceInvitations.getInvitation(input),
-    useGetInvitation: (input: InvitationsGetInvitationInput) =>
-      useQuery<InvitationsGetInvitationResult>(() => defaultApiClient.apiNamespaceInvitations.getInvitation(input)),
-
-    getInviteLinkAvailability: (input: InvitationsGetInviteLinkAvailabilityInput) =>
-      defaultApiClient.apiNamespaceInvitations.getInviteLinkAvailability(input),
-    useGetInviteLinkAvailability: (input: InvitationsGetInviteLinkAvailabilityInput) =>
-      useQuery<InvitationsGetInviteLinkAvailabilityResult>(() =>
-        defaultApiClient.apiNamespaceInvitations.getInviteLinkAvailability(input),
+    getInviteLinkAvailabilityQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/invitations/get_invite_link_availability"),
+    getInviteLinkAvailabilityQueryKey: (input: InvitationsGetInviteLinkAvailabilityInput) =>
+      buildApiQueryKey(defaultApiClient, "/invitations/get_invite_link_availability", input),
+    getInviteLinkAvailabilityQueryOptions: (input: InvitationsGetInviteLinkAvailabilityInput) =>
+      buildApiQueryOptions<InvitationsGetInviteLinkAvailabilityInput, InvitationsGetInviteLinkAvailabilityResult>(
+        defaultApiClient,
+        "/invitations/get_invite_link_availability",
+        input,
       ),
+    getInviteLinkAvailabilityQuery: (input: InvitationsGetInviteLinkAvailabilityInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<InvitationsGetInviteLinkAvailabilityInput, InvitationsGetInviteLinkAvailabilityResult>(
+          defaultApiClient,
+          "/invitations/get_invite_link_availability",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    getInviteLinkByTokenQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/invitations/get_invite_link_by_token"),
+    getInviteLinkByTokenQueryKey: (input: InvitationsGetInviteLinkByTokenInput) =>
+      buildApiQueryKey(defaultApiClient, "/invitations/get_invite_link_by_token", input),
+    getInviteLinkByTokenQueryOptions: (input: InvitationsGetInviteLinkByTokenInput) =>
+      buildApiQueryOptions<InvitationsGetInviteLinkByTokenInput, InvitationsGetInviteLinkByTokenResult>(
+        defaultApiClient,
+        "/invitations/get_invite_link_by_token",
+        input,
+      ),
+    getInviteLinkByTokenQuery: (input: InvitationsGetInviteLinkByTokenInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<InvitationsGetInviteLinkByTokenInput, InvitationsGetInviteLinkByTokenResult>(
+          defaultApiClient,
+          "/invitations/get_invite_link_by_token",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     newInvitationToken: (input: InvitationsNewInvitationTokenInput) =>
       defaultApiClient.apiNamespaceInvitations.newInvitationToken(input),
@@ -8421,6 +9275,11 @@ export default {
       useMutation<InvitationsNewInvitationTokenInput, InvitationsNewInvitationTokenResult>((input) =>
         defaultApiClient.apiNamespaceInvitations.newInvitationToken(input),
       ),
+    newInvitationTokenMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InvitationsNewInvitationTokenInput) =>
+          defaultApiClient.apiNamespaceInvitations.newInvitationToken(input),
+      }),
 
     resetCompanyInviteLink: (input: InvitationsResetCompanyInviteLinkInput) =>
       defaultApiClient.apiNamespaceInvitations.resetCompanyInviteLink(input),
@@ -8428,6 +9287,11 @@ export default {
       useMutation<InvitationsResetCompanyInviteLinkInput, InvitationsResetCompanyInviteLinkResult>((input) =>
         defaultApiClient.apiNamespaceInvitations.resetCompanyInviteLink(input),
       ),
+    resetCompanyInviteLinkMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InvitationsResetCompanyInviteLinkInput) =>
+          defaultApiClient.apiNamespaceInvitations.resetCompanyInviteLink(input),
+      }),
 
     getCompanyInviteLink: (input: InvitationsGetCompanyInviteLinkInput) =>
       defaultApiClient.apiNamespaceInvitations.getCompanyInviteLink(input),
@@ -8435,6 +9299,11 @@ export default {
       useMutation<InvitationsGetCompanyInviteLinkInput, InvitationsGetCompanyInviteLinkResult>((input) =>
         defaultApiClient.apiNamespaceInvitations.getCompanyInviteLink(input),
       ),
+    getCompanyInviteLinkMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InvitationsGetCompanyInviteLinkInput) =>
+          defaultApiClient.apiNamespaceInvitations.getCompanyInviteLink(input),
+      }),
 
     updateCompanyInviteLink: (input: InvitationsUpdateCompanyInviteLinkInput) =>
       defaultApiClient.apiNamespaceInvitations.updateCompanyInviteLink(input),
@@ -8442,6 +9311,11 @@ export default {
       useMutation<InvitationsUpdateCompanyInviteLinkInput, InvitationsUpdateCompanyInviteLinkResult>((input) =>
         defaultApiClient.apiNamespaceInvitations.updateCompanyInviteLink(input),
       ),
+    updateCompanyInviteLinkMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InvitationsUpdateCompanyInviteLinkInput) =>
+          defaultApiClient.apiNamespaceInvitations.updateCompanyInviteLink(input),
+      }),
 
     joinCompanyViaInviteLink: (input: InvitationsJoinCompanyViaInviteLinkInput) =>
       defaultApiClient.apiNamespaceInvitations.joinCompanyViaInviteLink(input),
@@ -8449,49 +9323,142 @@ export default {
       useMutation<InvitationsJoinCompanyViaInviteLinkInput, InvitationsJoinCompanyViaInviteLinkResult>((input) =>
         defaultApiClient.apiNamespaceInvitations.joinCompanyViaInviteLink(input),
       ),
+    joinCompanyViaInviteLinkMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InvitationsJoinCompanyViaInviteLinkInput) =>
+          defaultApiClient.apiNamespaceInvitations.joinCompanyViaInviteLink(input),
+      }),
   },
 
   product_releases: {
-    getLatest: (input: ProductReleasesGetLatestInput) => defaultApiClient.apiNamespaceProductReleases.getLatest(input),
-    useGetLatest: (input: ProductReleasesGetLatestInput) =>
-      useQuery<ProductReleasesGetLatestResult>(() => defaultApiClient.apiNamespaceProductReleases.getLatest(input)),
+    getLatestQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/product_releases/get_latest"),
+    getLatestQueryKey: (input: ProductReleasesGetLatestInput) =>
+      buildApiQueryKey(defaultApiClient, "/product_releases/get_latest", input),
+    getLatestQueryOptions: (input: ProductReleasesGetLatestInput) =>
+      buildApiQueryOptions<ProductReleasesGetLatestInput, ProductReleasesGetLatestResult>(
+        defaultApiClient,
+        "/product_releases/get_latest",
+        input,
+      ),
+    getLatestQuery: (input: ProductReleasesGetLatestInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProductReleasesGetLatestInput, ProductReleasesGetLatestResult>(
+          defaultApiClient,
+          "/product_releases/get_latest",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     dismiss: (input: ProductReleasesDismissInput) => defaultApiClient.apiNamespaceProductReleases.dismiss(input),
     useDismiss: () =>
       useMutation<ProductReleasesDismissInput, ProductReleasesDismissResult>((input) =>
         defaultApiClient.apiNamespaceProductReleases.dismiss(input),
       ),
+    dismissMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProductReleasesDismissInput) => defaultApiClient.apiNamespaceProductReleases.dismiss(input),
+      }),
   },
 
   site_messages: {
-    listActive: (input: SiteMessagesListActiveInput) => defaultApiClient.apiNamespaceSiteMessages.listActive(input),
-    useListActive: (input: SiteMessagesListActiveInput) =>
-      useQuery<SiteMessagesListActiveResult>(() => defaultApiClient.apiNamespaceSiteMessages.listActive(input)),
+    listActiveQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/site_messages/list_active"),
+    listActiveQueryKey: (input: SiteMessagesListActiveInput) =>
+      buildApiQueryKey(defaultApiClient, "/site_messages/list_active", input),
+    listActiveQueryOptions: (input: SiteMessagesListActiveInput) =>
+      buildApiQueryOptions<SiteMessagesListActiveInput, SiteMessagesListActiveResult>(
+        defaultApiClient,
+        "/site_messages/list_active",
+        input,
+      ),
+    listActiveQuery: (input: SiteMessagesListActiveInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SiteMessagesListActiveInput, SiteMessagesListActiveResult>(
+          defaultApiClient,
+          "/site_messages/list_active",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
   },
 
   billing: {
-    getCatalog: (input: BillingGetCatalogInput) => defaultApiClient.apiNamespaceBilling.getCatalog(input),
-    useGetCatalog: (input: BillingGetCatalogInput) =>
-      useQuery<BillingGetCatalogResult>(() => defaultApiClient.apiNamespaceBilling.getCatalog(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/billing/get"),
+    getQueryKey: (input: BillingGetInput) => buildApiQueryKey(defaultApiClient, "/billing/get", input),
+    getQueryOptions: (input: BillingGetInput) =>
+      buildApiQueryOptions<BillingGetInput, BillingGetResult>(defaultApiClient, "/billing/get", input),
+    getQuery: (input: BillingGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<BillingGetInput, BillingGetResult>(defaultApiClient, "/billing/get", input),
+        staleTime: Infinity,
+      }),
 
-    get: (input: BillingGetInput) => defaultApiClient.apiNamespaceBilling.get(input),
-    useGet: (input: BillingGetInput) =>
-      useQuery<BillingGetResult>(() => defaultApiClient.apiNamespaceBilling.get(input)),
+    getAccessStateQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/billing/get_access_state"),
+    getAccessStateQueryKey: (input: BillingGetAccessStateInput) =>
+      buildApiQueryKey(defaultApiClient, "/billing/get_access_state", input),
+    getAccessStateQueryOptions: (input: BillingGetAccessStateInput) =>
+      buildApiQueryOptions<BillingGetAccessStateInput, BillingGetAccessStateResult>(
+        defaultApiClient,
+        "/billing/get_access_state",
+        input,
+      ),
+    getAccessStateQuery: (input: BillingGetAccessStateInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<BillingGetAccessStateInput, BillingGetAccessStateResult>(
+          defaultApiClient,
+          "/billing/get_access_state",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getLimitWarnings: (input: BillingGetLimitWarningsInput) =>
-      defaultApiClient.apiNamespaceBilling.getLimitWarnings(input),
-    useGetLimitWarnings: (input: BillingGetLimitWarningsInput) =>
-      useQuery<BillingGetLimitWarningsResult>(() => defaultApiClient.apiNamespaceBilling.getLimitWarnings(input)),
+    getCatalogQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/billing/get_catalog"),
+    getCatalogQueryKey: (input: BillingGetCatalogInput) =>
+      buildApiQueryKey(defaultApiClient, "/billing/get_catalog", input),
+    getCatalogQueryOptions: (input: BillingGetCatalogInput) =>
+      buildApiQueryOptions<BillingGetCatalogInput, BillingGetCatalogResult>(
+        defaultApiClient,
+        "/billing/get_catalog",
+        input,
+      ),
+    getCatalogQuery: (input: BillingGetCatalogInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<BillingGetCatalogInput, BillingGetCatalogResult>(
+          defaultApiClient,
+          "/billing/get_catalog",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getAccessState: (input: BillingGetAccessStateInput) => defaultApiClient.apiNamespaceBilling.getAccessState(input),
-    useGetAccessState: (input: BillingGetAccessStateInput) =>
-      useQuery<BillingGetAccessStateResult>(() => defaultApiClient.apiNamespaceBilling.getAccessState(input)),
+    getLimitWarningsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/billing/get_limit_warnings"),
+    getLimitWarningsQueryKey: (input: BillingGetLimitWarningsInput) =>
+      buildApiQueryKey(defaultApiClient, "/billing/get_limit_warnings", input),
+    getLimitWarningsQueryOptions: (input: BillingGetLimitWarningsInput) =>
+      buildApiQueryOptions<BillingGetLimitWarningsInput, BillingGetLimitWarningsResult>(
+        defaultApiClient,
+        "/billing/get_limit_warnings",
+        input,
+      ),
+    getLimitWarningsQuery: (input: BillingGetLimitWarningsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<BillingGetLimitWarningsInput, BillingGetLimitWarningsResult>(
+          defaultApiClient,
+          "/billing/get_limit_warnings",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     cancel: (input: BillingCancelInput) => defaultApiClient.apiNamespaceBilling.cancel(input),
     useCancel: () =>
       useMutation<BillingCancelInput, BillingCancelResult>((input) =>
         defaultApiClient.apiNamespaceBilling.cancel(input),
       ),
+    cancelMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingCancelInput) => defaultApiClient.apiNamespaceBilling.cancel(input),
+      }),
 
     createPaymentMethodSession: (input: BillingCreatePaymentMethodSessionInput) =>
       defaultApiClient.apiNamespaceBilling.createPaymentMethodSession(input),
@@ -8499,12 +9466,21 @@ export default {
       useMutation<BillingCreatePaymentMethodSessionInput, BillingCreatePaymentMethodSessionResult>((input) =>
         defaultApiClient.apiNamespaceBilling.createPaymentMethodSession(input),
       ),
+    createPaymentMethodSessionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingCreatePaymentMethodSessionInput) =>
+          defaultApiClient.apiNamespaceBilling.createPaymentMethodSession(input),
+      }),
 
     changePlan: (input: BillingChangePlanInput) => defaultApiClient.apiNamespaceBilling.changePlan(input),
     useChangePlan: () =>
       useMutation<BillingChangePlanInput, BillingChangePlanResult>((input) =>
         defaultApiClient.apiNamespaceBilling.changePlan(input),
       ),
+    changePlanMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingChangePlanInput) => defaultApiClient.apiNamespaceBilling.changePlan(input),
+      }),
 
     createCustomerPortalSession: (input: BillingCreateCustomerPortalSessionInput) =>
       defaultApiClient.apiNamespaceBilling.createCustomerPortalSession(input),
@@ -8512,6 +9488,11 @@ export default {
       useMutation<BillingCreateCustomerPortalSessionInput, BillingCreateCustomerPortalSessionResult>((input) =>
         defaultApiClient.apiNamespaceBilling.createCustomerPortalSession(input),
       ),
+    createCustomerPortalSessionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingCreateCustomerPortalSessionInput) =>
+          defaultApiClient.apiNamespaceBilling.createCustomerPortalSession(input),
+      }),
 
     createCheckoutSession: (input: BillingCreateCheckoutSessionInput) =>
       defaultApiClient.apiNamespaceBilling.createCheckoutSession(input),
@@ -8519,36 +9500,157 @@ export default {
       useMutation<BillingCreateCheckoutSessionInput, BillingCreateCheckoutSessionResult>((input) =>
         defaultApiClient.apiNamespaceBilling.createCheckoutSession(input),
       ),
+    createCheckoutSessionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingCreateCheckoutSessionInput) =>
+          defaultApiClient.apiNamespaceBilling.createCheckoutSession(input),
+      }),
 
     reactivate: (input: BillingReactivateInput) => defaultApiClient.apiNamespaceBilling.reactivate(input),
     useReactivate: () =>
       useMutation<BillingReactivateInput, BillingReactivateResult>((input) =>
         defaultApiClient.apiNamespaceBilling.reactivate(input),
       ),
+    reactivateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingReactivateInput) => defaultApiClient.apiNamespaceBilling.reactivate(input),
+      }),
 
     refresh: (input: BillingRefreshInput) => defaultApiClient.apiNamespaceBilling.refresh(input),
     useRefresh: () =>
       useMutation<BillingRefreshInput, BillingRefreshResult>((input) =>
         defaultApiClient.apiNamespaceBilling.refresh(input),
       ),
+    refreshMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: BillingRefreshInput) => defaultApiClient.apiNamespaceBilling.refresh(input),
+      }),
+  },
+
+  email_changes: {
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/email_changes/get"),
+    getQueryKey: (input: EmailChangesGetInput) => buildApiQueryKey(defaultApiClient, "/email_changes/get", input),
+    getQueryOptions: (input: EmailChangesGetInput) =>
+      buildApiQueryOptions<EmailChangesGetInput, EmailChangesGetResult>(defaultApiClient, "/email_changes/get", input),
+    getQuery: (input: EmailChangesGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<EmailChangesGetInput, EmailChangesGetResult>(
+          defaultApiClient,
+          "/email_changes/get",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    verifyCurrent: (input: EmailChangesVerifyCurrentInput) =>
+      defaultApiClient.apiNamespaceEmailChanges.verifyCurrent(input),
+    useVerifyCurrent: () =>
+      useMutation<EmailChangesVerifyCurrentInput, EmailChangesVerifyCurrentResult>((input) =>
+        defaultApiClient.apiNamespaceEmailChanges.verifyCurrent(input),
+      ),
+    verifyCurrentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: EmailChangesVerifyCurrentInput) =>
+          defaultApiClient.apiNamespaceEmailChanges.verifyCurrent(input),
+      }),
+
+    request: (input: EmailChangesRequestInput) => defaultApiClient.apiNamespaceEmailChanges.request(input),
+    useRequest: () =>
+      useMutation<EmailChangesRequestInput, EmailChangesRequestResult>((input) =>
+        defaultApiClient.apiNamespaceEmailChanges.request(input),
+      ),
+    requestMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: EmailChangesRequestInput) => defaultApiClient.apiNamespaceEmailChanges.request(input),
+      }),
+
+    cancel: (input: EmailChangesCancelInput) => defaultApiClient.apiNamespaceEmailChanges.cancel(input),
+    useCancel: () =>
+      useMutation<EmailChangesCancelInput, EmailChangesCancelResult>((input) =>
+        defaultApiClient.apiNamespaceEmailChanges.cancel(input),
+      ),
+    cancelMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: EmailChangesCancelInput) => defaultApiClient.apiNamespaceEmailChanges.cancel(input),
+      }),
+
+    resend: (input: EmailChangesResendInput) => defaultApiClient.apiNamespaceEmailChanges.resend(input),
+    useResend: () =>
+      useMutation<EmailChangesResendInput, EmailChangesResendResult>((input) =>
+        defaultApiClient.apiNamespaceEmailChanges.resend(input),
+      ),
+    resendMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: EmailChangesResendInput) => defaultApiClient.apiNamespaceEmailChanges.resend(input),
+      }),
+
+    confirm: (input: EmailChangesConfirmInput) => defaultApiClient.apiNamespaceEmailChanges.confirm(input),
+    useConfirm: () =>
+      useMutation<EmailChangesConfirmInput, EmailChangesConfirmResult>((input) =>
+        defaultApiClient.apiNamespaceEmailChanges.confirm(input),
+      ),
+    confirmMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: EmailChangesConfirmInput) => defaultApiClient.apiNamespaceEmailChanges.confirm(input),
+      }),
   },
 
   notifications: {
-    isSubscribed: (input: NotificationsIsSubscribedInput) =>
-      defaultApiClient.apiNamespaceNotifications.isSubscribed(input),
-    useIsSubscribed: (input: NotificationsIsSubscribedInput) =>
-      useQuery<NotificationsIsSubscribedResult>(() => defaultApiClient.apiNamespaceNotifications.isSubscribed(input)),
-
-    getUnreadCount: (input: NotificationsGetUnreadCountInput) =>
-      defaultApiClient.apiNamespaceNotifications.getUnreadCount(input),
-    useGetUnreadCount: (input: NotificationsGetUnreadCountInput) =>
-      useQuery<NotificationsGetUnreadCountResult>(() =>
-        defaultApiClient.apiNamespaceNotifications.getUnreadCount(input),
+    getUnreadCountQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/notifications/get_unread_count"),
+    getUnreadCountQueryKey: (input: NotificationsGetUnreadCountInput) =>
+      buildApiQueryKey(defaultApiClient, "/notifications/get_unread_count", input),
+    getUnreadCountQueryOptions: (input: NotificationsGetUnreadCountInput) =>
+      buildApiQueryOptions<NotificationsGetUnreadCountInput, NotificationsGetUnreadCountResult>(
+        defaultApiClient,
+        "/notifications/get_unread_count",
+        input,
       ),
+    getUnreadCountQuery: (input: NotificationsGetUnreadCountInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<NotificationsGetUnreadCountInput, NotificationsGetUnreadCountResult>(
+          defaultApiClient,
+          "/notifications/get_unread_count",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    list: (input: NotificationsListInput) => defaultApiClient.apiNamespaceNotifications.list(input),
-    useList: (input: NotificationsListInput) =>
-      useQuery<NotificationsListResult>(() => defaultApiClient.apiNamespaceNotifications.list(input)),
+    isSubscribedQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/notifications/is_subscribed"),
+    isSubscribedQueryKey: (input: NotificationsIsSubscribedInput) =>
+      buildApiQueryKey(defaultApiClient, "/notifications/is_subscribed", input),
+    isSubscribedQueryOptions: (input: NotificationsIsSubscribedInput) =>
+      buildApiQueryOptions<NotificationsIsSubscribedInput, NotificationsIsSubscribedResult>(
+        defaultApiClient,
+        "/notifications/is_subscribed",
+        input,
+      ),
+    isSubscribedQuery: (input: NotificationsIsSubscribedInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<NotificationsIsSubscribedInput, NotificationsIsSubscribedResult>(
+          defaultApiClient,
+          "/notifications/is_subscribed",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/notifications/list"),
+    listQueryKey: (input: NotificationsListInput) => buildApiQueryKey(defaultApiClient, "/notifications/list", input),
+    listQueryOptions: (input: NotificationsListInput) =>
+      buildApiQueryOptions<NotificationsListInput, NotificationsListResult>(
+        defaultApiClient,
+        "/notifications/list",
+        input,
+      ),
+    listQuery: (input: NotificationsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<NotificationsListInput, NotificationsListResult>(
+          defaultApiClient,
+          "/notifications/list",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     markAllAsRead: (input: NotificationsMarkAllAsReadInput) =>
       defaultApiClient.apiNamespaceNotifications.markAllAsRead(input),
@@ -8556,6 +9658,11 @@ export default {
       useMutation<NotificationsMarkAllAsReadInput, NotificationsMarkAllAsReadResult>((input) =>
         defaultApiClient.apiNamespaceNotifications.markAllAsRead(input),
       ),
+    markAllAsReadMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: NotificationsMarkAllAsReadInput) =>
+          defaultApiClient.apiNamespaceNotifications.markAllAsRead(input),
+      }),
 
     unsubscribe: (input: NotificationsUnsubscribeInput) =>
       defaultApiClient.apiNamespaceNotifications.unsubscribe(input),
@@ -8563,12 +9670,22 @@ export default {
       useMutation<NotificationsUnsubscribeInput, NotificationsUnsubscribeResult>((input) =>
         defaultApiClient.apiNamespaceNotifications.unsubscribe(input),
       ),
+    unsubscribeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: NotificationsUnsubscribeInput) =>
+          defaultApiClient.apiNamespaceNotifications.unsubscribe(input),
+      }),
 
     markAsRead: (input: NotificationsMarkAsReadInput) => defaultApiClient.apiNamespaceNotifications.markAsRead(input),
     useMarkAsRead: () =>
       useMutation<NotificationsMarkAsReadInput, NotificationsMarkAsReadResult>((input) =>
         defaultApiClient.apiNamespaceNotifications.markAsRead(input),
       ),
+    markAsReadMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: NotificationsMarkAsReadInput) =>
+          defaultApiClient.apiNamespaceNotifications.markAsRead(input),
+      }),
 
     markManyAsRead: (input: NotificationsMarkManyAsReadInput) =>
       defaultApiClient.apiNamespaceNotifications.markManyAsRead(input),
@@ -8576,12 +9693,21 @@ export default {
       useMutation<NotificationsMarkManyAsReadInput, NotificationsMarkManyAsReadResult>((input) =>
         defaultApiClient.apiNamespaceNotifications.markManyAsRead(input),
       ),
+    markManyAsReadMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: NotificationsMarkManyAsReadInput) =>
+          defaultApiClient.apiNamespaceNotifications.markManyAsRead(input),
+      }),
 
     subscribe: (input: NotificationsSubscribeInput) => defaultApiClient.apiNamespaceNotifications.subscribe(input),
     useSubscribe: () =>
       useMutation<NotificationsSubscribeInput, NotificationsSubscribeResult>((input) =>
         defaultApiClient.apiNamespaceNotifications.subscribe(input),
       ),
+    subscribeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: NotificationsSubscribeInput) => defaultApiClient.apiNamespaceNotifications.subscribe(input),
+      }),
 
     updateSubscriptionsList: (input: NotificationsUpdateSubscriptionsListInput) =>
       defaultApiClient.apiNamespaceNotifications.updateSubscriptionsList(input),
@@ -8589,54 +9715,152 @@ export default {
       useMutation<NotificationsUpdateSubscriptionsListInput, NotificationsUpdateSubscriptionsListResult>((input) =>
         defaultApiClient.apiNamespaceNotifications.updateSubscriptionsList(input),
       ),
+    updateSubscriptionsListMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: NotificationsUpdateSubscriptionsListInput) =>
+          defaultApiClient.apiNamespaceNotifications.updateSubscriptionsList(input),
+      }),
   },
 
   files: {
-    get: (input: FilesGetInput) => defaultApiClient.apiNamespaceFiles.get(input),
-    useGet: (input: FilesGetInput) => useQuery<FilesGetResult>(() => defaultApiClient.apiNamespaceFiles.get(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/files/get"),
+    getQueryKey: (input: FilesGetInput) => buildApiQueryKey(defaultApiClient, "/files/get", input),
+    getQueryOptions: (input: FilesGetInput) =>
+      buildApiQueryOptions<FilesGetInput, FilesGetResult>(defaultApiClient, "/files/get", input),
+    getQuery: (input: FilesGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<FilesGetInput, FilesGetResult>(defaultApiClient, "/files/get", input),
+        staleTime: Infinity,
+      }),
 
     delete: (input: FilesDeleteInput) => defaultApiClient.apiNamespaceFiles.delete(input),
     useDelete: () =>
       useMutation<FilesDeleteInput, FilesDeleteResult>((input) => defaultApiClient.apiNamespaceFiles.delete(input)),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: FilesDeleteInput) => defaultApiClient.apiNamespaceFiles.delete(input),
+      }),
 
     update: (input: FilesUpdateInput) => defaultApiClient.apiNamespaceFiles.update(input),
     useUpdate: () =>
       useMutation<FilesUpdateInput, FilesUpdateResult>((input) => defaultApiClient.apiNamespaceFiles.update(input)),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: FilesUpdateInput) => defaultApiClient.apiNamespaceFiles.update(input),
+      }),
 
     create: (input: FilesCreateInput) => defaultApiClient.apiNamespaceFiles.create(input),
     useCreate: () =>
       useMutation<FilesCreateInput, FilesCreateResult>((input) => defaultApiClient.apiNamespaceFiles.create(input)),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: FilesCreateInput) => defaultApiClient.apiNamespaceFiles.create(input),
+      }),
   },
 
   links: {
-    get: (input: LinksGetInput) => defaultApiClient.apiNamespaceLinks.get(input),
-    useGet: (input: LinksGetInput) => useQuery<LinksGetResult>(() => defaultApiClient.apiNamespaceLinks.get(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/links/get"),
+    getQueryKey: (input: LinksGetInput) => buildApiQueryKey(defaultApiClient, "/links/get", input),
+    getQueryOptions: (input: LinksGetInput) =>
+      buildApiQueryOptions<LinksGetInput, LinksGetResult>(defaultApiClient, "/links/get", input),
+    getQuery: (input: LinksGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<LinksGetInput, LinksGetResult>(defaultApiClient, "/links/get", input),
+        staleTime: Infinity,
+      }),
 
     create: (input: LinksCreateInput) => defaultApiClient.apiNamespaceLinks.create(input),
     useCreate: () =>
       useMutation<LinksCreateInput, LinksCreateResult>((input) => defaultApiClient.apiNamespaceLinks.create(input)),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: LinksCreateInput) => defaultApiClient.apiNamespaceLinks.create(input),
+      }),
 
     update: (input: LinksUpdateInput) => defaultApiClient.apiNamespaceLinks.update(input),
     useUpdate: () =>
       useMutation<LinksUpdateInput, LinksUpdateResult>((input) => defaultApiClient.apiNamespaceLinks.update(input)),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: LinksUpdateInput) => defaultApiClient.apiNamespaceLinks.update(input),
+      }),
 
     delete: (input: LinksDeleteInput) => defaultApiClient.apiNamespaceLinks.delete(input),
     useDelete: () =>
       useMutation<LinksDeleteInput, LinksDeleteResult>((input) => defaultApiClient.apiNamespaceLinks.delete(input)),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: LinksDeleteInput) => defaultApiClient.apiNamespaceLinks.delete(input),
+      }),
   },
 
   documents: {
-    get: (input: DocumentsGetInput) => defaultApiClient.apiNamespaceDocuments.get(input),
-    useGet: (input: DocumentsGetInput) =>
-      useQuery<DocumentsGetResult>(() => defaultApiClient.apiNamespaceDocuments.get(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/documents/get"),
+    getQueryKey: (input: DocumentsGetInput) => buildApiQueryKey(defaultApiClient, "/documents/get", input),
+    getQueryOptions: (input: DocumentsGetInput) =>
+      buildApiQueryOptions<DocumentsGetInput, DocumentsGetResult>(defaultApiClient, "/documents/get", input),
+    getQuery: (input: DocumentsGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<DocumentsGetInput, DocumentsGetResult>(defaultApiClient, "/documents/get", input),
+        staleTime: Infinity,
+      }),
 
-    getVersion: (input: DocumentsGetVersionInput) => defaultApiClient.apiNamespaceDocuments.getVersion(input),
-    useGetVersion: (input: DocumentsGetVersionInput) =>
-      useQuery<DocumentsGetVersionResult>(() => defaultApiClient.apiNamespaceDocuments.getVersion(input)),
+    getPublicQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/documents/get_public"),
+    getPublicQueryKey: (input: DocumentsGetPublicInput) =>
+      buildApiQueryKey(defaultApiClient, "/documents/get_public", input),
+    getPublicQueryOptions: (input: DocumentsGetPublicInput) =>
+      buildApiQueryOptions<DocumentsGetPublicInput, DocumentsGetPublicResult>(
+        defaultApiClient,
+        "/documents/get_public",
+        input,
+      ),
+    getPublicQuery: (input: DocumentsGetPublicInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<DocumentsGetPublicInput, DocumentsGetPublicResult>(
+          defaultApiClient,
+          "/documents/get_public",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listVersions: (input: DocumentsListVersionsInput) => defaultApiClient.apiNamespaceDocuments.listVersions(input),
-    useListVersions: (input: DocumentsListVersionsInput) =>
-      useQuery<DocumentsListVersionsResult>(() => defaultApiClient.apiNamespaceDocuments.listVersions(input)),
+    getVersionQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/documents/get_version"),
+    getVersionQueryKey: (input: DocumentsGetVersionInput) =>
+      buildApiQueryKey(defaultApiClient, "/documents/get_version", input),
+    getVersionQueryOptions: (input: DocumentsGetVersionInput) =>
+      buildApiQueryOptions<DocumentsGetVersionInput, DocumentsGetVersionResult>(
+        defaultApiClient,
+        "/documents/get_version",
+        input,
+      ),
+    getVersionQuery: (input: DocumentsGetVersionInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<DocumentsGetVersionInput, DocumentsGetVersionResult>(
+          defaultApiClient,
+          "/documents/get_version",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listVersionsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/documents/list_versions"),
+    listVersionsQueryKey: (input: DocumentsListVersionsInput) =>
+      buildApiQueryKey(defaultApiClient, "/documents/list_versions", input),
+    listVersionsQueryOptions: (input: DocumentsListVersionsInput) =>
+      buildApiQueryOptions<DocumentsListVersionsInput, DocumentsListVersionsResult>(
+        defaultApiClient,
+        "/documents/list_versions",
+        input,
+      ),
+    listVersionsQuery: (input: DocumentsListVersionsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<DocumentsListVersionsInput, DocumentsListVersionsResult>(
+          defaultApiClient,
+          "/documents/list_versions",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     restoreVersion: (input: DocumentsRestoreVersionInput) =>
       defaultApiClient.apiNamespaceDocuments.restoreVersion(input),
@@ -8644,48 +9868,173 @@ export default {
       useMutation<DocumentsRestoreVersionInput, DocumentsRestoreVersionResult>((input) =>
         defaultApiClient.apiNamespaceDocuments.restoreVersion(input),
       ),
+    restoreVersionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: DocumentsRestoreVersionInput) =>
+          defaultApiClient.apiNamespaceDocuments.restoreVersion(input),
+      }),
 
     publish: (input: DocumentsPublishInput) => defaultApiClient.apiNamespaceDocuments.publish(input),
     usePublish: () =>
       useMutation<DocumentsPublishInput, DocumentsPublishResult>((input) =>
         defaultApiClient.apiNamespaceDocuments.publish(input),
       ),
+    publishMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: DocumentsPublishInput) => defaultApiClient.apiNamespaceDocuments.publish(input),
+      }),
 
     update: (input: DocumentsUpdateInput) => defaultApiClient.apiNamespaceDocuments.update(input),
     useUpdate: () =>
       useMutation<DocumentsUpdateInput, DocumentsUpdateResult>((input) =>
         defaultApiClient.apiNamespaceDocuments.update(input),
       ),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: DocumentsUpdateInput) => defaultApiClient.apiNamespaceDocuments.update(input),
+      }),
 
     delete: (input: DocumentsDeleteInput) => defaultApiClient.apiNamespaceDocuments.delete(input),
     useDelete: () =>
       useMutation<DocumentsDeleteInput, DocumentsDeleteResult>((input) =>
         defaultApiClient.apiNamespaceDocuments.delete(input),
       ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: DocumentsDeleteInput) => defaultApiClient.apiNamespaceDocuments.delete(input),
+      }),
 
     create: (input: DocumentsCreateInput) => defaultApiClient.apiNamespaceDocuments.create(input),
     useCreate: () =>
       useMutation<DocumentsCreateInput, DocumentsCreateResult>((input) =>
         defaultApiClient.apiNamespaceDocuments.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: DocumentsCreateInput) => defaultApiClient.apiNamespaceDocuments.create(input),
+      }),
+
+    updatePublicSharing: (input: DocumentsUpdatePublicSharingInput) =>
+      defaultApiClient.apiNamespaceDocuments.updatePublicSharing(input),
+    useUpdatePublicSharing: () =>
+      useMutation<DocumentsUpdatePublicSharingInput, DocumentsUpdatePublicSharingResult>((input) =>
+        defaultApiClient.apiNamespaceDocuments.updatePublicSharing(input),
+      ),
+    updatePublicSharingMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: DocumentsUpdatePublicSharingInput) =>
+          defaultApiClient.apiNamespaceDocuments.updatePublicSharing(input),
+      }),
   },
 
   resource_hubs: {
-    search: (input: ResourceHubsSearchInput) => defaultApiClient.apiNamespaceResourceHubs.search(input),
-    useSearch: (input: ResourceHubsSearchInput) =>
-      useQuery<ResourceHubsSearchResult>(() => defaultApiClient.apiNamespaceResourceHubs.search(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/resource_hubs/get"),
+    getQueryKey: (input: ResourceHubsGetInput) => buildApiQueryKey(defaultApiClient, "/resource_hubs/get", input),
+    getQueryOptions: (input: ResourceHubsGetInput) =>
+      buildApiQueryOptions<ResourceHubsGetInput, ResourceHubsGetResult>(defaultApiClient, "/resource_hubs/get", input),
+    getQuery: (input: ResourceHubsGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ResourceHubsGetInput, ResourceHubsGetResult>(
+          defaultApiClient,
+          "/resource_hubs/get",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listNodes: (input: ResourceHubsListNodesInput) => defaultApiClient.apiNamespaceResourceHubs.listNodes(input),
-    useListNodes: (input: ResourceHubsListNodesInput) =>
-      useQuery<ResourceHubsListNodesResult>(() => defaultApiClient.apiNamespaceResourceHubs.listNodes(input)),
+    getFolderQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/resource_hubs/get_folder"),
+    getFolderQueryKey: (input: ResourceHubsGetFolderInput) =>
+      buildApiQueryKey(defaultApiClient, "/resource_hubs/get_folder", input),
+    getFolderQueryOptions: (input: ResourceHubsGetFolderInput) =>
+      buildApiQueryOptions<ResourceHubsGetFolderInput, ResourceHubsGetFolderResult>(
+        defaultApiClient,
+        "/resource_hubs/get_folder",
+        input,
+      ),
+    getFolderQuery: (input: ResourceHubsGetFolderInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ResourceHubsGetFolderInput, ResourceHubsGetFolderResult>(
+          defaultApiClient,
+          "/resource_hubs/get_folder",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: ResourceHubsGetInput) => defaultApiClient.apiNamespaceResourceHubs.get(input),
-    useGet: (input: ResourceHubsGetInput) =>
-      useQuery<ResourceHubsGetResult>(() => defaultApiClient.apiNamespaceResourceHubs.get(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/resource_hubs/list"),
+    listQueryKey: (input: ResourceHubsListInput) => buildApiQueryKey(defaultApiClient, "/resource_hubs/list", input),
+    listQueryOptions: (input: ResourceHubsListInput) =>
+      buildApiQueryOptions<ResourceHubsListInput, ResourceHubsListResult>(
+        defaultApiClient,
+        "/resource_hubs/list",
+        input,
+      ),
+    listQuery: (input: ResourceHubsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ResourceHubsListInput, ResourceHubsListResult>(
+          defaultApiClient,
+          "/resource_hubs/list",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getFolder: (input: ResourceHubsGetFolderInput) => defaultApiClient.apiNamespaceResourceHubs.getFolder(input),
-    useGetFolder: (input: ResourceHubsGetFolderInput) =>
-      useQuery<ResourceHubsGetFolderResult>(() => defaultApiClient.apiNamespaceResourceHubs.getFolder(input)),
+    listDraftsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/resource_hubs/list_drafts"),
+    listDraftsQueryKey: (input: ResourceHubsListDraftsInput) =>
+      buildApiQueryKey(defaultApiClient, "/resource_hubs/list_drafts", input),
+    listDraftsQueryOptions: (input: ResourceHubsListDraftsInput) =>
+      buildApiQueryOptions<ResourceHubsListDraftsInput, ResourceHubsListDraftsResult>(
+        defaultApiClient,
+        "/resource_hubs/list_drafts",
+        input,
+      ),
+    listDraftsQuery: (input: ResourceHubsListDraftsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ResourceHubsListDraftsInput, ResourceHubsListDraftsResult>(
+          defaultApiClient,
+          "/resource_hubs/list_drafts",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listNodesQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/resource_hubs/list_nodes"),
+    listNodesQueryKey: (input: ResourceHubsListNodesInput) =>
+      buildApiQueryKey(defaultApiClient, "/resource_hubs/list_nodes", input),
+    listNodesQueryOptions: (input: ResourceHubsListNodesInput) =>
+      buildApiQueryOptions<ResourceHubsListNodesInput, ResourceHubsListNodesResult>(
+        defaultApiClient,
+        "/resource_hubs/list_nodes",
+        input,
+      ),
+    listNodesQuery: (input: ResourceHubsListNodesInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ResourceHubsListNodesInput, ResourceHubsListNodesResult>(
+          defaultApiClient,
+          "/resource_hubs/list_nodes",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    searchQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/resource_hubs/search"),
+    searchQueryKey: (input: ResourceHubsSearchInput) =>
+      buildApiQueryKey(defaultApiClient, "/resource_hubs/search", input),
+    searchQueryOptions: (input: ResourceHubsSearchInput) =>
+      buildApiQueryOptions<ResourceHubsSearchInput, ResourceHubsSearchResult>(
+        defaultApiClient,
+        "/resource_hubs/search",
+        input,
+      ),
+    searchQuery: (input: ResourceHubsSearchInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ResourceHubsSearchInput, ResourceHubsSearchResult>(
+          defaultApiClient,
+          "/resource_hubs/search",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     deleteFolder: (input: ResourceHubsDeleteFolderInput) =>
       defaultApiClient.apiNamespaceResourceHubs.deleteFolder(input),
@@ -8693,6 +10042,11 @@ export default {
       useMutation<ResourceHubsDeleteFolderInput, ResourceHubsDeleteFolderResult>((input) =>
         defaultApiClient.apiNamespaceResourceHubs.deleteFolder(input),
       ),
+    deleteFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsDeleteFolderInput) =>
+          defaultApiClient.apiNamespaceResourceHubs.deleteFolder(input),
+      }),
 
     updateParentFolder: (input: ResourceHubsUpdateParentFolderInput) =>
       defaultApiClient.apiNamespaceResourceHubs.updateParentFolder(input),
@@ -8700,6 +10054,21 @@ export default {
       useMutation<ResourceHubsUpdateParentFolderInput, ResourceHubsUpdateParentFolderResult>((input) =>
         defaultApiClient.apiNamespaceResourceHubs.updateParentFolder(input),
       ),
+    updateParentFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsUpdateParentFolderInput) =>
+          defaultApiClient.apiNamespaceResourceHubs.updateParentFolder(input),
+      }),
+
+    reorder: (input: ResourceHubsReorderInput) => defaultApiClient.apiNamespaceResourceHubs.reorder(input),
+    useReorder: () =>
+      useMutation<ResourceHubsReorderInput, ResourceHubsReorderResult>((input) =>
+        defaultApiClient.apiNamespaceResourceHubs.reorder(input),
+      ),
+    reorderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsReorderInput) => defaultApiClient.apiNamespaceResourceHubs.reorder(input),
+      }),
 
     renameFolder: (input: ResourceHubsRenameFolderInput) =>
       defaultApiClient.apiNamespaceResourceHubs.renameFolder(input),
@@ -8707,12 +10076,21 @@ export default {
       useMutation<ResourceHubsRenameFolderInput, ResourceHubsRenameFolderResult>((input) =>
         defaultApiClient.apiNamespaceResourceHubs.renameFolder(input),
       ),
+    renameFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsRenameFolderInput) =>
+          defaultApiClient.apiNamespaceResourceHubs.renameFolder(input),
+      }),
 
     copyFolder: (input: ResourceHubsCopyFolderInput) => defaultApiClient.apiNamespaceResourceHubs.copyFolder(input),
     useCopyFolder: () =>
       useMutation<ResourceHubsCopyFolderInput, ResourceHubsCopyFolderResult>((input) =>
         defaultApiClient.apiNamespaceResourceHubs.copyFolder(input),
       ),
+    copyFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsCopyFolderInput) => defaultApiClient.apiNamespaceResourceHubs.copyFolder(input),
+      }),
 
     createFolder: (input: ResourceHubsCreateFolderInput) =>
       defaultApiClient.apiNamespaceResourceHubs.createFolder(input),
@@ -8720,96 +10098,264 @@ export default {
       useMutation<ResourceHubsCreateFolderInput, ResourceHubsCreateFolderResult>((input) =>
         defaultApiClient.apiNamespaceResourceHubs.createFolder(input),
       ),
+    createFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsCreateFolderInput) =>
+          defaultApiClient.apiNamespaceResourceHubs.createFolder(input),
+      }),
+
+    delete: (input: ResourceHubsDeleteInput) => defaultApiClient.apiNamespaceResourceHubs.delete(input),
+    useDelete: () =>
+      useMutation<ResourceHubsDeleteInput, ResourceHubsDeleteResult>((input) =>
+        defaultApiClient.apiNamespaceResourceHubs.delete(input),
+      ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsDeleteInput) => defaultApiClient.apiNamespaceResourceHubs.delete(input),
+      }),
+
+    create: (input: ResourceHubsCreateInput) => defaultApiClient.apiNamespaceResourceHubs.create(input),
+    useCreate: () =>
+      useMutation<ResourceHubsCreateInput, ResourceHubsCreateResult>((input) =>
+        defaultApiClient.apiNamespaceResourceHubs.create(input),
+      ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsCreateInput) => defaultApiClient.apiNamespaceResourceHubs.create(input),
+      }),
+
+    rename: (input: ResourceHubsRenameInput) => defaultApiClient.apiNamespaceResourceHubs.rename(input),
+    useRename: () =>
+      useMutation<ResourceHubsRenameInput, ResourceHubsRenameResult>((input) =>
+        defaultApiClient.apiNamespaceResourceHubs.rename(input),
+      ),
+    renameMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ResourceHubsRenameInput) => defaultApiClient.apiNamespaceResourceHubs.rename(input),
+      }),
   },
 
   comments: {
-    list: (input: CommentsListInput) => defaultApiClient.apiNamespaceComments.list(input),
-    useList: (input: CommentsListInput) =>
-      useQuery<CommentsListResult>(() => defaultApiClient.apiNamespaceComments.list(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/comments/list"),
+    listQueryKey: (input: CommentsListInput) => buildApiQueryKey(defaultApiClient, "/comments/list", input),
+    listQueryOptions: (input: CommentsListInput) =>
+      buildApiQueryOptions<CommentsListInput, CommentsListResult>(defaultApiClient, "/comments/list", input),
+    listQuery: (input: CommentsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CommentsListInput, CommentsListResult>(defaultApiClient, "/comments/list", input),
+        staleTime: Infinity,
+      }),
 
     delete: (input: CommentsDeleteInput) => defaultApiClient.apiNamespaceComments.delete(input),
     useDelete: () =>
       useMutation<CommentsDeleteInput, CommentsDeleteResult>((input) =>
         defaultApiClient.apiNamespaceComments.delete(input),
       ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CommentsDeleteInput) => defaultApiClient.apiNamespaceComments.delete(input),
+      }),
 
     update: (input: CommentsUpdateInput) => defaultApiClient.apiNamespaceComments.update(input),
     useUpdate: () =>
       useMutation<CommentsUpdateInput, CommentsUpdateResult>((input) =>
         defaultApiClient.apiNamespaceComments.update(input),
       ),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CommentsUpdateInput) => defaultApiClient.apiNamespaceComments.update(input),
+      }),
 
     create: (input: CommentsCreateInput) => defaultApiClient.apiNamespaceComments.create(input),
     useCreate: () =>
       useMutation<CommentsCreateInput, CommentsCreateResult>((input) =>
         defaultApiClient.apiNamespaceComments.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CommentsCreateInput) => defaultApiClient.apiNamespaceComments.create(input),
+      }),
   },
 
   companies: {
-    quickSearch: (input: CompaniesQuickSearchInput) => defaultApiClient.apiNamespaceCompanies.quickSearch(input),
-    useQuickSearch: (input: CompaniesQuickSearchInput) =>
-      useQuery<CompaniesQuickSearchResult>(() => defaultApiClient.apiNamespaceCompanies.quickSearch(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/get"),
+    getQueryKey: (input: CompaniesGetInput) => buildApiQueryKey(defaultApiClient, "/companies/get", input),
+    getQueryOptions: (input: CompaniesGetInput) =>
+      buildApiQueryOptions<CompaniesGetInput, CompaniesGetResult>(defaultApiClient, "/companies/get", input),
+    getQuery: (input: CompaniesGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesGetInput, CompaniesGetResult>(defaultApiClient, "/companies/get", input),
+        staleTime: Infinity,
+      }),
 
-    getActivity: (input: CompaniesGetActivityInput) => defaultApiClient.apiNamespaceCompanies.getActivity(input),
-    useGetActivity: (input: CompaniesGetActivityInput) =>
-      useQuery<CompaniesGetActivityResult>(() => defaultApiClient.apiNamespaceCompanies.getActivity(input)),
+    getActivityQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/get_activity"),
+    getActivityQueryKey: (input: CompaniesGetActivityInput) =>
+      buildApiQueryKey(defaultApiClient, "/companies/get_activity", input),
+    getActivityQueryOptions: (input: CompaniesGetActivityInput) =>
+      buildApiQueryOptions<CompaniesGetActivityInput, CompaniesGetActivityResult>(
+        defaultApiClient,
+        "/companies/get_activity",
+        input,
+      ),
+    getActivityQuery: (input: CompaniesGetActivityInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesGetActivityInput, CompaniesGetActivityResult>(
+          defaultApiClient,
+          "/companies/get_activity",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getFlatWorkMap: (input: CompaniesGetFlatWorkMapInput) =>
-      defaultApiClient.apiNamespaceCompanies.getFlatWorkMap(input),
-    useGetFlatWorkMap: (input: CompaniesGetFlatWorkMapInput) =>
-      useQuery<CompaniesGetFlatWorkMapResult>(() => defaultApiClient.apiNamespaceCompanies.getFlatWorkMap(input)),
+    getFlatWorkMapQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/get_flat_work_map"),
+    getFlatWorkMapQueryKey: (input: CompaniesGetFlatWorkMapInput) =>
+      buildApiQueryKey(defaultApiClient, "/companies/get_flat_work_map", input),
+    getFlatWorkMapQueryOptions: (input: CompaniesGetFlatWorkMapInput) =>
+      buildApiQueryOptions<CompaniesGetFlatWorkMapInput, CompaniesGetFlatWorkMapResult>(
+        defaultApiClient,
+        "/companies/get_flat_work_map",
+        input,
+      ),
+    getFlatWorkMapQuery: (input: CompaniesGetFlatWorkMapInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesGetFlatWorkMapInput, CompaniesGetFlatWorkMapResult>(
+          defaultApiClient,
+          "/companies/get_flat_work_map",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    list: (input: CompaniesListInput) => defaultApiClient.apiNamespaceCompanies.list(input),
-    useList: (input: CompaniesListInput) =>
-      useQuery<CompaniesListResult>(() => defaultApiClient.apiNamespaceCompanies.list(input)),
+    getWorkMapQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/get_work_map"),
+    getWorkMapQueryKey: (input: CompaniesGetWorkMapInput) =>
+      buildApiQueryKey(defaultApiClient, "/companies/get_work_map", input),
+    getWorkMapQueryOptions: (input: CompaniesGetWorkMapInput) =>
+      buildApiQueryOptions<CompaniesGetWorkMapInput, CompaniesGetWorkMapResult>(
+        defaultApiClient,
+        "/companies/get_work_map",
+        input,
+      ),
+    getWorkMapQuery: (input: CompaniesGetWorkMapInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesGetWorkMapInput, CompaniesGetWorkMapResult>(
+          defaultApiClient,
+          "/companies/get_work_map",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    search: (input: CompaniesSearchInput) => defaultApiClient.apiNamespaceCompanies.search(input),
-    useSearch: (input: CompaniesSearchInput) =>
-      useQuery<CompaniesSearchResult>(() => defaultApiClient.apiNamespaceCompanies.search(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/list"),
+    listQueryKey: (input: CompaniesListInput) => buildApiQueryKey(defaultApiClient, "/companies/list", input),
+    listQueryOptions: (input: CompaniesListInput) =>
+      buildApiQueryOptions<CompaniesListInput, CompaniesListResult>(defaultApiClient, "/companies/list", input),
+    listQuery: (input: CompaniesListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesListInput, CompaniesListResult>(defaultApiClient, "/companies/list", input),
+        staleTime: Infinity,
+      }),
 
-    getWorkMap: (input: CompaniesGetWorkMapInput) => defaultApiClient.apiNamespaceCompanies.getWorkMap(input),
-    useGetWorkMap: (input: CompaniesGetWorkMapInput) =>
-      useQuery<CompaniesGetWorkMapResult>(() => defaultApiClient.apiNamespaceCompanies.getWorkMap(input)),
+    listActivitiesQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/list_activities"),
+    listActivitiesQueryKey: (input: CompaniesListActivitiesInput) =>
+      buildApiQueryKey(defaultApiClient, "/companies/list_activities", input),
+    listActivitiesQueryOptions: (input: CompaniesListActivitiesInput) =>
+      buildApiQueryOptions<CompaniesListActivitiesInput, CompaniesListActivitiesResult>(
+        defaultApiClient,
+        "/companies/list_activities",
+        input,
+      ),
+    listActivitiesQuery: (input: CompaniesListActivitiesInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesListActivitiesInput, CompaniesListActivitiesResult>(
+          defaultApiClient,
+          "/companies/list_activities",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: CompaniesGetInput) => defaultApiClient.apiNamespaceCompanies.get(input),
-    useGet: (input: CompaniesGetInput) =>
-      useQuery<CompaniesGetResult>(() => defaultApiClient.apiNamespaceCompanies.get(input)),
+    quickSearchQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/quick_search"),
+    quickSearchQueryKey: (input: CompaniesQuickSearchInput) =>
+      buildApiQueryKey(defaultApiClient, "/companies/quick_search", input),
+    quickSearchQueryOptions: (input: CompaniesQuickSearchInput) =>
+      buildApiQueryOptions<CompaniesQuickSearchInput, CompaniesQuickSearchResult>(
+        defaultApiClient,
+        "/companies/quick_search",
+        input,
+      ),
+    quickSearchQuery: (input: CompaniesQuickSearchInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesQuickSearchInput, CompaniesQuickSearchResult>(
+          defaultApiClient,
+          "/companies/quick_search",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listActivities: (input: CompaniesListActivitiesInput) =>
-      defaultApiClient.apiNamespaceCompanies.listActivities(input),
-    useListActivities: (input: CompaniesListActivitiesInput) =>
-      useQuery<CompaniesListActivitiesResult>(() => defaultApiClient.apiNamespaceCompanies.listActivities(input)),
+    searchQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/companies/search"),
+    searchQueryKey: (input: CompaniesSearchInput) => buildApiQueryKey(defaultApiClient, "/companies/search", input),
+    searchQueryOptions: (input: CompaniesSearchInput) =>
+      buildApiQueryOptions<CompaniesSearchInput, CompaniesSearchResult>(defaultApiClient, "/companies/search", input),
+    searchQuery: (input: CompaniesSearchInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CompaniesSearchInput, CompaniesSearchResult>(
+          defaultApiClient,
+          "/companies/search",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     deleteOwner: (input: CompaniesDeleteOwnerInput) => defaultApiClient.apiNamespaceCompanies.deleteOwner(input),
     useDeleteOwner: () =>
       useMutation<CompaniesDeleteOwnerInput, CompaniesDeleteOwnerResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.deleteOwner(input),
       ),
+    deleteOwnerMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesDeleteOwnerInput) => defaultApiClient.apiNamespaceCompanies.deleteOwner(input),
+      }),
 
     createAdmins: (input: CompaniesCreateAdminsInput) => defaultApiClient.apiNamespaceCompanies.createAdmins(input),
     useCreateAdmins: () =>
       useMutation<CompaniesCreateAdminsInput, CompaniesCreateAdminsResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.createAdmins(input),
       ),
+    createAdminsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesCreateAdminsInput) => defaultApiClient.apiNamespaceCompanies.createAdmins(input),
+      }),
 
     deleteMember: (input: CompaniesDeleteMemberInput) => defaultApiClient.apiNamespaceCompanies.deleteMember(input),
     useDeleteMember: () =>
       useMutation<CompaniesDeleteMemberInput, CompaniesDeleteMemberResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.deleteMember(input),
       ),
+    deleteMemberMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesDeleteMemberInput) => defaultApiClient.apiNamespaceCompanies.deleteMember(input),
+      }),
 
     createMember: (input: CompaniesCreateMemberInput) => defaultApiClient.apiNamespaceCompanies.createMember(input),
     useCreateMember: () =>
       useMutation<CompaniesCreateMemberInput, CompaniesCreateMemberResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.createMember(input),
       ),
+    createMemberMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesCreateMemberInput) => defaultApiClient.apiNamespaceCompanies.createMember(input),
+      }),
 
     create: (input: CompaniesCreateInput) => defaultApiClient.apiNamespaceCompanies.create(input),
     useCreate: () =>
       useMutation<CompaniesCreateInput, CompaniesCreateResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesCreateInput) => defaultApiClient.apiNamespaceCompanies.create(input),
+      }),
 
     deleteActivity: (input: CompaniesDeleteActivityInput) =>
       defaultApiClient.apiNamespaceCompanies.deleteActivity(input),
@@ -8817,12 +10363,21 @@ export default {
       useMutation<CompaniesDeleteActivityInput, CompaniesDeleteActivityResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.deleteActivity(input),
       ),
+    deleteActivityMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesDeleteActivityInput) =>
+          defaultApiClient.apiNamespaceCompanies.deleteActivity(input),
+      }),
 
     inviteGuest: (input: CompaniesInviteGuestInput) => defaultApiClient.apiNamespaceCompanies.inviteGuest(input),
     useInviteGuest: () =>
       useMutation<CompaniesInviteGuestInput, CompaniesInviteGuestResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.inviteGuest(input),
       ),
+    inviteGuestMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesInviteGuestInput) => defaultApiClient.apiNamespaceCompanies.inviteGuest(input),
+      }),
 
     updateMembersPermissions: (input: CompaniesUpdateMembersPermissionsInput) =>
       defaultApiClient.apiNamespaceCompanies.updateMembersPermissions(input),
@@ -8830,6 +10385,11 @@ export default {
       useMutation<CompaniesUpdateMembersPermissionsInput, CompaniesUpdateMembersPermissionsResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.updateMembersPermissions(input),
       ),
+    updateMembersPermissionsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesUpdateMembersPermissionsInput) =>
+          defaultApiClient.apiNamespaceCompanies.updateMembersPermissions(input),
+      }),
 
     convertMemberToGuest: (input: CompaniesConvertMemberToGuestInput) =>
       defaultApiClient.apiNamespaceCompanies.convertMemberToGuest(input),
@@ -8837,12 +10397,21 @@ export default {
       useMutation<CompaniesConvertMemberToGuestInput, CompaniesConvertMemberToGuestResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.convertMemberToGuest(input),
       ),
+    convertMemberToGuestMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesConvertMemberToGuestInput) =>
+          defaultApiClient.apiNamespaceCompanies.convertMemberToGuest(input),
+      }),
 
     deleteAdmin: (input: CompaniesDeleteAdminInput) => defaultApiClient.apiNamespaceCompanies.deleteAdmin(input),
     useDeleteAdmin: () =>
       useMutation<CompaniesDeleteAdminInput, CompaniesDeleteAdminResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.deleteAdmin(input),
       ),
+    deleteAdminMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesDeleteAdminInput) => defaultApiClient.apiNamespaceCompanies.deleteAdmin(input),
+      }),
 
     deleteTrustedEmailDomain: (input: CompaniesDeleteTrustedEmailDomainInput) =>
       defaultApiClient.apiNamespaceCompanies.deleteTrustedEmailDomain(input),
@@ -8850,18 +10419,31 @@ export default {
       useMutation<CompaniesDeleteTrustedEmailDomainInput, CompaniesDeleteTrustedEmailDomainResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.deleteTrustedEmailDomain(input),
       ),
+    deleteTrustedEmailDomainMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesDeleteTrustedEmailDomainInput) =>
+          defaultApiClient.apiNamespaceCompanies.deleteTrustedEmailDomain(input),
+      }),
 
     update: (input: CompaniesUpdateInput) => defaultApiClient.apiNamespaceCompanies.update(input),
     useUpdate: () =>
       useMutation<CompaniesUpdateInput, CompaniesUpdateResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.update(input),
       ),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesUpdateInput) => defaultApiClient.apiNamespaceCompanies.update(input),
+      }),
 
     restoreMember: (input: CompaniesRestoreMemberInput) => defaultApiClient.apiNamespaceCompanies.restoreMember(input),
     useRestoreMember: () =>
       useMutation<CompaniesRestoreMemberInput, CompaniesRestoreMemberResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.restoreMember(input),
       ),
+    restoreMemberMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesRestoreMemberInput) => defaultApiClient.apiNamespaceCompanies.restoreMember(input),
+      }),
 
     grantResourceAccess: (input: CompaniesGrantResourceAccessInput) =>
       defaultApiClient.apiNamespaceCompanies.grantResourceAccess(input),
@@ -8869,83 +10451,284 @@ export default {
       useMutation<CompaniesGrantResourceAccessInput, CompaniesGrantResourceAccessResult>((input) =>
         defaultApiClient.apiNamespaceCompanies.grantResourceAccess(input),
       ),
+    grantResourceAccessMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CompaniesGrantResourceAccessInput) =>
+          defaultApiClient.apiNamespaceCompanies.grantResourceAccess(input),
+      }),
   },
 
   people: {
-    search: (input: PeopleSearchInput) => defaultApiClient.apiNamespacePeople.search(input),
-    useSearch: (input: PeopleSearchInput) =>
-      useQuery<PeopleSearchResult>(() => defaultApiClient.apiNamespacePeople.search(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/get"),
+    getQueryKey: (input: PeopleGetInput) => buildApiQueryKey(defaultApiClient, "/people/get", input),
+    getQueryOptions: (input: PeopleGetInput) =>
+      buildApiQueryOptions<PeopleGetInput, PeopleGetResult>(defaultApiClient, "/people/get", input),
+    getQuery: (input: PeopleGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleGetInput, PeopleGetResult>(defaultApiClient, "/people/get", input),
+        staleTime: Infinity,
+      }),
 
-    list: (input: PeopleListInput) => defaultApiClient.apiNamespacePeople.list(input),
-    useList: (input: PeopleListInput) =>
-      useQuery<PeopleListResult>(() => defaultApiClient.apiNamespacePeople.list(input)),
+    getAccountQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/get_account"),
+    getAccountQueryKey: (input: PeopleGetAccountInput) =>
+      buildApiQueryKey(defaultApiClient, "/people/get_account", input),
+    getAccountQueryOptions: (input: PeopleGetAccountInput) =>
+      buildApiQueryOptions<PeopleGetAccountInput, PeopleGetAccountResult>(
+        defaultApiClient,
+        "/people/get_account",
+        input,
+      ),
+    getAccountQuery: (input: PeopleGetAccountInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleGetAccountInput, PeopleGetAccountResult>(
+          defaultApiClient,
+          "/people/get_account",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getAccount: (input: PeopleGetAccountInput) => defaultApiClient.apiNamespacePeople.getAccount(input),
-    useGetAccount: (input: PeopleGetAccountInput) =>
-      useQuery<PeopleGetAccountResult>(() => defaultApiClient.apiNamespacePeople.getAccount(input)),
+    getAssignmentsCountQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/get_assignments_count"),
+    getAssignmentsCountQueryKey: (input: PeopleGetAssignmentsCountInput) =>
+      buildApiQueryKey(defaultApiClient, "/people/get_assignments_count", input),
+    getAssignmentsCountQueryOptions: (input: PeopleGetAssignmentsCountInput) =>
+      buildApiQueryOptions<PeopleGetAssignmentsCountInput, PeopleGetAssignmentsCountResult>(
+        defaultApiClient,
+        "/people/get_assignments_count",
+        input,
+      ),
+    getAssignmentsCountQuery: (input: PeopleGetAssignmentsCountInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleGetAssignmentsCountInput, PeopleGetAssignmentsCountResult>(
+          defaultApiClient,
+          "/people/get_assignments_count",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: PeopleGetInput) => defaultApiClient.apiNamespacePeople.get(input),
-    useGet: (input: PeopleGetInput) => useQuery<PeopleGetResult>(() => defaultApiClient.apiNamespacePeople.get(input)),
+    getBindedQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/get_binded"),
+    getBindedQueryKey: (input: PeopleGetBindedInput) => buildApiQueryKey(defaultApiClient, "/people/get_binded", input),
+    getBindedQueryOptions: (input: PeopleGetBindedInput) =>
+      buildApiQueryOptions<PeopleGetBindedInput, PeopleGetBindedResult>(defaultApiClient, "/people/get_binded", input),
+    getBindedQuery: (input: PeopleGetBindedInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleGetBindedInput, PeopleGetBindedResult>(
+          defaultApiClient,
+          "/people/get_binded",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getBinded: (input: PeopleGetBindedInput) => defaultApiClient.apiNamespacePeople.getBinded(input),
-    useGetBinded: (input: PeopleGetBindedInput) =>
-      useQuery<PeopleGetBindedResult>(() => defaultApiClient.apiNamespacePeople.getBinded(input)),
+    getMeQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/get_me"),
+    getMeQueryKey: (input: PeopleGetMeInput) => buildApiQueryKey(defaultApiClient, "/people/get_me", input),
+    getMeQueryOptions: (input: PeopleGetMeInput) =>
+      buildApiQueryOptions<PeopleGetMeInput, PeopleGetMeResult>(defaultApiClient, "/people/get_me", input),
+    getMeQuery: (input: PeopleGetMeInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleGetMeInput, PeopleGetMeResult>(defaultApiClient, "/people/get_me", input),
+        staleTime: Infinity,
+      }),
 
-    listAssignments: (input: PeopleListAssignmentsInput) => defaultApiClient.apiNamespacePeople.listAssignments(input),
-    useListAssignments: (input: PeopleListAssignmentsInput) =>
-      useQuery<PeopleListAssignmentsResult>(() => defaultApiClient.apiNamespacePeople.listAssignments(input)),
+    getTaskOrderingQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/get_task_ordering"),
+    getTaskOrderingQueryKey: (input: PeopleGetTaskOrderingInput) =>
+      buildApiQueryKey(defaultApiClient, "/people/get_task_ordering", input),
+    getTaskOrderingQueryOptions: (input: PeopleGetTaskOrderingInput) =>
+      buildApiQueryOptions<PeopleGetTaskOrderingInput, PeopleGetTaskOrderingResult>(
+        defaultApiClient,
+        "/people/get_task_ordering",
+        input,
+      ),
+    getTaskOrderingQuery: (input: PeopleGetTaskOrderingInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleGetTaskOrderingInput, PeopleGetTaskOrderingResult>(
+          defaultApiClient,
+          "/people/get_task_ordering",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listPossibleManagers: (input: PeopleListPossibleManagersInput) =>
-      defaultApiClient.apiNamespacePeople.listPossibleManagers(input),
-    useListPossibleManagers: (input: PeopleListPossibleManagersInput) =>
-      useQuery<PeopleListPossibleManagersResult>(() => defaultApiClient.apiNamespacePeople.listPossibleManagers(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/list"),
+    listQueryKey: (input: PeopleListInput) => buildApiQueryKey(defaultApiClient, "/people/list", input),
+    listQueryOptions: (input: PeopleListInput) =>
+      buildApiQueryOptions<PeopleListInput, PeopleListResult>(defaultApiClient, "/people/list", input),
+    listQuery: (input: PeopleListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleListInput, PeopleListResult>(defaultApiClient, "/people/list", input),
+        staleTime: Infinity,
+      }),
 
-    getAssignmentsCount: (input: PeopleGetAssignmentsCountInput) =>
-      defaultApiClient.apiNamespacePeople.getAssignmentsCount(input),
-    useGetAssignmentsCount: (input: PeopleGetAssignmentsCountInput) =>
-      useQuery<PeopleGetAssignmentsCountResult>(() => defaultApiClient.apiNamespacePeople.getAssignmentsCount(input)),
+    listAssignmentsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/list_assignments"),
+    listAssignmentsQueryKey: (input: PeopleListAssignmentsInput) =>
+      buildApiQueryKey(defaultApiClient, "/people/list_assignments", input),
+    listAssignmentsQueryOptions: (input: PeopleListAssignmentsInput) =>
+      buildApiQueryOptions<PeopleListAssignmentsInput, PeopleListAssignmentsResult>(
+        defaultApiClient,
+        "/people/list_assignments",
+        input,
+      ),
+    listAssignmentsQuery: (input: PeopleListAssignmentsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleListAssignmentsInput, PeopleListAssignmentsResult>(
+          defaultApiClient,
+          "/people/list_assignments",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getMe: (input: PeopleGetMeInput) => defaultApiClient.apiNamespacePeople.getMe(input),
-    useGetMe: (input: PeopleGetMeInput) =>
-      useQuery<PeopleGetMeResult>(() => defaultApiClient.apiNamespacePeople.getMe(input)),
+    listMyTasksQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/list_my_tasks"),
+    listMyTasksQueryKey: (input: PeopleListMyTasksInput) =>
+      buildApiQueryKey(defaultApiClient, "/people/list_my_tasks", input),
+    listMyTasksQueryOptions: (input: PeopleListMyTasksInput) =>
+      buildApiQueryOptions<PeopleListMyTasksInput, PeopleListMyTasksResult>(
+        defaultApiClient,
+        "/people/list_my_tasks",
+        input,
+      ),
+    listMyTasksQuery: (input: PeopleListMyTasksInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleListMyTasksInput, PeopleListMyTasksResult>(
+          defaultApiClient,
+          "/people/list_my_tasks",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listPossibleManagersQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/people/list_possible_managers"),
+    listPossibleManagersQueryKey: (input: PeopleListPossibleManagersInput) =>
+      buildApiQueryKey(defaultApiClient, "/people/list_possible_managers", input),
+    listPossibleManagersQueryOptions: (input: PeopleListPossibleManagersInput) =>
+      buildApiQueryOptions<PeopleListPossibleManagersInput, PeopleListPossibleManagersResult>(
+        defaultApiClient,
+        "/people/list_possible_managers",
+        input,
+      ),
+    listPossibleManagersQuery: (input: PeopleListPossibleManagersInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleListPossibleManagersInput, PeopleListPossibleManagersResult>(
+          defaultApiClient,
+          "/people/list_possible_managers",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    searchQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/people/search"),
+    searchQueryKey: (input: PeopleSearchInput) => buildApiQueryKey(defaultApiClient, "/people/search", input),
+    searchQueryOptions: (input: PeopleSearchInput) =>
+      buildApiQueryOptions<PeopleSearchInput, PeopleSearchResult>(defaultApiClient, "/people/search", input),
+    searchQuery: (input: PeopleSearchInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<PeopleSearchInput, PeopleSearchResult>(defaultApiClient, "/people/search", input),
+        staleTime: Infinity,
+      }),
 
     update: (input: PeopleUpdateInput) => defaultApiClient.apiNamespacePeople.update(input),
     useUpdate: () =>
       useMutation<PeopleUpdateInput, PeopleUpdateResult>((input) => defaultApiClient.apiNamespacePeople.update(input)),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: PeopleUpdateInput) => defaultApiClient.apiNamespacePeople.update(input),
+      }),
 
     updatePicture: (input: PeopleUpdatePictureInput) => defaultApiClient.apiNamespacePeople.updatePicture(input),
     useUpdatePicture: () =>
       useMutation<PeopleUpdatePictureInput, PeopleUpdatePictureResult>((input) =>
         defaultApiClient.apiNamespacePeople.updatePicture(input),
       ),
+    updatePictureMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: PeopleUpdatePictureInput) => defaultApiClient.apiNamespacePeople.updatePicture(input),
+      }),
+
+    updateTaskOrdering: (input: PeopleUpdateTaskOrderingInput) =>
+      defaultApiClient.apiNamespacePeople.updateTaskOrdering(input),
+    useUpdateTaskOrdering: () =>
+      useMutation<PeopleUpdateTaskOrderingInput, PeopleUpdateTaskOrderingResult>((input) =>
+        defaultApiClient.apiNamespacePeople.updateTaskOrdering(input),
+      ),
+    updateTaskOrderingMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: PeopleUpdateTaskOrderingInput) =>
+          defaultApiClient.apiNamespacePeople.updateTaskOrdering(input),
+      }),
 
     updateTheme: (input: PeopleUpdateThemeInput) => defaultApiClient.apiNamespacePeople.updateTheme(input),
     useUpdateTheme: () =>
       useMutation<PeopleUpdateThemeInput, PeopleUpdateThemeResult>((input) =>
         defaultApiClient.apiNamespacePeople.updateTheme(input),
       ),
+    updateThemeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: PeopleUpdateThemeInput) => defaultApiClient.apiNamespacePeople.updateTheme(input),
+      }),
   },
 
   kpis: {
-    getKpi: (input: KpisGetKpiInput) => defaultApiClient.apiNamespaceKpis.getKpi(input),
-    useGetKpi: (input: KpisGetKpiInput) =>
-      useQuery<KpisGetKpiResult>(() => defaultApiClient.apiNamespaceKpis.getKpi(input)),
+    getKpiQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/kpis/get_kpi"),
+    getKpiQueryKey: (input: KpisGetKpiInput) => buildApiQueryKey(defaultApiClient, "/kpis/get_kpi", input),
+    getKpiQueryOptions: (input: KpisGetKpiInput) =>
+      buildApiQueryOptions<KpisGetKpiInput, KpisGetKpiResult>(defaultApiClient, "/kpis/get_kpi", input),
+    getKpiQuery: (input: KpisGetKpiInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<KpisGetKpiInput, KpisGetKpiResult>(defaultApiClient, "/kpis/get_kpi", input),
+        staleTime: Infinity,
+      }),
 
-    listKpis: (input: KpisListKpisInput) => defaultApiClient.apiNamespaceKpis.listKpis(input),
-    useListKpis: (input: KpisListKpisInput) =>
-      useQuery<KpisListKpisResult>(() => defaultApiClient.apiNamespaceKpis.listKpis(input)),
+    listKpisQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/kpis/list_kpis"),
+    listKpisQueryKey: (input: KpisListKpisInput) => buildApiQueryKey(defaultApiClient, "/kpis/list_kpis", input),
+    listKpisQueryOptions: (input: KpisListKpisInput) =>
+      buildApiQueryOptions<KpisListKpisInput, KpisListKpisResult>(defaultApiClient, "/kpis/list_kpis", input),
+    listKpisQuery: (input: KpisListKpisInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<KpisListKpisInput, KpisListKpisResult>(defaultApiClient, "/kpis/list_kpis", input),
+        staleTime: Infinity,
+      }),
+
+    editKpiEntry: (input: KpisEditKpiEntryInput) => defaultApiClient.apiNamespaceKpis.editKpiEntry(input),
+    useEditKpiEntry: () =>
+      useMutation<KpisEditKpiEntryInput, KpisEditKpiEntryResult>((input) =>
+        defaultApiClient.apiNamespaceKpis.editKpiEntry(input),
+      ),
+    editKpiEntryMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisEditKpiEntryInput) => defaultApiClient.apiNamespaceKpis.editKpiEntry(input),
+      }),
 
     addKpiAnnotation: (input: KpisAddKpiAnnotationInput) => defaultApiClient.apiNamespaceKpis.addKpiAnnotation(input),
     useAddKpiAnnotation: () =>
       useMutation<KpisAddKpiAnnotationInput, KpisAddKpiAnnotationResult>((input) =>
         defaultApiClient.apiNamespaceKpis.addKpiAnnotation(input),
       ),
+    addKpiAnnotationMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisAddKpiAnnotationInput) => defaultApiClient.apiNamespaceKpis.addKpiAnnotation(input),
+      }),
+
+    deleteKpiEntry: (input: KpisDeleteKpiEntryInput) => defaultApiClient.apiNamespaceKpis.deleteKpiEntry(input),
+    useDeleteKpiEntry: () =>
+      useMutation<KpisDeleteKpiEntryInput, KpisDeleteKpiEntryResult>((input) =>
+        defaultApiClient.apiNamespaceKpis.deleteKpiEntry(input),
+      ),
+    deleteKpiEntryMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisDeleteKpiEntryInput) => defaultApiClient.apiNamespaceKpis.deleteKpiEntry(input),
+      }),
 
     createKpi: (input: KpisCreateKpiInput) => defaultApiClient.apiNamespaceKpis.createKpi(input),
     useCreateKpi: () =>
       useMutation<KpisCreateKpiInput, KpisCreateKpiResult>((input) =>
         defaultApiClient.apiNamespaceKpis.createKpi(input),
       ),
+    createKpiMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisCreateKpiInput) => defaultApiClient.apiNamespaceKpis.createKpi(input),
+      }),
 
     deleteKpiAnnotation: (input: KpisDeleteKpiAnnotationInput) =>
       defaultApiClient.apiNamespaceKpis.deleteKpiAnnotation(input),
@@ -8953,16 +10736,29 @@ export default {
       useMutation<KpisDeleteKpiAnnotationInput, KpisDeleteKpiAnnotationResult>((input) =>
         defaultApiClient.apiNamespaceKpis.deleteKpiAnnotation(input),
       ),
+    deleteKpiAnnotationMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisDeleteKpiAnnotationInput) =>
+          defaultApiClient.apiNamespaceKpis.deleteKpiAnnotation(input),
+      }),
 
     deleteKpi: (input: KpisDeleteKpiInput) => defaultApiClient.apiNamespaceKpis.deleteKpi(input),
     useDeleteKpi: () =>
       useMutation<KpisDeleteKpiInput, KpisDeleteKpiResult>((input) =>
         defaultApiClient.apiNamespaceKpis.deleteKpi(input),
       ),
+    deleteKpiMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisDeleteKpiInput) => defaultApiClient.apiNamespaceKpis.deleteKpi(input),
+      }),
 
     editKpi: (input: KpisEditKpiInput) => defaultApiClient.apiNamespaceKpis.editKpi(input),
     useEditKpi: () =>
       useMutation<KpisEditKpiInput, KpisEditKpiResult>((input) => defaultApiClient.apiNamespaceKpis.editKpi(input)),
+    editKpiMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisEditKpiInput) => defaultApiClient.apiNamespaceKpis.editKpi(input),
+      }),
 
     editKpiAnnotation: (input: KpisEditKpiAnnotationInput) =>
       defaultApiClient.apiNamespaceKpis.editKpiAnnotation(input),
@@ -8970,57 +10766,176 @@ export default {
       useMutation<KpisEditKpiAnnotationInput, KpisEditKpiAnnotationResult>((input) =>
         defaultApiClient.apiNamespaceKpis.editKpiAnnotation(input),
       ),
+    editKpiAnnotationMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisEditKpiAnnotationInput) => defaultApiClient.apiNamespaceKpis.editKpiAnnotation(input),
+      }),
 
     logKpiEntry: (input: KpisLogKpiEntryInput) => defaultApiClient.apiNamespaceKpis.logKpiEntry(input),
     useLogKpiEntry: () =>
       useMutation<KpisLogKpiEntryInput, KpisLogKpiEntryResult>((input) =>
         defaultApiClient.apiNamespaceKpis.logKpiEntry(input),
       ),
+    logKpiEntryMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: KpisLogKpiEntryInput) => defaultApiClient.apiNamespaceKpis.logKpiEntry(input),
+      }),
   },
 
   spaces: {
-    countByAccessLevel: (input: SpacesCountByAccessLevelInput) =>
-      defaultApiClient.apiNamespaceSpaces.countByAccessLevel(input),
-    useCountByAccessLevel: (input: SpacesCountByAccessLevelInput) =>
-      useQuery<SpacesCountByAccessLevelResult>(() => defaultApiClient.apiNamespaceSpaces.countByAccessLevel(input)),
-
-    get: (input: SpacesGetInput) => defaultApiClient.apiNamespaceSpaces.get(input),
-    useGet: (input: SpacesGetInput) => useQuery<SpacesGetResult>(() => defaultApiClient.apiNamespaceSpaces.get(input)),
-
-    listDiscussions: (input: SpacesListDiscussionsInput) => defaultApiClient.apiNamespaceSpaces.listDiscussions(input),
-    useListDiscussions: (input: SpacesListDiscussionsInput) =>
-      useQuery<SpacesListDiscussionsResult>(() => defaultApiClient.apiNamespaceSpaces.listDiscussions(input)),
-
-    search: (input: SpacesSearchInput) => defaultApiClient.apiNamespaceSpaces.search(input),
-    useSearch: (input: SpacesSearchInput) =>
-      useQuery<SpacesSearchResult>(() => defaultApiClient.apiNamespaceSpaces.search(input)),
-
-    list: (input: SpacesListInput) => defaultApiClient.apiNamespaceSpaces.list(input),
-    useList: (input: SpacesListInput) =>
-      useQuery<SpacesListResult>(() => defaultApiClient.apiNamespaceSpaces.list(input)),
-
-    listTools: (input: SpacesListToolsInput) => defaultApiClient.apiNamespaceSpaces.listTools(input),
-    useListTools: (input: SpacesListToolsInput) =>
-      useQuery<SpacesListToolsResult>(() => defaultApiClient.apiNamespaceSpaces.listTools(input)),
-
-    listMembers: (input: SpacesListMembersInput) => defaultApiClient.apiNamespaceSpaces.listMembers(input),
-    useListMembers: (input: SpacesListMembersInput) =>
-      useQuery<SpacesListMembersResult>(() => defaultApiClient.apiNamespaceSpaces.listMembers(input)),
-
-    getDiscussion: (input: SpacesGetDiscussionInput) => defaultApiClient.apiNamespaceSpaces.getDiscussion(input),
-    useGetDiscussion: (input: SpacesGetDiscussionInput) =>
-      useQuery<SpacesGetDiscussionResult>(() => defaultApiClient.apiNamespaceSpaces.getDiscussion(input)),
-
-    searchPotentialMembers: (input: SpacesSearchPotentialMembersInput) =>
-      defaultApiClient.apiNamespaceSpaces.searchPotentialMembers(input),
-    useSearchPotentialMembers: (input: SpacesSearchPotentialMembersInput) =>
-      useQuery<SpacesSearchPotentialMembersResult>(() =>
-        defaultApiClient.apiNamespaceSpaces.searchPotentialMembers(input),
+    countByAccessLevelQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/count_by_access_level"),
+    countByAccessLevelQueryKey: (input: SpacesCountByAccessLevelInput) =>
+      buildApiQueryKey(defaultApiClient, "/spaces/count_by_access_level", input),
+    countByAccessLevelQueryOptions: (input: SpacesCountByAccessLevelInput) =>
+      buildApiQueryOptions<SpacesCountByAccessLevelInput, SpacesCountByAccessLevelResult>(
+        defaultApiClient,
+        "/spaces/count_by_access_level",
+        input,
       ),
+    countByAccessLevelQuery: (input: SpacesCountByAccessLevelInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesCountByAccessLevelInput, SpacesCountByAccessLevelResult>(
+          defaultApiClient,
+          "/spaces/count_by_access_level",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listTasks: (input: SpacesListTasksInput) => defaultApiClient.apiNamespaceSpaces.listTasks(input),
-    useListTasks: (input: SpacesListTasksInput) =>
-      useQuery<SpacesListTasksResult>(() => defaultApiClient.apiNamespaceSpaces.listTasks(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/get"),
+    getQueryKey: (input: SpacesGetInput) => buildApiQueryKey(defaultApiClient, "/spaces/get", input),
+    getQueryOptions: (input: SpacesGetInput) =>
+      buildApiQueryOptions<SpacesGetInput, SpacesGetResult>(defaultApiClient, "/spaces/get", input),
+    getQuery: (input: SpacesGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesGetInput, SpacesGetResult>(defaultApiClient, "/spaces/get", input),
+        staleTime: Infinity,
+      }),
+
+    getDiscussionQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/get_discussion"),
+    getDiscussionQueryKey: (input: SpacesGetDiscussionInput) =>
+      buildApiQueryKey(defaultApiClient, "/spaces/get_discussion", input),
+    getDiscussionQueryOptions: (input: SpacesGetDiscussionInput) =>
+      buildApiQueryOptions<SpacesGetDiscussionInput, SpacesGetDiscussionResult>(
+        defaultApiClient,
+        "/spaces/get_discussion",
+        input,
+      ),
+    getDiscussionQuery: (input: SpacesGetDiscussionInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesGetDiscussionInput, SpacesGetDiscussionResult>(
+          defaultApiClient,
+          "/spaces/get_discussion",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/list"),
+    listQueryKey: (input: SpacesListInput) => buildApiQueryKey(defaultApiClient, "/spaces/list", input),
+    listQueryOptions: (input: SpacesListInput) =>
+      buildApiQueryOptions<SpacesListInput, SpacesListResult>(defaultApiClient, "/spaces/list", input),
+    listQuery: (input: SpacesListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesListInput, SpacesListResult>(defaultApiClient, "/spaces/list", input),
+        staleTime: Infinity,
+      }),
+
+    listDiscussionsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/list_discussions"),
+    listDiscussionsQueryKey: (input: SpacesListDiscussionsInput) =>
+      buildApiQueryKey(defaultApiClient, "/spaces/list_discussions", input),
+    listDiscussionsQueryOptions: (input: SpacesListDiscussionsInput) =>
+      buildApiQueryOptions<SpacesListDiscussionsInput, SpacesListDiscussionsResult>(
+        defaultApiClient,
+        "/spaces/list_discussions",
+        input,
+      ),
+    listDiscussionsQuery: (input: SpacesListDiscussionsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesListDiscussionsInput, SpacesListDiscussionsResult>(
+          defaultApiClient,
+          "/spaces/list_discussions",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listMembersQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/list_members"),
+    listMembersQueryKey: (input: SpacesListMembersInput) =>
+      buildApiQueryKey(defaultApiClient, "/spaces/list_members", input),
+    listMembersQueryOptions: (input: SpacesListMembersInput) =>
+      buildApiQueryOptions<SpacesListMembersInput, SpacesListMembersResult>(
+        defaultApiClient,
+        "/spaces/list_members",
+        input,
+      ),
+    listMembersQuery: (input: SpacesListMembersInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesListMembersInput, SpacesListMembersResult>(
+          defaultApiClient,
+          "/spaces/list_members",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listTasksQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/list_tasks"),
+    listTasksQueryKey: (input: SpacesListTasksInput) => buildApiQueryKey(defaultApiClient, "/spaces/list_tasks", input),
+    listTasksQueryOptions: (input: SpacesListTasksInput) =>
+      buildApiQueryOptions<SpacesListTasksInput, SpacesListTasksResult>(defaultApiClient, "/spaces/list_tasks", input),
+    listTasksQuery: (input: SpacesListTasksInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesListTasksInput, SpacesListTasksResult>(
+          defaultApiClient,
+          "/spaces/list_tasks",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listToolsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/list_tools"),
+    listToolsQueryKey: (input: SpacesListToolsInput) => buildApiQueryKey(defaultApiClient, "/spaces/list_tools", input),
+    listToolsQueryOptions: (input: SpacesListToolsInput) =>
+      buildApiQueryOptions<SpacesListToolsInput, SpacesListToolsResult>(defaultApiClient, "/spaces/list_tools", input),
+    listToolsQuery: (input: SpacesListToolsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesListToolsInput, SpacesListToolsResult>(
+          defaultApiClient,
+          "/spaces/list_tools",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    searchQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/spaces/search"),
+    searchQueryKey: (input: SpacesSearchInput) => buildApiQueryKey(defaultApiClient, "/spaces/search", input),
+    searchQueryOptions: (input: SpacesSearchInput) =>
+      buildApiQueryOptions<SpacesSearchInput, SpacesSearchResult>(defaultApiClient, "/spaces/search", input),
+    searchQuery: (input: SpacesSearchInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesSearchInput, SpacesSearchResult>(defaultApiClient, "/spaces/search", input),
+        staleTime: Infinity,
+      }),
+
+    searchPotentialMembersQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/spaces/search_potential_members"),
+    searchPotentialMembersQueryKey: (input: SpacesSearchPotentialMembersInput) =>
+      buildApiQueryKey(defaultApiClient, "/spaces/search_potential_members", input),
+    searchPotentialMembersQueryOptions: (input: SpacesSearchPotentialMembersInput) =>
+      buildApiQueryOptions<SpacesSearchPotentialMembersInput, SpacesSearchPotentialMembersResult>(
+        defaultApiClient,
+        "/spaces/search_potential_members",
+        input,
+      ),
+    searchPotentialMembersQuery: (input: SpacesSearchPotentialMembersInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<SpacesSearchPotentialMembersInput, SpacesSearchPotentialMembersResult>(
+          defaultApiClient,
+          "/spaces/search_potential_members",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     publishDiscussion: (input: SpacesPublishDiscussionInput) =>
       defaultApiClient.apiNamespaceSpaces.publishDiscussion(input),
@@ -9028,6 +10943,11 @@ export default {
       useMutation<SpacesPublishDiscussionInput, SpacesPublishDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.publishDiscussion(input),
       ),
+    publishDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesPublishDiscussionInput) =>
+          defaultApiClient.apiNamespaceSpaces.publishDiscussion(input),
+      }),
 
     updateMembersPermissions: (input: SpacesUpdateMembersPermissionsInput) =>
       defaultApiClient.apiNamespaceSpaces.updateMembersPermissions(input),
@@ -9035,6 +10955,11 @@ export default {
       useMutation<SpacesUpdateMembersPermissionsInput, SpacesUpdateMembersPermissionsResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.updateMembersPermissions(input),
       ),
+    updateMembersPermissionsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdateMembersPermissionsInput) =>
+          defaultApiClient.apiNamespaceSpaces.updateMembersPermissions(input),
+      }),
 
     updatePermissions: (input: SpacesUpdatePermissionsInput) =>
       defaultApiClient.apiNamespaceSpaces.updatePermissions(input),
@@ -9042,12 +10967,21 @@ export default {
       useMutation<SpacesUpdatePermissionsInput, SpacesUpdatePermissionsResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.updatePermissions(input),
       ),
+    updatePermissionsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdatePermissionsInput) =>
+          defaultApiClient.apiNamespaceSpaces.updatePermissions(input),
+      }),
 
     updateTools: (input: SpacesUpdateToolsInput) => defaultApiClient.apiNamespaceSpaces.updateTools(input),
     useUpdateTools: () =>
       useMutation<SpacesUpdateToolsInput, SpacesUpdateToolsResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.updateTools(input),
       ),
+    updateToolsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdateToolsInput) => defaultApiClient.apiNamespaceSpaces.updateTools(input),
+      }),
 
     archiveDiscussion: (input: SpacesArchiveDiscussionInput) =>
       defaultApiClient.apiNamespaceSpaces.archiveDiscussion(input),
@@ -9055,40 +10989,73 @@ export default {
       useMutation<SpacesArchiveDiscussionInput, SpacesArchiveDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.archiveDiscussion(input),
       ),
+    archiveDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesArchiveDiscussionInput) =>
+          defaultApiClient.apiNamespaceSpaces.archiveDiscussion(input),
+      }),
 
     update: (input: SpacesUpdateInput) => defaultApiClient.apiNamespaceSpaces.update(input),
     useUpdate: () =>
       useMutation<SpacesUpdateInput, SpacesUpdateResult>((input) => defaultApiClient.apiNamespaceSpaces.update(input)),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdateInput) => defaultApiClient.apiNamespaceSpaces.update(input),
+      }),
 
     create: (input: SpacesCreateInput) => defaultApiClient.apiNamespaceSpaces.create(input),
     useCreate: () =>
       useMutation<SpacesCreateInput, SpacesCreateResult>((input) => defaultApiClient.apiNamespaceSpaces.create(input)),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesCreateInput) => defaultApiClient.apiNamespaceSpaces.create(input),
+      }),
 
     delete: (input: SpacesDeleteInput) => defaultApiClient.apiNamespaceSpaces.delete(input),
     useDelete: () =>
       useMutation<SpacesDeleteInput, SpacesDeleteResult>((input) => defaultApiClient.apiNamespaceSpaces.delete(input)),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesDeleteInput) => defaultApiClient.apiNamespaceSpaces.delete(input),
+      }),
 
     updateKanban: (input: SpacesUpdateKanbanInput) => defaultApiClient.apiNamespaceSpaces.updateKanban(input),
     useUpdateKanban: () =>
       useMutation<SpacesUpdateKanbanInput, SpacesUpdateKanbanResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.updateKanban(input),
       ),
+    updateKanbanMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdateKanbanInput) => defaultApiClient.apiNamespaceSpaces.updateKanban(input),
+      }),
 
     addMembers: (input: SpacesAddMembersInput) => defaultApiClient.apiNamespaceSpaces.addMembers(input),
     useAddMembers: () =>
       useMutation<SpacesAddMembersInput, SpacesAddMembersResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.addMembers(input),
       ),
+    addMembersMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesAddMembersInput) => defaultApiClient.apiNamespaceSpaces.addMembers(input),
+      }),
 
     join: (input: SpacesJoinInput) => defaultApiClient.apiNamespaceSpaces.join(input),
     useJoin: () =>
       useMutation<SpacesJoinInput, SpacesJoinResult>((input) => defaultApiClient.apiNamespaceSpaces.join(input)),
+    joinMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesJoinInput) => defaultApiClient.apiNamespaceSpaces.join(input),
+      }),
 
     deleteMember: (input: SpacesDeleteMemberInput) => defaultApiClient.apiNamespaceSpaces.deleteMember(input),
     useDeleteMember: () =>
       useMutation<SpacesDeleteMemberInput, SpacesDeleteMemberResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.deleteMember(input),
       ),
+    deleteMemberMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesDeleteMemberInput) => defaultApiClient.apiNamespaceSpaces.deleteMember(input),
+      }),
 
     createDiscussion: (input: SpacesCreateDiscussionInput) =>
       defaultApiClient.apiNamespaceSpaces.createDiscussion(input),
@@ -9096,6 +11063,10 @@ export default {
       useMutation<SpacesCreateDiscussionInput, SpacesCreateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.createDiscussion(input),
       ),
+    createDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesCreateDiscussionInput) => defaultApiClient.apiNamespaceSpaces.createDiscussion(input),
+      }),
 
     updateTaskStatuses: (input: SpacesUpdateTaskStatusesInput) =>
       defaultApiClient.apiNamespaceSpaces.updateTaskStatuses(input),
@@ -9103,6 +11074,11 @@ export default {
       useMutation<SpacesUpdateTaskStatusesInput, SpacesUpdateTaskStatusesResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.updateTaskStatuses(input),
       ),
+    updateTaskStatusesMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdateTaskStatusesInput) =>
+          defaultApiClient.apiNamespaceSpaces.updateTaskStatuses(input),
+      }),
 
     updateDiscussion: (input: SpacesUpdateDiscussionInput) =>
       defaultApiClient.apiNamespaceSpaces.updateDiscussion(input),
@@ -9110,41 +11086,155 @@ export default {
       useMutation<SpacesUpdateDiscussionInput, SpacesUpdateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceSpaces.updateDiscussion(input),
       ),
+    updateDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: SpacesUpdateDiscussionInput) => defaultApiClient.apiNamespaceSpaces.updateDiscussion(input),
+      }),
   },
 
   tasks: {
-    listTaskStatuses: (input: TasksListTaskStatusesInput) => defaultApiClient.apiNamespaceTasks.listTaskStatuses(input),
-    useListTaskStatuses: (input: TasksListTaskStatusesInput) =>
-      useQuery<TasksListTaskStatusesResult>(() => defaultApiClient.apiNamespaceTasks.listTaskStatuses(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/tasks/get"),
+    getQueryKey: (input: TasksGetInput) => buildApiQueryKey(defaultApiClient, "/tasks/get", input),
+    getQueryOptions: (input: TasksGetInput) =>
+      buildApiQueryOptions<TasksGetInput, TasksGetResult>(defaultApiClient, "/tasks/get", input),
+    getQuery: (input: TasksGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<TasksGetInput, TasksGetResult>(defaultApiClient, "/tasks/get", input),
+        staleTime: Infinity,
+      }),
 
-    listPotentialAssignees: (input: TasksListPotentialAssigneesInput) =>
-      defaultApiClient.apiNamespaceTasks.listPotentialAssignees(input),
-    useListPotentialAssignees: (input: TasksListPotentialAssigneesInput) =>
-      useQuery<TasksListPotentialAssigneesResult>(() =>
-        defaultApiClient.apiNamespaceTasks.listPotentialAssignees(input),
+    getBoardQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/tasks/get_board"),
+    getBoardQueryKey: (input: TasksGetBoardInput) => buildApiQueryKey(defaultApiClient, "/tasks/get_board", input),
+    getBoardQueryOptions: (input: TasksGetBoardInput) =>
+      buildApiQueryOptions<TasksGetBoardInput, TasksGetBoardResult>(defaultApiClient, "/tasks/get_board", input),
+    getBoardQuery: (input: TasksGetBoardInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<TasksGetBoardInput, TasksGetBoardResult>(defaultApiClient, "/tasks/get_board", input),
+        staleTime: Infinity,
+      }),
+
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/tasks/list"),
+    listQueryKey: (input: TasksListInput) => buildApiQueryKey(defaultApiClient, "/tasks/list", input),
+    listQueryOptions: (input: TasksListInput) =>
+      buildApiQueryOptions<TasksListInput, TasksListResult>(defaultApiClient, "/tasks/list", input),
+    listQuery: (input: TasksListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<TasksListInput, TasksListResult>(defaultApiClient, "/tasks/list", input),
+        staleTime: Infinity,
+      }),
+
+    listBoardsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/tasks/list_boards"),
+    listBoardsQueryKey: (input: TasksListBoardsInput) =>
+      buildApiQueryKey(defaultApiClient, "/tasks/list_boards", input),
+    listBoardsQueryOptions: (input: TasksListBoardsInput) =>
+      buildApiQueryOptions<TasksListBoardsInput, TasksListBoardsResult>(defaultApiClient, "/tasks/list_boards", input),
+    listBoardsQuery: (input: TasksListBoardsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<TasksListBoardsInput, TasksListBoardsResult>(
+          defaultApiClient,
+          "/tasks/list_boards",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listPotentialAssigneesQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/tasks/list_potential_assignees"),
+    listPotentialAssigneesQueryKey: (input: TasksListPotentialAssigneesInput) =>
+      buildApiQueryKey(defaultApiClient, "/tasks/list_potential_assignees", input),
+    listPotentialAssigneesQueryOptions: (input: TasksListPotentialAssigneesInput) =>
+      buildApiQueryOptions<TasksListPotentialAssigneesInput, TasksListPotentialAssigneesResult>(
+        defaultApiClient,
+        "/tasks/list_potential_assignees",
+        input,
       ),
+    listPotentialAssigneesQuery: (input: TasksListPotentialAssigneesInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<TasksListPotentialAssigneesInput, TasksListPotentialAssigneesResult>(
+          defaultApiClient,
+          "/tasks/list_potential_assignees",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: TasksGetInput) => defaultApiClient.apiNamespaceTasks.get(input),
-    useGet: (input: TasksGetInput) => useQuery<TasksGetResult>(() => defaultApiClient.apiNamespaceTasks.get(input)),
+    listTaskStatusesQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/tasks/list_task_statuses"),
+    listTaskStatusesQueryKey: (input: TasksListTaskStatusesInput) =>
+      buildApiQueryKey(defaultApiClient, "/tasks/list_task_statuses", input),
+    listTaskStatusesQueryOptions: (input: TasksListTaskStatusesInput) =>
+      buildApiQueryOptions<TasksListTaskStatusesInput, TasksListTaskStatusesResult>(
+        defaultApiClient,
+        "/tasks/list_task_statuses",
+        input,
+      ),
+    listTaskStatusesQuery: (input: TasksListTaskStatusesInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<TasksListTaskStatusesInput, TasksListTaskStatusesResult>(
+          defaultApiClient,
+          "/tasks/list_task_statuses",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    list: (input: TasksListInput) => defaultApiClient.apiNamespaceTasks.list(input),
-    useList: (input: TasksListInput) => useQuery<TasksListResult>(() => defaultApiClient.apiNamespaceTasks.list(input)),
+    updateBoardKanban: (input: TasksUpdateBoardKanbanInput) =>
+      defaultApiClient.apiNamespaceTasks.updateBoardKanban(input),
+    useUpdateBoardKanban: () =>
+      useMutation<TasksUpdateBoardKanbanInput, TasksUpdateBoardKanbanResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.updateBoardKanban(input),
+      ),
+    updateBoardKanbanMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateBoardKanbanInput) => defaultApiClient.apiNamespaceTasks.updateBoardKanban(input),
+      }),
 
     updateReminders: (input: TasksUpdateRemindersInput) => defaultApiClient.apiNamespaceTasks.updateReminders(input),
     useUpdateReminders: () =>
       useMutation<TasksUpdateRemindersInput, TasksUpdateRemindersResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateReminders(input),
       ),
+    updateRemindersMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateRemindersInput) => defaultApiClient.apiNamespaceTasks.updateReminders(input),
+      }),
 
     updateAssignee: (input: TasksUpdateAssigneeInput) => defaultApiClient.apiNamespaceTasks.updateAssignee(input),
     useUpdateAssignee: () =>
       useMutation<TasksUpdateAssigneeInput, TasksUpdateAssigneeResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateAssignee(input),
       ),
+    updateAssigneeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateAssigneeInput) => defaultApiClient.apiNamespaceTasks.updateAssignee(input),
+      }),
+
+    createBoard: (input: TasksCreateBoardInput) => defaultApiClient.apiNamespaceTasks.createBoard(input),
+    useCreateBoard: () =>
+      useMutation<TasksCreateBoardInput, TasksCreateBoardResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.createBoard(input),
+      ),
+    createBoardMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksCreateBoardInput) => defaultApiClient.apiNamespaceTasks.createBoard(input),
+      }),
+
+    renameBoard: (input: TasksRenameBoardInput) => defaultApiClient.apiNamespaceTasks.renameBoard(input),
+    useRenameBoard: () =>
+      useMutation<TasksRenameBoardInput, TasksRenameBoardResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.renameBoard(input),
+      ),
+    renameBoardMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksRenameBoardInput) => defaultApiClient.apiNamespaceTasks.renameBoard(input),
+      }),
 
     create: (input: TasksCreateInput) => defaultApiClient.apiNamespaceTasks.create(input),
     useCreate: () =>
       useMutation<TasksCreateInput, TasksCreateResult>((input) => defaultApiClient.apiNamespaceTasks.create(input)),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksCreateInput) => defaultApiClient.apiNamespaceTasks.create(input),
+      }),
 
     updateMilestoneAndOrdering: (input: TasksUpdateMilestoneAndOrderingInput) =>
       defaultApiClient.apiNamespaceTasks.updateMilestoneAndOrdering(input),
@@ -9152,12 +11242,41 @@ export default {
       useMutation<TasksUpdateMilestoneAndOrderingInput, TasksUpdateMilestoneAndOrderingResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateMilestoneAndOrdering(input),
       ),
+    updateMilestoneAndOrderingMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateMilestoneAndOrderingInput) =>
+          defaultApiClient.apiNamespaceTasks.updateMilestoneAndOrdering(input),
+      }),
 
     updateMilestone: (input: TasksUpdateMilestoneInput) => defaultApiClient.apiNamespaceTasks.updateMilestone(input),
     useUpdateMilestone: () =>
       useMutation<TasksUpdateMilestoneInput, TasksUpdateMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateMilestone(input),
       ),
+    updateMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateMilestoneInput) => defaultApiClient.apiNamespaceTasks.updateMilestone(input),
+      }),
+
+    archiveBoard: (input: TasksArchiveBoardInput) => defaultApiClient.apiNamespaceTasks.archiveBoard(input),
+    useArchiveBoard: () =>
+      useMutation<TasksArchiveBoardInput, TasksArchiveBoardResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.archiveBoard(input),
+      ),
+    archiveBoardMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksArchiveBoardInput) => defaultApiClient.apiNamespaceTasks.archiveBoard(input),
+      }),
+
+    updateArchive: (input: TasksUpdateArchiveInput) => defaultApiClient.apiNamespaceTasks.updateArchive(input),
+    useUpdateArchive: () =>
+      useMutation<TasksUpdateArchiveInput, TasksUpdateArchiveResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.updateArchive(input),
+      ),
+    updateArchiveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateArchiveInput) => defaultApiClient.apiNamespaceTasks.updateArchive(input),
+      }),
 
     updateDescription: (input: TasksUpdateDescriptionInput) =>
       defaultApiClient.apiNamespaceTasks.updateDescription(input),
@@ -9165,56 +11284,176 @@ export default {
       useMutation<TasksUpdateDescriptionInput, TasksUpdateDescriptionResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateDescription(input),
       ),
+    updateDescriptionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateDescriptionInput) => defaultApiClient.apiNamespaceTasks.updateDescription(input),
+      }),
 
     delete: (input: TasksDeleteInput) => defaultApiClient.apiNamespaceTasks.delete(input),
     useDelete: () =>
       useMutation<TasksDeleteInput, TasksDeleteResult>((input) => defaultApiClient.apiNamespaceTasks.delete(input)),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksDeleteInput) => defaultApiClient.apiNamespaceTasks.delete(input),
+      }),
 
     updateStatus: (input: TasksUpdateStatusInput) => defaultApiClient.apiNamespaceTasks.updateStatus(input),
     useUpdateStatus: () =>
       useMutation<TasksUpdateStatusInput, TasksUpdateStatusResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateStatus(input),
       ),
+    updateStatusMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateStatusInput) => defaultApiClient.apiNamespaceTasks.updateStatus(input),
+      }),
+
+    restoreBoard: (input: TasksRestoreBoardInput) => defaultApiClient.apiNamespaceTasks.restoreBoard(input),
+    useRestoreBoard: () =>
+      useMutation<TasksRestoreBoardInput, TasksRestoreBoardResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.restoreBoard(input),
+      ),
+    restoreBoardMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksRestoreBoardInput) => defaultApiClient.apiNamespaceTasks.restoreBoard(input),
+      }),
+
+    updateBoardStatuses: (input: TasksUpdateBoardStatusesInput) =>
+      defaultApiClient.apiNamespaceTasks.updateBoardStatuses(input),
+    useUpdateBoardStatuses: () =>
+      useMutation<TasksUpdateBoardStatusesInput, TasksUpdateBoardStatusesResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.updateBoardStatuses(input),
+      ),
+    updateBoardStatusesMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateBoardStatusesInput) =>
+          defaultApiClient.apiNamespaceTasks.updateBoardStatuses(input),
+      }),
 
     move: (input: TasksMoveInput) => defaultApiClient.apiNamespaceTasks.move(input),
     useMove: () =>
       useMutation<TasksMoveInput, TasksMoveResult>((input) => defaultApiClient.apiNamespaceTasks.move(input)),
+    moveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksMoveInput) => defaultApiClient.apiNamespaceTasks.move(input),
+      }),
+
+    setDefaultBoard: (input: TasksSetDefaultBoardInput) => defaultApiClient.apiNamespaceTasks.setDefaultBoard(input),
+    useSetDefaultBoard: () =>
+      useMutation<TasksSetDefaultBoardInput, TasksSetDefaultBoardResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.setDefaultBoard(input),
+      ),
+    setDefaultBoardMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksSetDefaultBoardInput) => defaultApiClient.apiNamespaceTasks.setDefaultBoard(input),
+      }),
+
+    reorderBoards: (input: TasksReorderBoardsInput) => defaultApiClient.apiNamespaceTasks.reorderBoards(input),
+    useReorderBoards: () =>
+      useMutation<TasksReorderBoardsInput, TasksReorderBoardsResult>((input) =>
+        defaultApiClient.apiNamespaceTasks.reorderBoards(input),
+      ),
+    reorderBoardsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksReorderBoardsInput) => defaultApiClient.apiNamespaceTasks.reorderBoards(input),
+      }),
 
     updateDueDate: (input: TasksUpdateDueDateInput) => defaultApiClient.apiNamespaceTasks.updateDueDate(input),
     useUpdateDueDate: () =>
       useMutation<TasksUpdateDueDateInput, TasksUpdateDueDateResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateDueDate(input),
       ),
+    updateDueDateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateDueDateInput) => defaultApiClient.apiNamespaceTasks.updateDueDate(input),
+      }),
 
     updateName: (input: TasksUpdateNameInput) => defaultApiClient.apiNamespaceTasks.updateName(input),
     useUpdateName: () =>
       useMutation<TasksUpdateNameInput, TasksUpdateNameResult>((input) =>
         defaultApiClient.apiNamespaceTasks.updateName(input),
       ),
+    updateNameMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: TasksUpdateNameInput) => defaultApiClient.apiNamespaceTasks.updateName(input),
+      }),
   },
 
   project_templates: {
-    getDiscussion: (input: ProjectTemplatesGetDiscussionInput) =>
-      defaultApiClient.apiNamespaceProjectTemplates.getDiscussion(input),
-    useGetDiscussion: (input: ProjectTemplatesGetDiscussionInput) =>
-      useQuery<ProjectTemplatesGetDiscussionResult>(() =>
-        defaultApiClient.apiNamespaceProjectTemplates.getDiscussion(input),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/project_templates/get"),
+    getQueryKey: (input: ProjectTemplatesGetInput) =>
+      buildApiQueryKey(defaultApiClient, "/project_templates/get", input),
+    getQueryOptions: (input: ProjectTemplatesGetInput) =>
+      buildApiQueryOptions<ProjectTemplatesGetInput, ProjectTemplatesGetResult>(
+        defaultApiClient,
+        "/project_templates/get",
+        input,
       ),
+    getQuery: (input: ProjectTemplatesGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectTemplatesGetInput, ProjectTemplatesGetResult>(
+          defaultApiClient,
+          "/project_templates/get",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    list: (input: ProjectTemplatesListInput) => defaultApiClient.apiNamespaceProjectTemplates.list(input),
-    useList: (input: ProjectTemplatesListInput) =>
-      useQuery<ProjectTemplatesListResult>(() => defaultApiClient.apiNamespaceProjectTemplates.list(input)),
-
-    listComments: (input: ProjectTemplatesListCommentsInput) =>
-      defaultApiClient.apiNamespaceProjectTemplates.listComments(input),
-    useListComments: (input: ProjectTemplatesListCommentsInput) =>
-      useQuery<ProjectTemplatesListCommentsResult>(() =>
-        defaultApiClient.apiNamespaceProjectTemplates.listComments(input),
+    getDiscussionQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/project_templates/get_discussion"),
+    getDiscussionQueryKey: (input: ProjectTemplatesGetDiscussionInput) =>
+      buildApiQueryKey(defaultApiClient, "/project_templates/get_discussion", input),
+    getDiscussionQueryOptions: (input: ProjectTemplatesGetDiscussionInput) =>
+      buildApiQueryOptions<ProjectTemplatesGetDiscussionInput, ProjectTemplatesGetDiscussionResult>(
+        defaultApiClient,
+        "/project_templates/get_discussion",
+        input,
       ),
+    getDiscussionQuery: (input: ProjectTemplatesGetDiscussionInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectTemplatesGetDiscussionInput, ProjectTemplatesGetDiscussionResult>(
+          defaultApiClient,
+          "/project_templates/get_discussion",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: ProjectTemplatesGetInput) => defaultApiClient.apiNamespaceProjectTemplates.get(input),
-    useGet: (input: ProjectTemplatesGetInput) =>
-      useQuery<ProjectTemplatesGetResult>(() => defaultApiClient.apiNamespaceProjectTemplates.get(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/project_templates/list"),
+    listQueryKey: (input: ProjectTemplatesListInput) =>
+      buildApiQueryKey(defaultApiClient, "/project_templates/list", input),
+    listQueryOptions: (input: ProjectTemplatesListInput) =>
+      buildApiQueryOptions<ProjectTemplatesListInput, ProjectTemplatesListResult>(
+        defaultApiClient,
+        "/project_templates/list",
+        input,
+      ),
+    listQuery: (input: ProjectTemplatesListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectTemplatesListInput, ProjectTemplatesListResult>(
+          defaultApiClient,
+          "/project_templates/list",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listCommentsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/project_templates/list_comments"),
+    listCommentsQueryKey: (input: ProjectTemplatesListCommentsInput) =>
+      buildApiQueryKey(defaultApiClient, "/project_templates/list_comments", input),
+    listCommentsQueryOptions: (input: ProjectTemplatesListCommentsInput) =>
+      buildApiQueryOptions<ProjectTemplatesListCommentsInput, ProjectTemplatesListCommentsResult>(
+        defaultApiClient,
+        "/project_templates/list_comments",
+        input,
+      ),
+    listCommentsQuery: (input: ProjectTemplatesListCommentsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectTemplatesListCommentsInput, ProjectTemplatesListCommentsResult>(
+          defaultApiClient,
+          "/project_templates/list_comments",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     createLink: (input: ProjectTemplatesCreateLinkInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createLink(input),
@@ -9222,6 +11461,11 @@ export default {
       useMutation<ProjectTemplatesCreateLinkInput, ProjectTemplatesCreateLinkResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createLink(input),
       ),
+    createLinkMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateLinkInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createLink(input),
+      }),
 
     updateComment: (input: ProjectTemplatesUpdateCommentInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateComment(input),
@@ -9229,6 +11473,11 @@ export default {
       useMutation<ProjectTemplatesUpdateCommentInput, ProjectTemplatesUpdateCommentResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateComment(input),
       ),
+    updateCommentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateCommentInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateComment(input),
+      }),
 
     updatePerson: (input: ProjectTemplatesUpdatePersonInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updatePerson(input),
@@ -9236,6 +11485,11 @@ export default {
       useMutation<ProjectTemplatesUpdatePersonInput, ProjectTemplatesUpdatePersonResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updatePerson(input),
       ),
+    updatePersonMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdatePersonInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updatePerson(input),
+      }),
 
     updateDiscussion: (input: ProjectTemplatesUpdateDiscussionInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateDiscussion(input),
@@ -9243,12 +11497,21 @@ export default {
       useMutation<ProjectTemplatesUpdateDiscussionInput, ProjectTemplatesUpdateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateDiscussion(input),
       ),
+    updateDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateDiscussionInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateDiscussion(input),
+      }),
 
     create: (input: ProjectTemplatesCreateInput) => defaultApiClient.apiNamespaceProjectTemplates.create(input),
     useCreate: () =>
       useMutation<ProjectTemplatesCreateInput, ProjectTemplatesCreateResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateInput) => defaultApiClient.apiNamespaceProjectTemplates.create(input),
+      }),
 
     createProject: (input: ProjectTemplatesCreateProjectInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createProject(input),
@@ -9256,6 +11519,11 @@ export default {
       useMutation<ProjectTemplatesCreateProjectInput, ProjectTemplatesCreateProjectResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createProject(input),
       ),
+    createProjectMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateProjectInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createProject(input),
+      }),
 
     createFolder: (input: ProjectTemplatesCreateFolderInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createFolder(input),
@@ -9263,6 +11531,11 @@ export default {
       useMutation<ProjectTemplatesCreateFolderInput, ProjectTemplatesCreateFolderResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createFolder(input),
       ),
+    createFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateFolderInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createFolder(input),
+      }),
 
     createTask: (input: ProjectTemplatesCreateTaskInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createTask(input),
@@ -9270,6 +11543,11 @@ export default {
       useMutation<ProjectTemplatesCreateTaskInput, ProjectTemplatesCreateTaskResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createTask(input),
       ),
+    createTaskMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateTaskInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createTask(input),
+      }),
 
     createFiles: (input: ProjectTemplatesCreateFilesInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createFiles(input),
@@ -9277,12 +11555,22 @@ export default {
       useMutation<ProjectTemplatesCreateFilesInput, ProjectTemplatesCreateFilesResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createFiles(input),
       ),
+    createFilesMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateFilesInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createFiles(input),
+      }),
 
     archive: (input: ProjectTemplatesArchiveInput) => defaultApiClient.apiNamespaceProjectTemplates.archive(input),
     useArchive: () =>
       useMutation<ProjectTemplatesArchiveInput, ProjectTemplatesArchiveResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.archive(input),
       ),
+    archiveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesArchiveInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.archive(input),
+      }),
 
     deleteMilestone: (input: ProjectTemplatesDeleteMilestoneInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.deleteMilestone(input),
@@ -9290,12 +11578,21 @@ export default {
       useMutation<ProjectTemplatesDeleteMilestoneInput, ProjectTemplatesDeleteMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.deleteMilestone(input),
       ),
+    deleteMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDeleteMilestoneInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.deleteMilestone(input),
+      }),
 
     delete: (input: ProjectTemplatesDeleteInput) => defaultApiClient.apiNamespaceProjectTemplates.delete(input),
     useDelete: () =>
       useMutation<ProjectTemplatesDeleteInput, ProjectTemplatesDeleteResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.delete(input),
       ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDeleteInput) => defaultApiClient.apiNamespaceProjectTemplates.delete(input),
+      }),
 
     moveResource: (input: ProjectTemplatesMoveResourceInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.moveResource(input),
@@ -9303,6 +11600,11 @@ export default {
       useMutation<ProjectTemplatesMoveResourceInput, ProjectTemplatesMoveResourceResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.moveResource(input),
       ),
+    moveResourceMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesMoveResourceInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.moveResource(input),
+      }),
 
     updateFile: (input: ProjectTemplatesUpdateFileInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateFile(input),
@@ -9310,6 +11612,11 @@ export default {
       useMutation<ProjectTemplatesUpdateFileInput, ProjectTemplatesUpdateFileResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateFile(input),
       ),
+    updateFileMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateFileInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateFile(input),
+      }),
 
     createMilestone: (input: ProjectTemplatesCreateMilestoneInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createMilestone(input),
@@ -9317,6 +11624,11 @@ export default {
       useMutation<ProjectTemplatesCreateMilestoneInput, ProjectTemplatesCreateMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createMilestone(input),
       ),
+    createMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateMilestoneInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createMilestone(input),
+      }),
 
     duplicate: (input: ProjectTemplatesDuplicateInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.duplicate(input),
@@ -9324,6 +11636,11 @@ export default {
       useMutation<ProjectTemplatesDuplicateInput, ProjectTemplatesDuplicateResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.duplicate(input),
       ),
+    duplicateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDuplicateInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.duplicate(input),
+      }),
 
     deleteResource: (input: ProjectTemplatesDeleteResourceInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.deleteResource(input),
@@ -9331,6 +11648,11 @@ export default {
       useMutation<ProjectTemplatesDeleteResourceInput, ProjectTemplatesDeleteResourceResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.deleteResource(input),
       ),
+    deleteResourceMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDeleteResourceInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.deleteResource(input),
+      }),
 
     updateFolder: (input: ProjectTemplatesUpdateFolderInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateFolder(input),
@@ -9338,6 +11660,11 @@ export default {
       useMutation<ProjectTemplatesUpdateFolderInput, ProjectTemplatesUpdateFolderResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateFolder(input),
       ),
+    updateFolderMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateFolderInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateFolder(input),
+      }),
 
     createDiscussion: (input: ProjectTemplatesCreateDiscussionInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createDiscussion(input),
@@ -9345,6 +11672,11 @@ export default {
       useMutation<ProjectTemplatesCreateDiscussionInput, ProjectTemplatesCreateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createDiscussion(input),
       ),
+    createDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateDiscussionInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createDiscussion(input),
+      }),
 
     updateMilestone: (input: ProjectTemplatesUpdateMilestoneInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateMilestone(input),
@@ -9352,12 +11684,22 @@ export default {
       useMutation<ProjectTemplatesUpdateMilestoneInput, ProjectTemplatesUpdateMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateMilestone(input),
       ),
+    updateMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateMilestoneInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateMilestone(input),
+      }),
 
     restore: (input: ProjectTemplatesRestoreInput) => defaultApiClient.apiNamespaceProjectTemplates.restore(input),
     useRestore: () =>
       useMutation<ProjectTemplatesRestoreInput, ProjectTemplatesRestoreResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.restore(input),
       ),
+    restoreMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesRestoreInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.restore(input),
+      }),
 
     createComment: (input: ProjectTemplatesCreateCommentInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createComment(input),
@@ -9365,6 +11707,11 @@ export default {
       useMutation<ProjectTemplatesCreateCommentInput, ProjectTemplatesCreateCommentResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createComment(input),
       ),
+    createCommentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateCommentInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createComment(input),
+      }),
 
     createPerson: (input: ProjectTemplatesCreatePersonInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createPerson(input),
@@ -9372,12 +11719,21 @@ export default {
       useMutation<ProjectTemplatesCreatePersonInput, ProjectTemplatesCreatePersonResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createPerson(input),
       ),
+    createPersonMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreatePersonInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createPerson(input),
+      }),
 
     update: (input: ProjectTemplatesUpdateInput) => defaultApiClient.apiNamespaceProjectTemplates.update(input),
     useUpdate: () =>
       useMutation<ProjectTemplatesUpdateInput, ProjectTemplatesUpdateResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.update(input),
       ),
+    updateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateInput) => defaultApiClient.apiNamespaceProjectTemplates.update(input),
+      }),
 
     updateDocument: (input: ProjectTemplatesUpdateDocumentInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateDocument(input),
@@ -9385,6 +11741,11 @@ export default {
       useMutation<ProjectTemplatesUpdateDocumentInput, ProjectTemplatesUpdateDocumentResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateDocument(input),
       ),
+    updateDocumentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateDocumentInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateDocument(input),
+      }),
 
     createFromProject: (input: ProjectTemplatesCreateFromProjectInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createFromProject(input),
@@ -9392,6 +11753,11 @@ export default {
       useMutation<ProjectTemplatesCreateFromProjectInput, ProjectTemplatesCreateFromProjectResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createFromProject(input),
       ),
+    createFromProjectMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateFromProjectInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createFromProject(input),
+      }),
 
     deletePerson: (input: ProjectTemplatesDeletePersonInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.deletePerson(input),
@@ -9399,6 +11765,11 @@ export default {
       useMutation<ProjectTemplatesDeletePersonInput, ProjectTemplatesDeletePersonResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.deletePerson(input),
       ),
+    deletePersonMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDeletePersonInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.deletePerson(input),
+      }),
 
     updateTask: (input: ProjectTemplatesUpdateTaskInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateTask(input),
@@ -9406,6 +11777,11 @@ export default {
       useMutation<ProjectTemplatesUpdateTaskInput, ProjectTemplatesUpdateTaskResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateTask(input),
       ),
+    updateTaskMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateTaskInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateTask(input),
+      }),
 
     deleteTask: (input: ProjectTemplatesDeleteTaskInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.deleteTask(input),
@@ -9413,6 +11789,11 @@ export default {
       useMutation<ProjectTemplatesDeleteTaskInput, ProjectTemplatesDeleteTaskResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.deleteTask(input),
       ),
+    deleteTaskMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDeleteTaskInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.deleteTask(input),
+      }),
 
     createDocument: (input: ProjectTemplatesCreateDocumentInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.createDocument(input),
@@ -9420,6 +11801,11 @@ export default {
       useMutation<ProjectTemplatesCreateDocumentInput, ProjectTemplatesCreateDocumentResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.createDocument(input),
       ),
+    createDocumentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesCreateDocumentInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.createDocument(input),
+      }),
 
     deleteComment: (input: ProjectTemplatesDeleteCommentInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.deleteComment(input),
@@ -9427,6 +11813,11 @@ export default {
       useMutation<ProjectTemplatesDeleteCommentInput, ProjectTemplatesDeleteCommentResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.deleteComment(input),
       ),
+    deleteCommentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesDeleteCommentInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.deleteComment(input),
+      }),
 
     updateTaskAssignees: (input: ProjectTemplatesUpdateTaskAssigneesInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateTaskAssignees(input),
@@ -9434,6 +11825,11 @@ export default {
       useMutation<ProjectTemplatesUpdateTaskAssigneesInput, ProjectTemplatesUpdateTaskAssigneesResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateTaskAssignees(input),
       ),
+    updateTaskAssigneesMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateTaskAssigneesInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateTaskAssignees(input),
+      }),
 
     updateLink: (input: ProjectTemplatesUpdateLinkInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateLink(input),
@@ -9441,6 +11837,11 @@ export default {
       useMutation<ProjectTemplatesUpdateLinkInput, ProjectTemplatesUpdateLinkResult>((input) =>
         defaultApiClient.apiNamespaceProjectTemplates.updateLink(input),
       ),
+    updateLinkMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateLinkInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateLink(input),
+      }),
 
     updateMilestoneAndOrdering: (input: ProjectTemplatesUpdateMilestoneAndOrderingInput) =>
       defaultApiClient.apiNamespaceProjectTemplates.updateMilestoneAndOrdering(input),
@@ -9448,80 +11849,291 @@ export default {
       useMutation<ProjectTemplatesUpdateMilestoneAndOrderingInput, ProjectTemplatesUpdateMilestoneAndOrderingResult>(
         (input) => defaultApiClient.apiNamespaceProjectTemplates.updateMilestoneAndOrdering(input),
       ),
+    updateMilestoneAndOrderingMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectTemplatesUpdateMilestoneAndOrderingInput) =>
+          defaultApiClient.apiNamespaceProjectTemplates.updateMilestoneAndOrdering(input),
+      }),
   },
 
   projects: {
-    searchPotentialContributors: (input: ProjectsSearchPotentialContributorsInput) =>
-      defaultApiClient.apiNamespaceProjects.searchPotentialContributors(input),
-    useSearchPotentialContributors: (input: ProjectsSearchPotentialContributorsInput) =>
-      useQuery<ProjectsSearchPotentialContributorsResult>(() =>
-        defaultApiClient.apiNamespaceProjects.searchPotentialContributors(input),
+    countChildrenQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/count_children"),
+    countChildrenQueryKey: (input: ProjectsCountChildrenInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/count_children", input),
+    countChildrenQueryOptions: (input: ProjectsCountChildrenInput) =>
+      buildApiQueryOptions<ProjectsCountChildrenInput, ProjectsCountChildrenResult>(
+        defaultApiClient,
+        "/projects/count_children",
+        input,
       ),
+    countChildrenQuery: (input: ProjectsCountChildrenInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsCountChildrenInput, ProjectsCountChildrenResult>(
+          defaultApiClient,
+          "/projects/count_children",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    countChildren: (input: ProjectsCountChildrenInput) => defaultApiClient.apiNamespaceProjects.countChildren(input),
-    useCountChildren: (input: ProjectsCountChildrenInput) =>
-      useQuery<ProjectsCountChildrenResult>(() => defaultApiClient.apiNamespaceProjects.countChildren(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/get"),
+    getQueryKey: (input: ProjectsGetInput) => buildApiQueryKey(defaultApiClient, "/projects/get", input),
+    getQueryOptions: (input: ProjectsGetInput) =>
+      buildApiQueryOptions<ProjectsGetInput, ProjectsGetResult>(defaultApiClient, "/projects/get", input),
+    getQuery: (input: ProjectsGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsGetInput, ProjectsGetResult>(defaultApiClient, "/projects/get", input),
+        staleTime: Infinity,
+      }),
 
-    list: (input: ProjectsListInput) => defaultApiClient.apiNamespaceProjects.list(input),
-    useList: (input: ProjectsListInput) =>
-      useQuery<ProjectsListResult>(() => defaultApiClient.apiNamespaceProjects.list(input)),
+    getCheckInQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/get_check_in"),
+    getCheckInQueryKey: (input: ProjectsGetCheckInInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/get_check_in", input),
+    getCheckInQueryOptions: (input: ProjectsGetCheckInInput) =>
+      buildApiQueryOptions<ProjectsGetCheckInInput, ProjectsGetCheckInResult>(
+        defaultApiClient,
+        "/projects/get_check_in",
+        input,
+      ),
+    getCheckInQuery: (input: ProjectsGetCheckInInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsGetCheckInInput, ProjectsGetCheckInResult>(
+          defaultApiClient,
+          "/projects/get_check_in",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listMilestoneTasks: (input: ProjectsListMilestoneTasksInput) =>
-      defaultApiClient.apiNamespaceProjects.listMilestoneTasks(input),
-    useListMilestoneTasks: (input: ProjectsListMilestoneTasksInput) =>
-      useQuery<ProjectsListMilestoneTasksResult>(() => defaultApiClient.apiNamespaceProjects.listMilestoneTasks(input)),
+    getContributorQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/get_contributor"),
+    getContributorQueryKey: (input: ProjectsGetContributorInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/get_contributor", input),
+    getContributorQueryOptions: (input: ProjectsGetContributorInput) =>
+      buildApiQueryOptions<ProjectsGetContributorInput, ProjectsGetContributorResult>(
+        defaultApiClient,
+        "/projects/get_contributor",
+        input,
+      ),
+    getContributorQuery: (input: ProjectsGetContributorInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsGetContributorInput, ProjectsGetContributorResult>(
+          defaultApiClient,
+          "/projects/get_contributor",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getMilestone: (input: ProjectsGetMilestoneInput) => defaultApiClient.apiNamespaceProjects.getMilestone(input),
-    useGetMilestone: (input: ProjectsGetMilestoneInput) =>
-      useQuery<ProjectsGetMilestoneResult>(() => defaultApiClient.apiNamespaceProjects.getMilestone(input)),
+    getDiscussionQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/get_discussion"),
+    getDiscussionQueryKey: (input: ProjectsGetDiscussionInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/get_discussion", input),
+    getDiscussionQueryOptions: (input: ProjectsGetDiscussionInput) =>
+      buildApiQueryOptions<ProjectsGetDiscussionInput, ProjectsGetDiscussionResult>(
+        defaultApiClient,
+        "/projects/get_discussion",
+        input,
+      ),
+    getDiscussionQuery: (input: ProjectsGetDiscussionInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsGetDiscussionInput, ProjectsGetDiscussionResult>(
+          defaultApiClient,
+          "/projects/get_discussion",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    searchParentGoal: (input: ProjectsSearchParentGoalInput) =>
-      defaultApiClient.apiNamespaceProjects.searchParentGoal(input),
-    useSearchParentGoal: (input: ProjectsSearchParentGoalInput) =>
-      useQuery<ProjectsSearchParentGoalResult>(() => defaultApiClient.apiNamespaceProjects.searchParentGoal(input)),
+    getMilestoneQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/get_milestone"),
+    getMilestoneQueryKey: (input: ProjectsGetMilestoneInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/get_milestone", input),
+    getMilestoneQueryOptions: (input: ProjectsGetMilestoneInput) =>
+      buildApiQueryOptions<ProjectsGetMilestoneInput, ProjectsGetMilestoneResult>(
+        defaultApiClient,
+        "/projects/get_milestone",
+        input,
+      ),
+    getMilestoneQuery: (input: ProjectsGetMilestoneInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsGetMilestoneInput, ProjectsGetMilestoneResult>(
+          defaultApiClient,
+          "/projects/get_milestone",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listContributors: (input: ProjectsListContributorsInput) =>
-      defaultApiClient.apiNamespaceProjects.listContributors(input),
-    useListContributors: (input: ProjectsListContributorsInput) =>
-      useQuery<ProjectsListContributorsResult>(() => defaultApiClient.apiNamespaceProjects.listContributors(input)),
+    getRetrospectiveQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/get_retrospective"),
+    getRetrospectiveQueryKey: (input: ProjectsGetRetrospectiveInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/get_retrospective", input),
+    getRetrospectiveQueryOptions: (input: ProjectsGetRetrospectiveInput) =>
+      buildApiQueryOptions<ProjectsGetRetrospectiveInput, ProjectsGetRetrospectiveResult>(
+        defaultApiClient,
+        "/projects/get_retrospective",
+        input,
+      ),
+    getRetrospectiveQuery: (input: ProjectsGetRetrospectiveInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsGetRetrospectiveInput, ProjectsGetRetrospectiveResult>(
+          defaultApiClient,
+          "/projects/get_retrospective",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: ProjectsGetInput) => defaultApiClient.apiNamespaceProjects.get(input),
-    useGet: (input: ProjectsGetInput) =>
-      useQuery<ProjectsGetResult>(() => defaultApiClient.apiNamespaceProjects.get(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/list"),
+    listQueryKey: (input: ProjectsListInput) => buildApiQueryKey(defaultApiClient, "/projects/list", input),
+    listQueryOptions: (input: ProjectsListInput) =>
+      buildApiQueryOptions<ProjectsListInput, ProjectsListResult>(defaultApiClient, "/projects/list", input),
+    listQuery: (input: ProjectsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsListInput, ProjectsListResult>(defaultApiClient, "/projects/list", input),
+        staleTime: Infinity,
+      }),
 
-    getContributor: (input: ProjectsGetContributorInput) => defaultApiClient.apiNamespaceProjects.getContributor(input),
-    useGetContributor: (input: ProjectsGetContributorInput) =>
-      useQuery<ProjectsGetContributorResult>(() => defaultApiClient.apiNamespaceProjects.getContributor(input)),
+    listCheckInsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/list_check_ins"),
+    listCheckInsQueryKey: (input: ProjectsListCheckInsInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/list_check_ins", input),
+    listCheckInsQueryOptions: (input: ProjectsListCheckInsInput) =>
+      buildApiQueryOptions<ProjectsListCheckInsInput, ProjectsListCheckInsResult>(
+        defaultApiClient,
+        "/projects/list_check_ins",
+        input,
+      ),
+    listCheckInsQuery: (input: ProjectsListCheckInsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsListCheckInsInput, ProjectsListCheckInsResult>(
+          defaultApiClient,
+          "/projects/list_check_ins",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getDiscussion: (input: ProjectsGetDiscussionInput) => defaultApiClient.apiNamespaceProjects.getDiscussion(input),
-    useGetDiscussion: (input: ProjectsGetDiscussionInput) =>
-      useQuery<ProjectsGetDiscussionResult>(() => defaultApiClient.apiNamespaceProjects.getDiscussion(input)),
+    listContributorsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/list_contributors"),
+    listContributorsQueryKey: (input: ProjectsListContributorsInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/list_contributors", input),
+    listContributorsQueryOptions: (input: ProjectsListContributorsInput) =>
+      buildApiQueryOptions<ProjectsListContributorsInput, ProjectsListContributorsResult>(
+        defaultApiClient,
+        "/projects/list_contributors",
+        input,
+      ),
+    listContributorsQuery: (input: ProjectsListContributorsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsListContributorsInput, ProjectsListContributorsResult>(
+          defaultApiClient,
+          "/projects/list_contributors",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listCheckIns: (input: ProjectsListCheckInsInput) => defaultApiClient.apiNamespaceProjects.listCheckIns(input),
-    useListCheckIns: (input: ProjectsListCheckInsInput) =>
-      useQuery<ProjectsListCheckInsResult>(() => defaultApiClient.apiNamespaceProjects.listCheckIns(input)),
+    listDiscussionsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/list_discussions"),
+    listDiscussionsQueryKey: (input: ProjectsListDiscussionsInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/list_discussions", input),
+    listDiscussionsQueryOptions: (input: ProjectsListDiscussionsInput) =>
+      buildApiQueryOptions<ProjectsListDiscussionsInput, ProjectsListDiscussionsResult>(
+        defaultApiClient,
+        "/projects/list_discussions",
+        input,
+      ),
+    listDiscussionsQuery: (input: ProjectsListDiscussionsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsListDiscussionsInput, ProjectsListDiscussionsResult>(
+          defaultApiClient,
+          "/projects/list_discussions",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listMilestones: (input: ProjectsListMilestonesInput) => defaultApiClient.apiNamespaceProjects.listMilestones(input),
-    useListMilestones: (input: ProjectsListMilestonesInput) =>
-      useQuery<ProjectsListMilestonesResult>(() => defaultApiClient.apiNamespaceProjects.listMilestones(input)),
+    listMilestoneTasksQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/list_milestone_tasks"),
+    listMilestoneTasksQueryKey: (input: ProjectsListMilestoneTasksInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/list_milestone_tasks", input),
+    listMilestoneTasksQueryOptions: (input: ProjectsListMilestoneTasksInput) =>
+      buildApiQueryOptions<ProjectsListMilestoneTasksInput, ProjectsListMilestoneTasksResult>(
+        defaultApiClient,
+        "/projects/list_milestone_tasks",
+        input,
+      ),
+    listMilestoneTasksQuery: (input: ProjectsListMilestoneTasksInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsListMilestoneTasksInput, ProjectsListMilestoneTasksResult>(
+          defaultApiClient,
+          "/projects/list_milestone_tasks",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getRetrospective: (input: ProjectsGetRetrospectiveInput) =>
-      defaultApiClient.apiNamespaceProjects.getRetrospective(input),
-    useGetRetrospective: (input: ProjectsGetRetrospectiveInput) =>
-      useQuery<ProjectsGetRetrospectiveResult>(() => defaultApiClient.apiNamespaceProjects.getRetrospective(input)),
+    listMilestonesQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/list_milestones"),
+    listMilestonesQueryKey: (input: ProjectsListMilestonesInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/list_milestones", input),
+    listMilestonesQueryOptions: (input: ProjectsListMilestonesInput) =>
+      buildApiQueryOptions<ProjectsListMilestonesInput, ProjectsListMilestonesResult>(
+        defaultApiClient,
+        "/projects/list_milestones",
+        input,
+      ),
+    listMilestonesQuery: (input: ProjectsListMilestonesInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsListMilestonesInput, ProjectsListMilestonesResult>(
+          defaultApiClient,
+          "/projects/list_milestones",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listDiscussions: (input: ProjectsListDiscussionsInput) =>
-      defaultApiClient.apiNamespaceProjects.listDiscussions(input),
-    useListDiscussions: (input: ProjectsListDiscussionsInput) =>
-      useQuery<ProjectsListDiscussionsResult>(() => defaultApiClient.apiNamespaceProjects.listDiscussions(input)),
+    searchQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/search"),
+    searchQueryKey: (input: ProjectsSearchInput) => buildApiQueryKey(defaultApiClient, "/projects/search", input),
+    searchQueryOptions: (input: ProjectsSearchInput) =>
+      buildApiQueryOptions<ProjectsSearchInput, ProjectsSearchResult>(defaultApiClient, "/projects/search", input),
+    searchQuery: (input: ProjectsSearchInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsSearchInput, ProjectsSearchResult>(defaultApiClient, "/projects/search", input),
+        staleTime: Infinity,
+      }),
 
-    search: (input: ProjectsSearchInput) => defaultApiClient.apiNamespaceProjects.search(input),
-    useSearch: (input: ProjectsSearchInput) =>
-      useQuery<ProjectsSearchResult>(() => defaultApiClient.apiNamespaceProjects.search(input)),
+    searchParentGoalQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/projects/search_parent_goal"),
+    searchParentGoalQueryKey: (input: ProjectsSearchParentGoalInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/search_parent_goal", input),
+    searchParentGoalQueryOptions: (input: ProjectsSearchParentGoalInput) =>
+      buildApiQueryOptions<ProjectsSearchParentGoalInput, ProjectsSearchParentGoalResult>(
+        defaultApiClient,
+        "/projects/search_parent_goal",
+        input,
+      ),
+    searchParentGoalQuery: (input: ProjectsSearchParentGoalInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsSearchParentGoalInput, ProjectsSearchParentGoalResult>(
+          defaultApiClient,
+          "/projects/search_parent_goal",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getCheckIn: (input: ProjectsGetCheckInInput) => defaultApiClient.apiNamespaceProjects.getCheckIn(input),
-    useGetCheckIn: (input: ProjectsGetCheckInInput) =>
-      useQuery<ProjectsGetCheckInResult>(() => defaultApiClient.apiNamespaceProjects.getCheckIn(input)),
+    searchPotentialContributorsQueryKeyPrefix: () =>
+      buildApiQueryKeyPrefix(defaultApiClient, "/projects/search_potential_contributors"),
+    searchPotentialContributorsQueryKey: (input: ProjectsSearchPotentialContributorsInput) =>
+      buildApiQueryKey(defaultApiClient, "/projects/search_potential_contributors", input),
+    searchPotentialContributorsQueryOptions: (input: ProjectsSearchPotentialContributorsInput) =>
+      buildApiQueryOptions<ProjectsSearchPotentialContributorsInput, ProjectsSearchPotentialContributorsResult>(
+        defaultApiClient,
+        "/projects/search_potential_contributors",
+        input,
+      ),
+    searchPotentialContributorsQuery: (input: ProjectsSearchPotentialContributorsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<ProjectsSearchPotentialContributorsInput, ProjectsSearchPotentialContributorsResult>(
+          defaultApiClient,
+          "/projects/search_potential_contributors",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     updateParentGoal: (input: ProjectsUpdateParentGoalInput) =>
       defaultApiClient.apiNamespaceProjects.updateParentGoal(input),
@@ -9529,12 +12141,21 @@ export default {
       useMutation<ProjectsUpdateParentGoalInput, ProjectsUpdateParentGoalResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateParentGoal(input),
       ),
+    updateParentGoalMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateParentGoalInput) =>
+          defaultApiClient.apiNamespaceProjects.updateParentGoal(input),
+      }),
 
     updateName: (input: ProjectsUpdateNameInput) => defaultApiClient.apiNamespaceProjects.updateName(input),
     useUpdateName: () =>
       useMutation<ProjectsUpdateNameInput, ProjectsUpdateNameResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateName(input),
       ),
+    updateNameMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateNameInput) => defaultApiClient.apiNamespaceProjects.updateName(input),
+      }),
 
     createMilestone: (input: ProjectsCreateMilestoneInput) =>
       defaultApiClient.apiNamespaceProjects.createMilestone(input),
@@ -9542,12 +12163,21 @@ export default {
       useMutation<ProjectsCreateMilestoneInput, ProjectsCreateMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceProjects.createMilestone(input),
       ),
+    createMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateMilestoneInput) =>
+          defaultApiClient.apiNamespaceProjects.createMilestone(input),
+      }),
 
     pause: (input: ProjectsPauseInput) => defaultApiClient.apiNamespaceProjects.pause(input),
     usePause: () =>
       useMutation<ProjectsPauseInput, ProjectsPauseResult>((input) =>
         defaultApiClient.apiNamespaceProjects.pause(input),
       ),
+    pauseMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsPauseInput) => defaultApiClient.apiNamespaceProjects.pause(input),
+      }),
 
     updateDescription: (input: ProjectsUpdateDescriptionInput) =>
       defaultApiClient.apiNamespaceProjects.updateDescription(input),
@@ -9555,6 +12185,11 @@ export default {
       useMutation<ProjectsUpdateDescriptionInput, ProjectsUpdateDescriptionResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateDescription(input),
       ),
+    updateDescriptionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateDescriptionInput) =>
+          defaultApiClient.apiNamespaceProjects.updateDescription(input),
+      }),
 
     createContributors: (input: ProjectsCreateContributorsInput) =>
       defaultApiClient.apiNamespaceProjects.createContributors(input),
@@ -9562,6 +12197,11 @@ export default {
       useMutation<ProjectsCreateContributorsInput, ProjectsCreateContributorsResult>((input) =>
         defaultApiClient.apiNamespaceProjects.createContributors(input),
       ),
+    createContributorsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateContributorsInput) =>
+          defaultApiClient.apiNamespaceProjects.createContributors(input),
+      }),
 
     deleteContributor: (input: ProjectsDeleteContributorInput) =>
       defaultApiClient.apiNamespaceProjects.deleteContributor(input),
@@ -9569,18 +12209,31 @@ export default {
       useMutation<ProjectsDeleteContributorInput, ProjectsDeleteContributorResult>((input) =>
         defaultApiClient.apiNamespaceProjects.deleteContributor(input),
       ),
+    deleteContributorMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsDeleteContributorInput) =>
+          defaultApiClient.apiNamespaceProjects.deleteContributor(input),
+      }),
 
     updateDueDate: (input: ProjectsUpdateDueDateInput) => defaultApiClient.apiNamespaceProjects.updateDueDate(input),
     useUpdateDueDate: () =>
       useMutation<ProjectsUpdateDueDateInput, ProjectsUpdateDueDateResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateDueDate(input),
       ),
+    updateDueDateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateDueDateInput) => defaultApiClient.apiNamespaceProjects.updateDueDate(input),
+      }),
 
     createCheckIn: (input: ProjectsCreateCheckInInput) => defaultApiClient.apiNamespaceProjects.createCheckIn(input),
     useCreateCheckIn: () =>
       useMutation<ProjectsCreateCheckInInput, ProjectsCreateCheckInResult>((input) =>
         defaultApiClient.apiNamespaceProjects.createCheckIn(input),
       ),
+    createCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateCheckInInput) => defaultApiClient.apiNamespaceProjects.createCheckIn(input),
+      }),
 
     createDiscussion: (input: ProjectsCreateDiscussionInput) =>
       defaultApiClient.apiNamespaceProjects.createDiscussion(input),
@@ -9588,6 +12241,11 @@ export default {
       useMutation<ProjectsCreateDiscussionInput, ProjectsCreateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceProjects.createDiscussion(input),
       ),
+    createDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateDiscussionInput) =>
+          defaultApiClient.apiNamespaceProjects.createDiscussion(input),
+      }),
 
     updateRetrospective: (input: ProjectsUpdateRetrospectiveInput) =>
       defaultApiClient.apiNamespaceProjects.updateRetrospective(input),
@@ -9595,18 +12253,31 @@ export default {
       useMutation<ProjectsUpdateRetrospectiveInput, ProjectsUpdateRetrospectiveResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateRetrospective(input),
       ),
+    updateRetrospectiveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateRetrospectiveInput) =>
+          defaultApiClient.apiNamespaceProjects.updateRetrospective(input),
+      }),
 
     deleteCheckIn: (input: ProjectsDeleteCheckInInput) => defaultApiClient.apiNamespaceProjects.deleteCheckIn(input),
     useDeleteCheckIn: () =>
       useMutation<ProjectsDeleteCheckInInput, ProjectsDeleteCheckInResult>((input) =>
         defaultApiClient.apiNamespaceProjects.deleteCheckIn(input),
       ),
+    deleteCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsDeleteCheckInInput) => defaultApiClient.apiNamespaceProjects.deleteCheckIn(input),
+      }),
 
     moveToSpace: (input: ProjectsMoveToSpaceInput) => defaultApiClient.apiNamespaceProjects.moveToSpace(input),
     useMoveToSpace: () =>
       useMutation<ProjectsMoveToSpaceInput, ProjectsMoveToSpaceResult>((input) =>
         defaultApiClient.apiNamespaceProjects.moveToSpace(input),
       ),
+    moveToSpaceMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsMoveToSpaceInput) => defaultApiClient.apiNamespaceProjects.moveToSpace(input),
+      }),
 
     updateMilestoneOrdering: (input: ProjectsUpdateMilestoneOrderingInput) =>
       defaultApiClient.apiNamespaceProjects.updateMilestoneOrdering(input),
@@ -9614,12 +12285,21 @@ export default {
       useMutation<ProjectsUpdateMilestoneOrderingInput, ProjectsUpdateMilestoneOrderingResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateMilestoneOrdering(input),
       ),
+    updateMilestoneOrderingMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateMilestoneOrderingInput) =>
+          defaultApiClient.apiNamespaceProjects.updateMilestoneOrdering(input),
+      }),
 
     close: (input: ProjectsCloseInput) => defaultApiClient.apiNamespaceProjects.close(input),
     useClose: () =>
       useMutation<ProjectsCloseInput, ProjectsCloseResult>((input) =>
         defaultApiClient.apiNamespaceProjects.close(input),
       ),
+    closeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCloseInput) => defaultApiClient.apiNamespaceProjects.close(input),
+      }),
 
     acknowledgeRetrospective: (input: ProjectsAcknowledgeRetrospectiveInput) =>
       defaultApiClient.apiNamespaceProjects.acknowledgeRetrospective(input),
@@ -9627,6 +12307,11 @@ export default {
       useMutation<ProjectsAcknowledgeRetrospectiveInput, ProjectsAcknowledgeRetrospectiveResult>((input) =>
         defaultApiClient.apiNamespaceProjects.acknowledgeRetrospective(input),
       ),
+    acknowledgeRetrospectiveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsAcknowledgeRetrospectiveInput) =>
+          defaultApiClient.apiNamespaceProjects.acknowledgeRetrospective(input),
+      }),
 
     updateContributor: (input: ProjectsUpdateContributorInput) =>
       defaultApiClient.apiNamespaceProjects.updateContributor(input),
@@ -9634,6 +12319,11 @@ export default {
       useMutation<ProjectsUpdateContributorInput, ProjectsUpdateContributorResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateContributor(input),
       ),
+    updateContributorMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateContributorInput) =>
+          defaultApiClient.apiNamespaceProjects.updateContributor(input),
+      }),
 
     updatePermissions: (input: ProjectsUpdatePermissionsInput) =>
       defaultApiClient.apiNamespaceProjects.updatePermissions(input),
@@ -9641,6 +12331,11 @@ export default {
       useMutation<ProjectsUpdatePermissionsInput, ProjectsUpdatePermissionsResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updatePermissions(input),
       ),
+    updatePermissionsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdatePermissionsInput) =>
+          defaultApiClient.apiNamespaceProjects.updatePermissions(input),
+      }),
 
     updateMilestoneDueDate: (input: ProjectsUpdateMilestoneDueDateInput) =>
       defaultApiClient.apiNamespaceProjects.updateMilestoneDueDate(input),
@@ -9648,6 +12343,11 @@ export default {
       useMutation<ProjectsUpdateMilestoneDueDateInput, ProjectsUpdateMilestoneDueDateResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateMilestoneDueDate(input),
       ),
+    updateMilestoneDueDateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateMilestoneDueDateInput) =>
+          defaultApiClient.apiNamespaceProjects.updateMilestoneDueDate(input),
+      }),
 
     updateStartDate: (input: ProjectsUpdateStartDateInput) =>
       defaultApiClient.apiNamespaceProjects.updateStartDate(input),
@@ -9655,6 +12355,11 @@ export default {
       useMutation<ProjectsUpdateStartDateInput, ProjectsUpdateStartDateResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateStartDate(input),
       ),
+    updateStartDateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateStartDateInput) =>
+          defaultApiClient.apiNamespaceProjects.updateStartDate(input),
+      }),
 
     updateMilestoneDescription: (input: ProjectsUpdateMilestoneDescriptionInput) =>
       defaultApiClient.apiNamespaceProjects.updateMilestoneDescription(input),
@@ -9662,24 +12367,41 @@ export default {
       useMutation<ProjectsUpdateMilestoneDescriptionInput, ProjectsUpdateMilestoneDescriptionResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateMilestoneDescription(input),
       ),
+    updateMilestoneDescriptionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateMilestoneDescriptionInput) =>
+          defaultApiClient.apiNamespaceProjects.updateMilestoneDescription(input),
+      }),
 
     resume: (input: ProjectsResumeInput) => defaultApiClient.apiNamespaceProjects.resume(input),
     useResume: () =>
       useMutation<ProjectsResumeInput, ProjectsResumeResult>((input) =>
         defaultApiClient.apiNamespaceProjects.resume(input),
       ),
+    resumeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsResumeInput) => defaultApiClient.apiNamespaceProjects.resume(input),
+      }),
 
     updateKanban: (input: ProjectsUpdateKanbanInput) => defaultApiClient.apiNamespaceProjects.updateKanban(input),
     useUpdateKanban: () =>
       useMutation<ProjectsUpdateKanbanInput, ProjectsUpdateKanbanResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateKanban(input),
       ),
+    updateKanbanMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateKanbanInput) => defaultApiClient.apiNamespaceProjects.updateKanban(input),
+      }),
 
     create: (input: ProjectsCreateInput) => defaultApiClient.apiNamespaceProjects.create(input),
     useCreate: () =>
       useMutation<ProjectsCreateInput, ProjectsCreateResult>((input) =>
         defaultApiClient.apiNamespaceProjects.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateInput) => defaultApiClient.apiNamespaceProjects.create(input),
+      }),
 
     createMilestoneComment: (input: ProjectsCreateMilestoneCommentInput) =>
       defaultApiClient.apiNamespaceProjects.createMilestoneComment(input),
@@ -9687,6 +12409,11 @@ export default {
       useMutation<ProjectsCreateMilestoneCommentInput, ProjectsCreateMilestoneCommentResult>((input) =>
         defaultApiClient.apiNamespaceProjects.createMilestoneComment(input),
       ),
+    createMilestoneCommentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateMilestoneCommentInput) =>
+          defaultApiClient.apiNamespaceProjects.createMilestoneComment(input),
+      }),
 
     updateMilestoneTitle: (input: ProjectsUpdateMilestoneTitleInput) =>
       defaultApiClient.apiNamespaceProjects.updateMilestoneTitle(input),
@@ -9694,12 +12421,21 @@ export default {
       useMutation<ProjectsUpdateMilestoneTitleInput, ProjectsUpdateMilestoneTitleResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateMilestoneTitle(input),
       ),
+    updateMilestoneTitleMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateMilestoneTitleInput) =>
+          defaultApiClient.apiNamespaceProjects.updateMilestoneTitle(input),
+      }),
 
     updateReviewer: (input: ProjectsUpdateReviewerInput) => defaultApiClient.apiNamespaceProjects.updateReviewer(input),
     useUpdateReviewer: () =>
       useMutation<ProjectsUpdateReviewerInput, ProjectsUpdateReviewerResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateReviewer(input),
       ),
+    updateReviewerMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateReviewerInput) => defaultApiClient.apiNamespaceProjects.updateReviewer(input),
+      }),
 
     updateTaskStatuses: (input: ProjectsUpdateTaskStatusesInput) =>
       defaultApiClient.apiNamespaceProjects.updateTaskStatuses(input),
@@ -9707,6 +12443,11 @@ export default {
       useMutation<ProjectsUpdateTaskStatusesInput, ProjectsUpdateTaskStatusesResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateTaskStatuses(input),
       ),
+    updateTaskStatusesMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateTaskStatusesInput) =>
+          defaultApiClient.apiNamespaceProjects.updateTaskStatuses(input),
+      }),
 
     updateMilestone: (input: ProjectsUpdateMilestoneInput) =>
       defaultApiClient.apiNamespaceProjects.updateMilestone(input),
@@ -9714,12 +12455,21 @@ export default {
       useMutation<ProjectsUpdateMilestoneInput, ProjectsUpdateMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateMilestone(input),
       ),
+    updateMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateMilestoneInput) =>
+          defaultApiClient.apiNamespaceProjects.updateMilestone(input),
+      }),
 
     updateChampion: (input: ProjectsUpdateChampionInput) => defaultApiClient.apiNamespaceProjects.updateChampion(input),
     useUpdateChampion: () =>
       useMutation<ProjectsUpdateChampionInput, ProjectsUpdateChampionResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateChampion(input),
       ),
+    updateChampionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateChampionInput) => defaultApiClient.apiNamespaceProjects.updateChampion(input),
+      }),
 
     acknowledgeCheckIn: (input: ProjectsAcknowledgeCheckInInput) =>
       defaultApiClient.apiNamespaceProjects.acknowledgeCheckIn(input),
@@ -9727,12 +12477,21 @@ export default {
       useMutation<ProjectsAcknowledgeCheckInInput, ProjectsAcknowledgeCheckInResult>((input) =>
         defaultApiClient.apiNamespaceProjects.acknowledgeCheckIn(input),
       ),
+    acknowledgeCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsAcknowledgeCheckInInput) =>
+          defaultApiClient.apiNamespaceProjects.acknowledgeCheckIn(input),
+      }),
 
     delete: (input: ProjectsDeleteInput) => defaultApiClient.apiNamespaceProjects.delete(input),
     useDelete: () =>
       useMutation<ProjectsDeleteInput, ProjectsDeleteResult>((input) =>
         defaultApiClient.apiNamespaceProjects.delete(input),
       ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsDeleteInput) => defaultApiClient.apiNamespaceProjects.delete(input),
+      }),
 
     deleteMilestone: (input: ProjectsDeleteMilestoneInput) =>
       defaultApiClient.apiNamespaceProjects.deleteMilestone(input),
@@ -9740,6 +12499,11 @@ export default {
       useMutation<ProjectsDeleteMilestoneInput, ProjectsDeleteMilestoneResult>((input) =>
         defaultApiClient.apiNamespaceProjects.deleteMilestone(input),
       ),
+    deleteMilestoneMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsDeleteMilestoneInput) =>
+          defaultApiClient.apiNamespaceProjects.deleteMilestone(input),
+      }),
 
     updateDiscussion: (input: ProjectsUpdateDiscussionInput) =>
       defaultApiClient.apiNamespaceProjects.updateDiscussion(input),
@@ -9747,12 +12511,21 @@ export default {
       useMutation<ProjectsUpdateDiscussionInput, ProjectsUpdateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateDiscussion(input),
       ),
+    updateDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateDiscussionInput) =>
+          defaultApiClient.apiNamespaceProjects.updateDiscussion(input),
+      }),
 
     updateCheckIn: (input: ProjectsUpdateCheckInInput) => defaultApiClient.apiNamespaceProjects.updateCheckIn(input),
     useUpdateCheckIn: () =>
       useMutation<ProjectsUpdateCheckInInput, ProjectsUpdateCheckInResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateCheckIn(input),
       ),
+    updateCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateCheckInInput) => defaultApiClient.apiNamespaceProjects.updateCheckIn(input),
+      }),
 
     updateMilestoneKanban: (input: ProjectsUpdateMilestoneKanbanInput) =>
       defaultApiClient.apiNamespaceProjects.updateMilestoneKanban(input),
@@ -9760,6 +12533,11 @@ export default {
       useMutation<ProjectsUpdateMilestoneKanbanInput, ProjectsUpdateMilestoneKanbanResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateMilestoneKanban(input),
       ),
+    updateMilestoneKanbanMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateMilestoneKanbanInput) =>
+          defaultApiClient.apiNamespaceProjects.updateMilestoneKanban(input),
+      }),
 
     updateTasksView: (input: ProjectsUpdateTasksViewInput) =>
       defaultApiClient.apiNamespaceProjects.updateTasksView(input),
@@ -9767,6 +12545,11 @@ export default {
       useMutation<ProjectsUpdateTasksViewInput, ProjectsUpdateTasksViewResult>((input) =>
         defaultApiClient.apiNamespaceProjects.updateTasksView(input),
       ),
+    updateTasksViewMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsUpdateTasksViewInput) =>
+          defaultApiClient.apiNamespaceProjects.updateTasksView(input),
+      }),
 
     createContributor: (input: ProjectsCreateContributorInput) =>
       defaultApiClient.apiNamespaceProjects.createContributor(input),
@@ -9774,49 +12557,172 @@ export default {
       useMutation<ProjectsCreateContributorInput, ProjectsCreateContributorResult>((input) =>
         defaultApiClient.apiNamespaceProjects.createContributor(input),
       ),
+    createContributorMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ProjectsCreateContributorInput) =>
+          defaultApiClient.apiNamespaceProjects.createContributor(input),
+      }),
   },
 
   goals: {
-    listAccessMembers: (input: GoalsListAccessMembersInput) =>
-      defaultApiClient.apiNamespaceGoals.listAccessMembers(input),
-    useListAccessMembers: (input: GoalsListAccessMembersInput) =>
-      useQuery<GoalsListAccessMembersResult>(() => defaultApiClient.apiNamespaceGoals.listAccessMembers(input)),
+    countChildrenQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/count_children"),
+    countChildrenQueryKey: (input: GoalsCountChildrenInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/count_children", input),
+    countChildrenQueryOptions: (input: GoalsCountChildrenInput) =>
+      buildApiQueryOptions<GoalsCountChildrenInput, GoalsCountChildrenResult>(
+        defaultApiClient,
+        "/goals/count_children",
+        input,
+      ),
+    countChildrenQuery: (input: GoalsCountChildrenInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsCountChildrenInput, GoalsCountChildrenResult>(
+          defaultApiClient,
+          "/goals/count_children",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    getCheckIn: (input: GoalsGetCheckInInput) => defaultApiClient.apiNamespaceGoals.getCheckIn(input),
-    useGetCheckIn: (input: GoalsGetCheckInInput) =>
-      useQuery<GoalsGetCheckInResult>(() => defaultApiClient.apiNamespaceGoals.getCheckIn(input)),
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/get"),
+    getQueryKey: (input: GoalsGetInput) => buildApiQueryKey(defaultApiClient, "/goals/get", input),
+    getQueryOptions: (input: GoalsGetInput) =>
+      buildApiQueryOptions<GoalsGetInput, GoalsGetResult>(defaultApiClient, "/goals/get", input),
+    getQuery: (input: GoalsGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsGetInput, GoalsGetResult>(defaultApiClient, "/goals/get", input),
+        staleTime: Infinity,
+      }),
 
-    list: (input: GoalsListInput) => defaultApiClient.apiNamespaceGoals.list(input),
-    useList: (input: GoalsListInput) => useQuery<GoalsListResult>(() => defaultApiClient.apiNamespaceGoals.list(input)),
+    getCheckInQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/get_check_in"),
+    getCheckInQueryKey: (input: GoalsGetCheckInInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/get_check_in", input),
+    getCheckInQueryOptions: (input: GoalsGetCheckInInput) =>
+      buildApiQueryOptions<GoalsGetCheckInInput, GoalsGetCheckInResult>(defaultApiClient, "/goals/get_check_in", input),
+    getCheckInQuery: (input: GoalsGetCheckInInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsGetCheckInInput, GoalsGetCheckInResult>(
+          defaultApiClient,
+          "/goals/get_check_in",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listContributors: (input: GoalsListContributorsInput) => defaultApiClient.apiNamespaceGoals.listContributors(input),
-    useListContributors: (input: GoalsListContributorsInput) =>
-      useQuery<GoalsListContributorsResult>(() => defaultApiClient.apiNamespaceGoals.listContributors(input)),
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/list"),
+    listQueryKey: (input: GoalsListInput) => buildApiQueryKey(defaultApiClient, "/goals/list", input),
+    listQueryOptions: (input: GoalsListInput) =>
+      buildApiQueryOptions<GoalsListInput, GoalsListResult>(defaultApiClient, "/goals/list", input),
+    listQuery: (input: GoalsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsListInput, GoalsListResult>(defaultApiClient, "/goals/list", input),
+        staleTime: Infinity,
+      }),
 
-    listCheckIns: (input: GoalsListCheckInsInput) => defaultApiClient.apiNamespaceGoals.listCheckIns(input),
-    useListCheckIns: (input: GoalsListCheckInsInput) =>
-      useQuery<GoalsListCheckInsResult>(() => defaultApiClient.apiNamespaceGoals.listCheckIns(input)),
+    listAccessMembersQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/list_access_members"),
+    listAccessMembersQueryKey: (input: GoalsListAccessMembersInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/list_access_members", input),
+    listAccessMembersQueryOptions: (input: GoalsListAccessMembersInput) =>
+      buildApiQueryOptions<GoalsListAccessMembersInput, GoalsListAccessMembersResult>(
+        defaultApiClient,
+        "/goals/list_access_members",
+        input,
+      ),
+    listAccessMembersQuery: (input: GoalsListAccessMembersInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsListAccessMembersInput, GoalsListAccessMembersResult>(
+          defaultApiClient,
+          "/goals/list_access_members",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    searchParentGoal: (input: GoalsSearchParentGoalInput) => defaultApiClient.apiNamespaceGoals.searchParentGoal(input),
-    useSearchParentGoal: (input: GoalsSearchParentGoalInput) =>
-      useQuery<GoalsSearchParentGoalResult>(() => defaultApiClient.apiNamespaceGoals.searchParentGoal(input)),
+    listCheckInsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/list_check_ins"),
+    listCheckInsQueryKey: (input: GoalsListCheckInsInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/list_check_ins", input),
+    listCheckInsQueryOptions: (input: GoalsListCheckInsInput) =>
+      buildApiQueryOptions<GoalsListCheckInsInput, GoalsListCheckInsResult>(
+        defaultApiClient,
+        "/goals/list_check_ins",
+        input,
+      ),
+    listCheckInsQuery: (input: GoalsListCheckInsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsListCheckInsInput, GoalsListCheckInsResult>(
+          defaultApiClient,
+          "/goals/list_check_ins",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    get: (input: GoalsGetInput) => defaultApiClient.apiNamespaceGoals.get(input),
-    useGet: (input: GoalsGetInput) => useQuery<GoalsGetResult>(() => defaultApiClient.apiNamespaceGoals.get(input)),
+    listContributorsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/list_contributors"),
+    listContributorsQueryKey: (input: GoalsListContributorsInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/list_contributors", input),
+    listContributorsQueryOptions: (input: GoalsListContributorsInput) =>
+      buildApiQueryOptions<GoalsListContributorsInput, GoalsListContributorsResult>(
+        defaultApiClient,
+        "/goals/list_contributors",
+        input,
+      ),
+    listContributorsQuery: (input: GoalsListContributorsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsListContributorsInput, GoalsListContributorsResult>(
+          defaultApiClient,
+          "/goals/list_contributors",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    listDiscussions: (input: GoalsListDiscussionsInput) => defaultApiClient.apiNamespaceGoals.listDiscussions(input),
-    useListDiscussions: (input: GoalsListDiscussionsInput) =>
-      useQuery<GoalsListDiscussionsResult>(() => defaultApiClient.apiNamespaceGoals.listDiscussions(input)),
+    listDiscussionsQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/list_discussions"),
+    listDiscussionsQueryKey: (input: GoalsListDiscussionsInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/list_discussions", input),
+    listDiscussionsQueryOptions: (input: GoalsListDiscussionsInput) =>
+      buildApiQueryOptions<GoalsListDiscussionsInput, GoalsListDiscussionsResult>(
+        defaultApiClient,
+        "/goals/list_discussions",
+        input,
+      ),
+    listDiscussionsQuery: (input: GoalsListDiscussionsInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsListDiscussionsInput, GoalsListDiscussionsResult>(
+          defaultApiClient,
+          "/goals/list_discussions",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
-    countChildren: (input: GoalsCountChildrenInput) => defaultApiClient.apiNamespaceGoals.countChildren(input),
-    useCountChildren: (input: GoalsCountChildrenInput) =>
-      useQuery<GoalsCountChildrenResult>(() => defaultApiClient.apiNamespaceGoals.countChildren(input)),
+    searchParentGoalQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/goals/search_parent_goal"),
+    searchParentGoalQueryKey: (input: GoalsSearchParentGoalInput) =>
+      buildApiQueryKey(defaultApiClient, "/goals/search_parent_goal", input),
+    searchParentGoalQueryOptions: (input: GoalsSearchParentGoalInput) =>
+      buildApiQueryOptions<GoalsSearchParentGoalInput, GoalsSearchParentGoalResult>(
+        defaultApiClient,
+        "/goals/search_parent_goal",
+        input,
+      ),
+    searchParentGoalQuery: (input: GoalsSearchParentGoalInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<GoalsSearchParentGoalInput, GoalsSearchParentGoalResult>(
+          defaultApiClient,
+          "/goals/search_parent_goal",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
 
     updateName: (input: GoalsUpdateNameInput) => defaultApiClient.apiNamespaceGoals.updateName(input),
     useUpdateName: () =>
       useMutation<GoalsUpdateNameInput, GoalsUpdateNameResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateName(input),
       ),
+    updateNameMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateNameInput) => defaultApiClient.apiNamespaceGoals.updateName(input),
+      }),
 
     updateAccessMember: (input: GoalsUpdateAccessMemberInput) =>
       defaultApiClient.apiNamespaceGoals.updateAccessMember(input),
@@ -9824,6 +12730,11 @@ export default {
       useMutation<GoalsUpdateAccessMemberInput, GoalsUpdateAccessMemberResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateAccessMember(input),
       ),
+    updateAccessMemberMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateAccessMemberInput) =>
+          defaultApiClient.apiNamespaceGoals.updateAccessMember(input),
+      }),
 
     updateTargetIndex: (input: GoalsUpdateTargetIndexInput) =>
       defaultApiClient.apiNamespaceGoals.updateTargetIndex(input),
@@ -9831,12 +12742,20 @@ export default {
       useMutation<GoalsUpdateTargetIndexInput, GoalsUpdateTargetIndexResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateTargetIndex(input),
       ),
+    updateTargetIndexMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateTargetIndexInput) => defaultApiClient.apiNamespaceGoals.updateTargetIndex(input),
+      }),
 
     deleteCheckIn: (input: GoalsDeleteCheckInInput) => defaultApiClient.apiNamespaceGoals.deleteCheckIn(input),
     useDeleteCheckIn: () =>
       useMutation<GoalsDeleteCheckInInput, GoalsDeleteCheckInResult>((input) =>
         defaultApiClient.apiNamespaceGoals.deleteCheckIn(input),
       ),
+    deleteCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsDeleteCheckInInput) => defaultApiClient.apiNamespaceGoals.deleteCheckIn(input),
+      }),
 
     updateAccessLevels: (input: GoalsUpdateAccessLevelsInput) =>
       defaultApiClient.apiNamespaceGoals.updateAccessLevels(input),
@@ -9844,6 +12763,11 @@ export default {
       useMutation<GoalsUpdateAccessLevelsInput, GoalsUpdateAccessLevelsResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateAccessLevels(input),
       ),
+    updateAccessLevelsMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateAccessLevelsInput) =>
+          defaultApiClient.apiNamespaceGoals.updateAccessLevels(input),
+      }),
 
     acknowledgeRetrospective: (input: GoalsAcknowledgeRetrospectiveInput) =>
       defaultApiClient.apiNamespaceGoals.acknowledgeRetrospective(input),
@@ -9851,62 +12775,107 @@ export default {
       useMutation<GoalsAcknowledgeRetrospectiveInput, GoalsAcknowledgeRetrospectiveResult>((input) =>
         defaultApiClient.apiNamespaceGoals.acknowledgeRetrospective(input),
       ),
+    acknowledgeRetrospectiveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsAcknowledgeRetrospectiveInput) =>
+          defaultApiClient.apiNamespaceGoals.acknowledgeRetrospective(input),
+      }),
 
     createDiscussion: (input: GoalsCreateDiscussionInput) => defaultApiClient.apiNamespaceGoals.createDiscussion(input),
     useCreateDiscussion: () =>
       useMutation<GoalsCreateDiscussionInput, GoalsCreateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceGoals.createDiscussion(input),
       ),
+    createDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCreateDiscussionInput) => defaultApiClient.apiNamespaceGoals.createDiscussion(input),
+      }),
 
     changeParent: (input: GoalsChangeParentInput) => defaultApiClient.apiNamespaceGoals.changeParent(input),
     useChangeParent: () =>
       useMutation<GoalsChangeParentInput, GoalsChangeParentResult>((input) =>
         defaultApiClient.apiNamespaceGoals.changeParent(input),
       ),
+    changeParentMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsChangeParentInput) => defaultApiClient.apiNamespaceGoals.changeParent(input),
+      }),
 
     create: (input: GoalsCreateInput) => defaultApiClient.apiNamespaceGoals.create(input),
     useCreate: () =>
       useMutation<GoalsCreateInput, GoalsCreateResult>((input) => defaultApiClient.apiNamespaceGoals.create(input)),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCreateInput) => defaultApiClient.apiNamespaceGoals.create(input),
+      }),
 
     updateParentGoal: (input: GoalsUpdateParentGoalInput) => defaultApiClient.apiNamespaceGoals.updateParentGoal(input),
     useUpdateParentGoal: () =>
       useMutation<GoalsUpdateParentGoalInput, GoalsUpdateParentGoalResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateParentGoal(input),
       ),
+    updateParentGoalMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateParentGoalInput) => defaultApiClient.apiNamespaceGoals.updateParentGoal(input),
+      }),
 
     updateTarget: (input: GoalsUpdateTargetInput) => defaultApiClient.apiNamespaceGoals.updateTarget(input),
     useUpdateTarget: () =>
       useMutation<GoalsUpdateTargetInput, GoalsUpdateTargetResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateTarget(input),
       ),
+    updateTargetMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateTargetInput) => defaultApiClient.apiNamespaceGoals.updateTarget(input),
+      }),
 
     close: (input: GoalsCloseInput) => defaultApiClient.apiNamespaceGoals.close(input),
     useClose: () =>
       useMutation<GoalsCloseInput, GoalsCloseResult>((input) => defaultApiClient.apiNamespaceGoals.close(input)),
+    closeMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCloseInput) => defaultApiClient.apiNamespaceGoals.close(input),
+      }),
 
     createTarget: (input: GoalsCreateTargetInput) => defaultApiClient.apiNamespaceGoals.createTarget(input),
     useCreateTarget: () =>
       useMutation<GoalsCreateTargetInput, GoalsCreateTargetResult>((input) =>
         defaultApiClient.apiNamespaceGoals.createTarget(input),
       ),
+    createTargetMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCreateTargetInput) => defaultApiClient.apiNamespaceGoals.createTarget(input),
+      }),
 
     deleteTarget: (input: GoalsDeleteTargetInput) => defaultApiClient.apiNamespaceGoals.deleteTarget(input),
     useDeleteTarget: () =>
       useMutation<GoalsDeleteTargetInput, GoalsDeleteTargetResult>((input) =>
         defaultApiClient.apiNamespaceGoals.deleteTarget(input),
       ),
+    deleteTargetMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsDeleteTargetInput) => defaultApiClient.apiNamespaceGoals.deleteTarget(input),
+      }),
 
     updateCheckIndex: (input: GoalsUpdateCheckIndexInput) => defaultApiClient.apiNamespaceGoals.updateCheckIndex(input),
     useUpdateCheckIndex: () =>
       useMutation<GoalsUpdateCheckIndexInput, GoalsUpdateCheckIndexResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateCheckIndex(input),
       ),
+    updateCheckIndexMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateCheckIndexInput) => defaultApiClient.apiNamespaceGoals.updateCheckIndex(input),
+      }),
 
     updateDueDate: (input: GoalsUpdateDueDateInput) => defaultApiClient.apiNamespaceGoals.updateDueDate(input),
     useUpdateDueDate: () =>
       useMutation<GoalsUpdateDueDateInput, GoalsUpdateDueDateResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateDueDate(input),
       ),
+    updateDueDateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateDueDateInput) => defaultApiClient.apiNamespaceGoals.updateDueDate(input),
+      }),
 
     createAccessMembers: (input: GoalsCreateAccessMembersInput) =>
       defaultApiClient.apiNamespaceGoals.createAccessMembers(input),
@@ -9914,30 +12883,51 @@ export default {
       useMutation<GoalsCreateAccessMembersInput, GoalsCreateAccessMembersResult>((input) =>
         defaultApiClient.apiNamespaceGoals.createAccessMembers(input),
       ),
+    createAccessMembersMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCreateAccessMembersInput) =>
+          defaultApiClient.apiNamespaceGoals.createAccessMembers(input),
+      }),
 
     createCheck: (input: GoalsCreateCheckInput) => defaultApiClient.apiNamespaceGoals.createCheck(input),
     useCreateCheck: () =>
       useMutation<GoalsCreateCheckInput, GoalsCreateCheckResult>((input) =>
         defaultApiClient.apiNamespaceGoals.createCheck(input),
       ),
+    createCheckMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCreateCheckInput) => defaultApiClient.apiNamespaceGoals.createCheck(input),
+      }),
 
     updateCheck: (input: GoalsUpdateCheckInput) => defaultApiClient.apiNamespaceGoals.updateCheck(input),
     useUpdateCheck: () =>
       useMutation<GoalsUpdateCheckInput, GoalsUpdateCheckResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateCheck(input),
       ),
+    updateCheckMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateCheckInput) => defaultApiClient.apiNamespaceGoals.updateCheck(input),
+      }),
 
     createCheckIn: (input: GoalsCreateCheckInInput) => defaultApiClient.apiNamespaceGoals.createCheckIn(input),
     useCreateCheckIn: () =>
       useMutation<GoalsCreateCheckInInput, GoalsCreateCheckInResult>((input) =>
         defaultApiClient.apiNamespaceGoals.createCheckIn(input),
       ),
+    createCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsCreateCheckInInput) => defaultApiClient.apiNamespaceGoals.createCheckIn(input),
+      }),
 
     updateStartDate: (input: GoalsUpdateStartDateInput) => defaultApiClient.apiNamespaceGoals.updateStartDate(input),
     useUpdateStartDate: () =>
       useMutation<GoalsUpdateStartDateInput, GoalsUpdateStartDateResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateStartDate(input),
       ),
+    updateStartDateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateStartDateInput) => defaultApiClient.apiNamespaceGoals.updateStartDate(input),
+      }),
 
     updateDescription: (input: GoalsUpdateDescriptionInput) =>
       defaultApiClient.apiNamespaceGoals.updateDescription(input),
@@ -9945,28 +12935,48 @@ export default {
       useMutation<GoalsUpdateDescriptionInput, GoalsUpdateDescriptionResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateDescription(input),
       ),
+    updateDescriptionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateDescriptionInput) => defaultApiClient.apiNamespaceGoals.updateDescription(input),
+      }),
 
     updateSpace: (input: GoalsUpdateSpaceInput) => defaultApiClient.apiNamespaceGoals.updateSpace(input),
     useUpdateSpace: () =>
       useMutation<GoalsUpdateSpaceInput, GoalsUpdateSpaceResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateSpace(input),
       ),
+    updateSpaceMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateSpaceInput) => defaultApiClient.apiNamespaceGoals.updateSpace(input),
+      }),
 
     updateCheckIn: (input: GoalsUpdateCheckInInput) => defaultApiClient.apiNamespaceGoals.updateCheckIn(input),
     useUpdateCheckIn: () =>
       useMutation<GoalsUpdateCheckInInput, GoalsUpdateCheckInResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateCheckIn(input),
       ),
+    updateCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateCheckInInput) => defaultApiClient.apiNamespaceGoals.updateCheckIn(input),
+      }),
 
     toggleCheck: (input: GoalsToggleCheckInput) => defaultApiClient.apiNamespaceGoals.toggleCheck(input),
     useToggleCheck: () =>
       useMutation<GoalsToggleCheckInput, GoalsToggleCheckResult>((input) =>
         defaultApiClient.apiNamespaceGoals.toggleCheck(input),
       ),
+    toggleCheckMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsToggleCheckInput) => defaultApiClient.apiNamespaceGoals.toggleCheck(input),
+      }),
 
     delete: (input: GoalsDeleteInput) => defaultApiClient.apiNamespaceGoals.delete(input),
     useDelete: () =>
       useMutation<GoalsDeleteInput, GoalsDeleteResult>((input) => defaultApiClient.apiNamespaceGoals.delete(input)),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsDeleteInput) => defaultApiClient.apiNamespaceGoals.delete(input),
+      }),
 
     updateTargetValue: (input: GoalsUpdateTargetValueInput) =>
       defaultApiClient.apiNamespaceGoals.updateTargetValue(input),
@@ -9974,24 +12984,40 @@ export default {
       useMutation<GoalsUpdateTargetValueInput, GoalsUpdateTargetValueResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateTargetValue(input),
       ),
+    updateTargetValueMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateTargetValueInput) => defaultApiClient.apiNamespaceGoals.updateTargetValue(input),
+      }),
 
     deleteCheck: (input: GoalsDeleteCheckInput) => defaultApiClient.apiNamespaceGoals.deleteCheck(input),
     useDeleteCheck: () =>
       useMutation<GoalsDeleteCheckInput, GoalsDeleteCheckResult>((input) =>
         defaultApiClient.apiNamespaceGoals.deleteCheck(input),
       ),
+    deleteCheckMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsDeleteCheckInput) => defaultApiClient.apiNamespaceGoals.deleteCheck(input),
+      }),
 
     updateDiscussion: (input: GoalsUpdateDiscussionInput) => defaultApiClient.apiNamespaceGoals.updateDiscussion(input),
     useUpdateDiscussion: () =>
       useMutation<GoalsUpdateDiscussionInput, GoalsUpdateDiscussionResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateDiscussion(input),
       ),
+    updateDiscussionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateDiscussionInput) => defaultApiClient.apiNamespaceGoals.updateDiscussion(input),
+      }),
 
     updateChampion: (input: GoalsUpdateChampionInput) => defaultApiClient.apiNamespaceGoals.updateChampion(input),
     useUpdateChampion: () =>
       useMutation<GoalsUpdateChampionInput, GoalsUpdateChampionResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateChampion(input),
       ),
+    updateChampionMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateChampionInput) => defaultApiClient.apiNamespaceGoals.updateChampion(input),
+      }),
 
     acknowledgeCheckIn: (input: GoalsAcknowledgeCheckInInput) =>
       defaultApiClient.apiNamespaceGoals.acknowledgeCheckIn(input),
@@ -9999,6 +13025,11 @@ export default {
       useMutation<GoalsAcknowledgeCheckInInput, GoalsAcknowledgeCheckInResult>((input) =>
         defaultApiClient.apiNamespaceGoals.acknowledgeCheckIn(input),
       ),
+    acknowledgeCheckInMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsAcknowledgeCheckInInput) =>
+          defaultApiClient.apiNamespaceGoals.acknowledgeCheckIn(input),
+      }),
 
     deleteAccessMember: (input: GoalsDeleteAccessMemberInput) =>
       defaultApiClient.apiNamespaceGoals.deleteAccessMember(input),
@@ -10006,16 +13037,217 @@ export default {
       useMutation<GoalsDeleteAccessMemberInput, GoalsDeleteAccessMemberResult>((input) =>
         defaultApiClient.apiNamespaceGoals.deleteAccessMember(input),
       ),
+    deleteAccessMemberMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsDeleteAccessMemberInput) =>
+          defaultApiClient.apiNamespaceGoals.deleteAccessMember(input),
+      }),
 
     reopen: (input: GoalsReopenInput) => defaultApiClient.apiNamespaceGoals.reopen(input),
     useReopen: () =>
       useMutation<GoalsReopenInput, GoalsReopenResult>((input) => defaultApiClient.apiNamespaceGoals.reopen(input)),
+    reopenMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsReopenInput) => defaultApiClient.apiNamespaceGoals.reopen(input),
+      }),
 
     updateReviewer: (input: GoalsUpdateReviewerInput) => defaultApiClient.apiNamespaceGoals.updateReviewer(input),
     useUpdateReviewer: () =>
       useMutation<GoalsUpdateReviewerInput, GoalsUpdateReviewerResult>((input) =>
         defaultApiClient.apiNamespaceGoals.updateReviewer(input),
       ),
+    updateReviewerMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: GoalsUpdateReviewerInput) => defaultApiClient.apiNamespaceGoals.updateReviewer(input),
+      }),
+  },
+
+  curated_templates: {
+    getQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/curated_templates/get"),
+    getQueryKey: (input: CuratedTemplatesGetInput) =>
+      buildApiQueryKey(defaultApiClient, "/curated_templates/get", input),
+    getQueryOptions: (input: CuratedTemplatesGetInput) =>
+      buildApiQueryOptions<CuratedTemplatesGetInput, CuratedTemplatesGetResult>(
+        defaultApiClient,
+        "/curated_templates/get",
+        input,
+      ),
+    getQuery: (input: CuratedTemplatesGetInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CuratedTemplatesGetInput, CuratedTemplatesGetResult>(
+          defaultApiClient,
+          "/curated_templates/get",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    getByIdQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/curated_templates/get_by_id"),
+    getByIdQueryKey: (input: CuratedTemplatesGetByIdInput) =>
+      buildApiQueryKey(defaultApiClient, "/curated_templates/get_by_id", input),
+    getByIdQueryOptions: (input: CuratedTemplatesGetByIdInput) =>
+      buildApiQueryOptions<CuratedTemplatesGetByIdInput, CuratedTemplatesGetByIdResult>(
+        defaultApiClient,
+        "/curated_templates/get_by_id",
+        input,
+      ),
+    getByIdQuery: (input: CuratedTemplatesGetByIdInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CuratedTemplatesGetByIdInput, CuratedTemplatesGetByIdResult>(
+          defaultApiClient,
+          "/curated_templates/get_by_id",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/curated_templates/list"),
+    listQueryKey: (input: CuratedTemplatesListInput) =>
+      buildApiQueryKey(defaultApiClient, "/curated_templates/list", input),
+    listQueryOptions: (input: CuratedTemplatesListInput) =>
+      buildApiQueryOptions<CuratedTemplatesListInput, CuratedTemplatesListResult>(
+        defaultApiClient,
+        "/curated_templates/list",
+        input,
+      ),
+    listQuery: (input: CuratedTemplatesListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<CuratedTemplatesListInput, CuratedTemplatesListResult>(
+          defaultApiClient,
+          "/curated_templates/list",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    instantiate: (input: CuratedTemplatesInstantiateInput) =>
+      defaultApiClient.apiNamespaceCuratedTemplates.instantiate(input),
+    useInstantiate: () =>
+      useMutation<CuratedTemplatesInstantiateInput, CuratedTemplatesInstantiateResult>((input) =>
+        defaultApiClient.apiNamespaceCuratedTemplates.instantiate(input),
+      ),
+    instantiateMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: CuratedTemplatesInstantiateInput) =>
+          defaultApiClient.apiNamespaceCuratedTemplates.instantiate(input),
+      }),
+  },
+
+  rich_content: {
+    resolveLinksQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/rich_content/resolve_links"),
+    resolveLinksQueryKey: (input: RichContentResolveLinksInput) =>
+      buildApiQueryKey(defaultApiClient, "/rich_content/resolve_links", input),
+    resolveLinksQueryOptions: (input: RichContentResolveLinksInput) =>
+      buildApiQueryOptions<RichContentResolveLinksInput, RichContentResolveLinksResult>(
+        defaultApiClient,
+        "/rich_content/resolve_links",
+        input,
+      ),
+    resolveLinksQuery: (input: RichContentResolveLinksInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<RichContentResolveLinksInput, RichContentResolveLinksResult>(
+          defaultApiClient,
+          "/rich_content/resolve_links",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    setTaskItemChecked: (input: RichContentSetTaskItemCheckedInput) =>
+      defaultApiClient.apiNamespaceRichContent.setTaskItemChecked(input),
+    useSetTaskItemChecked: () =>
+      useMutation<RichContentSetTaskItemCheckedInput, RichContentSetTaskItemCheckedResult>((input) =>
+        defaultApiClient.apiNamespaceRichContent.setTaskItemChecked(input),
+      ),
+    setTaskItemCheckedMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: RichContentSetTaskItemCheckedInput) =>
+          defaultApiClient.apiNamespaceRichContent.setTaskItemChecked(input),
+      }),
+  },
+
+  inline_threads: {
+    listQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/inline_threads/list"),
+    listQueryKey: (input: InlineThreadsListInput) => buildApiQueryKey(defaultApiClient, "/inline_threads/list", input),
+    listQueryOptions: (input: InlineThreadsListInput) =>
+      buildApiQueryOptions<InlineThreadsListInput, InlineThreadsListResult>(
+        defaultApiClient,
+        "/inline_threads/list",
+        input,
+      ),
+    listQuery: (input: InlineThreadsListInput) =>
+      queryClient.query({
+        ...buildApiQueryOptions<InlineThreadsListInput, InlineThreadsListResult>(
+          defaultApiClient,
+          "/inline_threads/list",
+          input,
+        ),
+        staleTime: Infinity,
+      }),
+
+    create: (input: InlineThreadsCreateInput) => defaultApiClient.apiNamespaceInlineThreads.create(input),
+    useCreate: () =>
+      useMutation<InlineThreadsCreateInput, InlineThreadsCreateResult>((input) =>
+        defaultApiClient.apiNamespaceInlineThreads.create(input),
+      ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InlineThreadsCreateInput) => defaultApiClient.apiNamespaceInlineThreads.create(input),
+      }),
+
+    resolve: (input: InlineThreadsResolveInput) => defaultApiClient.apiNamespaceInlineThreads.resolve(input),
+    useResolve: () =>
+      useMutation<InlineThreadsResolveInput, InlineThreadsResolveResult>((input) =>
+        defaultApiClient.apiNamespaceInlineThreads.resolve(input),
+      ),
+    resolveMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InlineThreadsResolveInput) => defaultApiClient.apiNamespaceInlineThreads.resolve(input),
+      }),
+
+    updateMessage: (input: InlineThreadsUpdateMessageInput) =>
+      defaultApiClient.apiNamespaceInlineThreads.updateMessage(input),
+    useUpdateMessage: () =>
+      useMutation<InlineThreadsUpdateMessageInput, InlineThreadsUpdateMessageResult>((input) =>
+        defaultApiClient.apiNamespaceInlineThreads.updateMessage(input),
+      ),
+    updateMessageMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InlineThreadsUpdateMessageInput) =>
+          defaultApiClient.apiNamespaceInlineThreads.updateMessage(input),
+      }),
+
+    reopen: (input: InlineThreadsReopenInput) => defaultApiClient.apiNamespaceInlineThreads.reopen(input),
+    useReopen: () =>
+      useMutation<InlineThreadsReopenInput, InlineThreadsReopenResult>((input) =>
+        defaultApiClient.apiNamespaceInlineThreads.reopen(input),
+      ),
+    reopenMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InlineThreadsReopenInput) => defaultApiClient.apiNamespaceInlineThreads.reopen(input),
+      }),
+
+    reply: (input: InlineThreadsReplyInput) => defaultApiClient.apiNamespaceInlineThreads.reply(input),
+    useReply: () =>
+      useMutation<InlineThreadsReplyInput, InlineThreadsReplyResult>((input) =>
+        defaultApiClient.apiNamespaceInlineThreads.reply(input),
+      ),
+    replyMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InlineThreadsReplyInput) => defaultApiClient.apiNamespaceInlineThreads.reply(input),
+      }),
+
+    deleteMessage: (input: InlineThreadsDeleteMessageInput) =>
+      defaultApiClient.apiNamespaceInlineThreads.deleteMessage(input),
+    useDeleteMessage: () =>
+      useMutation<InlineThreadsDeleteMessageInput, InlineThreadsDeleteMessageResult>((input) =>
+        defaultApiClient.apiNamespaceInlineThreads.deleteMessage(input),
+      ),
+    deleteMessageMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: InlineThreadsDeleteMessageInput) =>
+          defaultApiClient.apiNamespaceInlineThreads.deleteMessage(input),
+      }),
   },
 
   reactions: {
@@ -10024,11 +13256,31 @@ export default {
       useMutation<ReactionsDeleteInput, ReactionsDeleteResult>((input) =>
         defaultApiClient.apiNamespaceReactions.delete(input),
       ),
+    deleteMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ReactionsDeleteInput) => defaultApiClient.apiNamespaceReactions.delete(input),
+      }),
 
     create: (input: ReactionsCreateInput) => defaultApiClient.apiNamespaceReactions.create(input),
     useCreate: () =>
       useMutation<ReactionsCreateInput, ReactionsCreateResult>((input) =>
         defaultApiClient.apiNamespaceReactions.create(input),
       ),
+    createMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: ReactionsCreateInput) => defaultApiClient.apiNamespaceReactions.create(input),
+      }),
+  },
+
+  analytics: {
+    syncContext: (input: AnalyticsSyncContextInput) => defaultApiClient.apiNamespaceAnalytics.syncContext(input),
+    useSyncContext: () =>
+      useMutation<AnalyticsSyncContextInput, AnalyticsSyncContextResult>((input) =>
+        defaultApiClient.apiNamespaceAnalytics.syncContext(input),
+      ),
+    syncContextMutationOptions: () =>
+      mutationOptions({
+        mutationFn: (input: AnalyticsSyncContextInput) => defaultApiClient.apiNamespaceAnalytics.syncContext(input),
+      }),
   },
 };

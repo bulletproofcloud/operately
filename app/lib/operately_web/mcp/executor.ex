@@ -3,6 +3,10 @@ defmodule OperatelyWeb.Mcp.Executor do
   Resolves catalog entries, validates arguments, and executes MCP tool wrappers.
   """
 
+  use Gettext, backend: OperatelyWeb.Gettext
+
+  alias OperatelyWeb.DatabaseErrors
+  alias OperatelyWeb.Api.RichContent.Preparation
   alias Jason.EncodeError
   alias Plug.Conn
   alias OperatelyWeb.Mcp.Catalog.Definition
@@ -33,17 +37,39 @@ defmodule OperatelyWeb.Mcp.Executor do
   end
 
   defp execute_definition(conn, definition, arguments) do
+    arguments = Preparation.prepare_inputs(conn, arguments)
+
     case definition.implementation.call(conn, arguments) do
-      {:ok, payload} when is_map(payload) -> {:ok, success_result(payload)}
+      {:ok, payload} when is_map(payload) -> {:ok, success_result(Preparation.prepare_response(conn, payload))}
       {:ok, _payload} -> {:ok, internal_error_result()}
       {:error, :invalid_arguments} = error -> error
       {:error, :not_implemented} -> {:ok, not_implemented_result(definition.name)}
       {:error, :not_found} -> {:ok, not_found_result()}
+      {:error, :not_found, _message} -> {:ok, not_found_result()}
       {:error, :forbidden} -> {:ok, forbidden_result()}
       {:error, :bad_request} -> {:ok, bad_request_result()}
+      {:error, :bad_request, message, details} -> {:ok, detailed_bad_request_result(message, details)}
+      {:error, :bad_request, message} when is_binary(message) -> {:ok, bad_request_result(message)}
       {:error, :internal_server_error} -> {:ok, internal_error_result()}
       {:error, _reason} -> {:ok, internal_error_result()}
     end
+  rescue
+    error ->
+      if DatabaseErrors.queue_timeout?(error) do
+        DatabaseErrors.put_sentry_context(conn)
+
+        {exception, stack} =
+          case error do
+            %Plug.Conn.WrapperError{reason: reason, stack: stack} -> {reason, stack}
+            _ -> {error, __STACKTRACE__}
+          end
+
+        # This failure becomes a tool result, so PlugCapture will not see it.
+        Sentry.capture_exception(exception, stacktrace: stack, tags: %{mcp_tool: definition.name})
+        {:ok, %{"isError" => true, "content" => [text_content(DatabaseErrors.message())]}}
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   defp ensure_authenticated_conn(conn) do
@@ -66,35 +92,44 @@ defmodule OperatelyWeb.Mcp.Executor do
   defp not_implemented_result(name) do
     %{
       "isError" => true,
-      "content" => [text_content("The #{name} tool is not implemented yet.")]
+      "content" => [text_content(gettext("The %{name} tool is not implemented yet.", name: name))]
     }
   end
 
   defp not_found_result do
     %{
       "isError" => true,
-      "content" => [text_content("The requested resource was not found or is not accessible.")]
+      "content" => [text_content(gettext("The requested resource was not found or is not accessible."))]
     }
   end
 
   defp forbidden_result do
     %{
       "isError" => true,
-      "content" => [text_content("You do not have permission to perform this operation, or the company is read-only.")]
+      "content" => [text_content(gettext("You do not have permission to perform this operation, or the company is read-only."))]
     }
   end
 
-  defp bad_request_result do
+  defp bad_request_result(message \\ gettext("The tool could not complete the request with the provided data.")) do
     %{
       "isError" => true,
-      "content" => [text_content("The tool could not complete the request with the provided data.")]
+      "content" => [text_content(message)]
+    }
+  end
+
+  defp detailed_bad_request_result(message, details) do
+    payload = stringify_keys(%{error: "Bad request", message: message, details: details})
+    %{
+      "isError" => true,
+      "structuredContent" => payload,
+      "content" => [text_content(encode_json!(payload))]
     }
   end
 
   defp internal_error_result do
     %{
       "isError" => true,
-      "content" => [text_content("The tool could not complete the request.")]
+      "content" => [text_content(gettext("The tool could not complete the request."))]
     }
   end
 
@@ -110,6 +145,11 @@ defmodule OperatelyWeb.Mcp.Executor do
   rescue
     EncodeError -> "{}"
   end
+
+  defp stringify_keys(%Date{} = value), do: Date.to_iso8601(value)
+  defp stringify_keys(%DateTime{} = value), do: DateTime.to_iso8601(value)
+  defp stringify_keys(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
+  defp stringify_keys(%Time{} = value), do: Time.to_iso8601(value)
 
   defp stringify_keys(value) when is_map(value) do
     Map.new(value, fn {key, nested_value} ->

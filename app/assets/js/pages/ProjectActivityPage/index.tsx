@@ -1,28 +1,46 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react";
 import * as Paper from "@/components/PaperContainer";
 import * as Pages from "@/components/Pages";
-import * as Projects from "@/models/projects";
 import * as Activities from "@/models/activities";
-import * as ReactionsModel from "@/models/reactions";
+import { ActivityReactions } from "./ActivityReactions";
 
 import { usePaths } from "@/routes/paths";
-import { CommentSection, useComments } from "@/features/CommentSection";
+import { Comments } from "./Comments";
 
-import { Avatar, CurrentSubscriptions, FormattedTime, Reactions } from "turboui";
+import { Avatar, CurrentSubscriptions, FormattedTime } from "turboui";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
 import ActivityHandler from "@/features/activities";
-import { useClearNotificationsOnLoad } from "@/features/notifications";
+import { useReadNotificationsOnLoad } from "@/models/notifications/notificationLifecycle";
+import { invalidateProjectInteractionQueries } from "@/models/projects/projectInteractionQueries";
 import { PageModule } from "@/routes/types";
-import { useCurrentSubscriptionsAdapter } from "@/models/subscriptions";
+import { useCurrentSubscriptionsQueryAdapter } from "@/models/subscriptions/useCurrentSubscriptionsQueryAdapter";
 
-import { loader, useLoaderData } from "./loader";
+import { loader, useLoadedData, useRefresh } from "./loader";
 
 export default { name: "ProjectActivityPage", loader, Page } as PageModule;
 
 function Page() {
-  const { activity, project } = useLoaderData();
+  const { activity, project } = useLoadedData();
 
-  useClearNotificationsOnLoad(activity.notifications || []);
+  const thread = activity.commentThread;
+  useReadNotificationsOnLoad(
+    activity.notifications ?? [],
+    thread
+      ? (client) =>
+          invalidateProjectInteractionQueries(
+            client,
+            {
+              projectId: project.id,
+              spaceId: project.space?.id,
+              resourceId: thread.id,
+              resourceType: "project_discussion",
+              activityId: activity.id,
+            },
+            "none",
+          )
+      : undefined,
+  );
 
   return (
     <Pages.Page title={[ActivityHandler.pageHtmlTitle(activity), project.name]}>
@@ -37,7 +55,7 @@ function Page() {
           </div>
 
           <ActivityReactions />
-          <Comments project={project} />
+          <Comments />
 
           <Subscriptions />
         </Paper.Body>
@@ -48,7 +66,7 @@ function Page() {
 
 function Nav() {
   const paths = usePaths();
-  const { project } = useLoaderData();
+  const { project } = useLoadedData();
 
   const items: Array<{ to: string; label: string }> = [];
 
@@ -61,6 +79,7 @@ function Nav() {
 }
 
 function Title({ activity }: { activity: Activities.Activity }) {
+  const { t } = useTranslation();
   const author = activity.author;
   const formattedTimePreferences = useFormattedTimePreferences();
 
@@ -79,7 +98,7 @@ function Title({ activity }: { activity: Activities.Activity }) {
           <span>{author.fullName}</span>
           {activity.insertedAt && (
             <>
-              <span>on</span>
+              <span>{t("on")}</span>
               <FormattedTime {...formattedTimePreferences} time={activity.insertedAt} format="long-date" />
             </>
           )}
@@ -89,59 +108,21 @@ function Title({ activity }: { activity: Activities.Activity }) {
   );
 }
 
-function ActivityReactions() {
-  const { activity } = useLoaderData();
-  const { commentThread, permissions } = activity;
-
-  if (!commentThread?.reactions || !commentThread.id || !permissions) {
-    return null;
-  }
-
-  const reactions = commentThread.reactions.filter((reaction): reaction is NonNullable<typeof reaction> => !!reaction);
-  const entity = ReactionsModel.entity(commentThread.id, "project_discussion");
-  const form = ReactionsModel.useReactionsForm(entity, reactions);
-
-  return <Reactions {...form} size={24} canAddReaction={!!permissions.canCommentOnThread} />;
-}
-
-function Comments({ project }: { project: Projects.Project }) {
-  const { activity } = useLoaderData();
-  const { commentThread, permissions } = activity;
-
-  if (!commentThread || !permissions) {
-    return null;
-  }
-
-  const thread = { ...commentThread, project };
-  const commentsForm = useComments({ thread: thread, project: project, parentType: "project_discussion" });
-
-  return (
-    <>
-      <div className="border-t border-stroke-base mt-8" />
-      <CommentSection
-        form={commentsForm}
-        commentParentType="project_discussion"
-        canComment={!!permissions.canCommentOnThread}
-      />
-    </>
-  );
-}
-
 function Subscriptions() {
-  const refresh = Pages.useRefresh();
-  const { activity, project, isCurrentUserSubscribed } = useLoaderData();
+  const refresh = useRefresh();
+  const { activity, project, isCurrentUserSubscribed } = useLoadedData();
 
-  if (!activity.commentThread?.potentialSubscribers || !activity.commentThread?.subscriptionList) {
-    return null;
-  }
-
-  const subscriptionsState = useCurrentSubscriptionsAdapter({
-    potentialSubscribers: activity.commentThread.potentialSubscribers,
-    subscriptionList: activity.commentThread.subscriptionList,
+  const subscriptionsState = useCurrentSubscriptionsQueryAdapter({
+    potentialSubscribers: activity.commentThread?.potentialSubscribers ?? [],
+    subscriptionList: activity.commentThread?.subscriptionList,
     resourceName: "discussion",
     type: "comment_thread",
     onRefresh: refresh,
   });
+
+  if (!activity.commentThread?.potentialSubscribers || !activity.commentThread?.subscriptionList) {
+    return null;
+  }
 
   return (
     <div className="border-t border-stroke-base mt-16 pt-8">

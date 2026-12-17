@@ -6,11 +6,13 @@ defmodule OperatelyWeb.Router do
   pipeline :browser do
     plug(:accepts, ["html"])
     plug(:fetch_session)
+    plug(:fetch_flash)
     plug(:protect_from_forgery)
     plug(:put_secure_browser_headers)
     plug(:fetch_current_account)
     plug(:fetch_current_company)
     plug(:fetch_current_person)
+    plug OperatelyWeb.Plugs.SetLocale
   end
 
   pipeline :sso_only_login_redirect do
@@ -18,11 +20,13 @@ defmodule OperatelyWeb.Router do
   end
 
   pipeline :api do
+    plug OperatelyWeb.Api.Plugs.PublicCuratedTemplateHeaders
     plug(:accepts, ["json"])
     plug(:fetch_session)
     plug(:fetch_current_account)
     plug(:fetch_current_company)
     plug(:fetch_current_person)
+    plug OperatelyWeb.Plugs.SetLocale
   end
 
   pipeline :api_external do
@@ -38,6 +42,7 @@ defmodule OperatelyWeb.Router do
     plug OperatelyWeb.Mcp.Plugs.ValidateOrigin
     plug OperatelyWeb.Mcp.Plugs.RequireMcpAuth
     plug OperatelyWeb.Mcp.Plugs.ResolveCompany
+    plug OperatelyWeb.Plugs.SetLocale
   end
 
   #
@@ -142,6 +147,12 @@ defmodule OperatelyWeb.Router do
   end
 
   forward("/media", OperatelyLocalMediaStorage.Plug)
+
+  scope "/public/documents", OperatelyWeb do
+    pipe_through [:browser]
+    get "/:token", PublicDocumentController, :show
+    get "/:token/blobs/:id", PublicDocumentController, :blob
+  end
 
   scope "/admin/api" do
     pipe_through([:api])

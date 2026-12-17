@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import React from "react";
 
 import { Link } from "../Link";
@@ -49,6 +50,7 @@ export namespace NewDocumentPage {
 }
 
 export function NewDocumentPage(props: NewDocumentPage.Props) {
+  const { t } = useTranslation();
   const form = Forms.useForm<NewDocumentPage.Values>({
     fields: {
       title: "",
@@ -56,10 +58,10 @@ export function NewDocumentPage(props: NewDocumentPage.Props) {
     },
     validate: (addError) => {
       if (!form.values.title.trim()) {
-        addError("title", "Title is required");
+        addError("title", t("Title is required"));
       }
       if (isContentEmpty(form.values.content)) {
-        addError("content", "Content is required");
+        addError("content", t("Content is required"));
       }
     },
     submit: async (isDraft?: boolean) => {
@@ -68,16 +70,21 @@ export function NewDocumentPage(props: NewDocumentPage.Props) {
   });
 
   return (
-    <Page title={props.pageTitle} size="medium" navigation={props.navigation} testId={props.testId ?? "new-document-page"}>
+    <Page
+      title={props.pageTitle}
+      size="medium"
+      navigation={props.navigation}
+      testId={props.testId ?? "new-document-page"}
+    >
       <Forms.Form form={form}>
         <div className="px-12 py-10">
           <Forms.FieldGroup>
-            <Forms.TitleInput field="title" placeholder="Title..." autoFocus />
+            <Forms.TitleInput field="title" placeholder={t("Title...")} autoFocus />
 
             <Forms.RichTextArea
               field="content"
               richTextHandlers={props.richTextHandlers}
-              placeholder="Write here..."
+              placeholder={t("Write here...")}
               hideBorder
               showToolbarTopBorder
               fontSize="text-lg"
@@ -92,7 +99,7 @@ export function NewDocumentPage(props: NewDocumentPage.Props) {
           {!props.hideSubscriptions && <SubscribersSelector {...props.subscriptions} />}
 
           <FormActions
-            submitLabel={props.submitLabel ?? "Create document"}
+            submitLabel={props.submitLabel ?? t("Create document")}
             cancelLink={props.cancelLink}
             hideDraftActions={Boolean(props.hideDraftActions)}
           />
@@ -111,6 +118,7 @@ function FormActions({
   cancelLink: string;
   hideDraftActions: boolean;
 }) {
+  const { t } = useTranslation();
   const form = Forms.useFormContext();
 
   return (
@@ -124,15 +132,20 @@ function FormActions({
           onClick={() => form.actions.submit(false)}
         />
         {!hideDraftActions && (
-          <Forms.SubmitButton name="save-as-draft" text="Save as draft" buttonSize="base" onClick={() => form.actions.submit(true)} />
+          <Forms.SubmitButton
+            name="save-as-draft"
+            text={t("Save as draft")}
+            buttonSize="base"
+            onClick={() => form.actions.submit(true)}
+          />
         )}
       </div>
 
       <div className="mt-4">
-        Or,{" "}
-        <Link to={cancelLink} testId="discard" className="font-medium">
-          Discard this document
-        </Link>
+        <Trans
+          i18nKey="Or, <discard>Discard this document</discard>"
+          components={{ discard: <Link to={cancelLink} testId="discard" className="font-medium" /> }}
+        />
       </div>
     </div>
   );

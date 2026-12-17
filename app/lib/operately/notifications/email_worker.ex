@@ -3,6 +3,7 @@ defmodule Operately.Notifications.EmailWorker do
   use Oban.Worker
 
   alias Operately.Notifications.EmailDelivery
+  alias Operately.People.Person
 
   def perform(job) do
     notification_id = job.args["notification_id"]
@@ -21,15 +22,20 @@ defmodule Operately.Notifications.EmailWorker do
 
   def deliver(notification) do
     person = Operately.People.get_person!(notification.person_id)
-    activity = Operately.Activities.get_activity!(notification.activity_id)
 
-    if person.account_id != nil do
+    if Person.active?(person) and person.account_id != nil do
+      activity = Operately.Activities.get_activity!(notification.activity_id)
       module = email_module(activity)
 
-      with {:ok, _result} <- deliver_email(module, person, activity),
-           {:ok, _notification} <- EmailDelivery.mark_sent(notification) do
-        {:ok, :sent}
-      end
+      Operately.I18n.EffectiveLanguage.with_locale(person, fn ->
+        with {:ok, _result} <- deliver_email(module, person, activity),
+             {:ok, _notification} <- EmailDelivery.mark_sent(notification) do
+          {:ok, :sent}
+        else
+          :skip -> {:ok, :skipped}
+          {:error, reason} -> {:error, reason}
+        end
+      end)
     else
       {:ok, :skipped}
     end
@@ -41,6 +47,7 @@ defmodule Operately.Notifications.EmailWorker do
 
   defp deliver_email(module, person, activity) do
     case apply(module, :send, [person, activity]) do
+      :skip -> :skip
       {:error, reason} -> {:error, reason}
       result -> {:ok, result}
     end

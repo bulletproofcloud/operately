@@ -1,12 +1,44 @@
 defmodule OperatelyWeb.Api.Companies.GetWorkMapTest do
   use OperatelyWeb.TurboCase
 
+  import Mock
+
   alias OperatelyWeb.Paths
   alias Operately.Access.Binding
+
+  test "serializes project task completion separately from milestones", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.log_in_person(:creator)
+
+    ctx = Factory.add_project_task(ctx, :task, nil, project_id: ctx.project.id)
+    assert {200, %{work_map: [project]}} = query(ctx.conn, [:companies, :get_work_map], %{})
+    assert project.task_completion == %{completed_count: 0, total_count: 1, percentage: 0}
+    assert project.progress == 0
+    assert project.milestones == []
+  end
 
   describe "security" do
     test "it requires authentication", ctx do
       assert {401, _} = query(ctx.conn, [:companies, :get_work_map], %{})
+    end
+
+    test "returns 404 when the requested company does not exist", ctx do
+      ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator)
+      company_id = Operately.Companies.ShortId.generate() |> Operately.Companies.ShortId.encode!()
+      conn = put_req_header(ctx.conn, "x-company-id", "missing-company-#{company_id}")
+
+      assert {404, _} = query(conn, [:companies, :get_work_map], %{})
+    end
+
+    test "returns 404 when the company ID is invalid", ctx do
+      ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator)
+      conn = put_req_header(ctx.conn, "x-company-id", "invalid")
+
+      assert {404, _} = query(conn, [:companies, :get_work_map], %{})
     end
   end
 
@@ -552,6 +584,65 @@ defmodule OperatelyWeb.Api.Companies.GetWorkMapTest do
       assert project.progress == nil
       assert project.next_step == ""
       assert project.milestones == []
+    end
+  end
+
+  @tag :parallel_failure
+  test "parallel queue failure reaches the HTTP error handler", ctx do
+    ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator)
+    owner = self()
+    error = %DBConnection.ConnectionError{reason: :queue_timeout, message: "private diagnostic"}
+
+    with_mock Operately.Repo, [:passthrough],
+      all: fn query ->
+        if self() == owner, do: :meck.passthrough([query]), else: raise(error)
+      end do
+      ExUnit.CaptureLog.capture_log(fn ->
+        {503, _, body} =
+          Phoenix.ConnTest.assert_error_sent(503, fn ->
+            Phoenix.ConnTest.dispatch(ctx.conn, OperatelyWeb.Endpoint, :get, "/api/v2/companies/get_work_map", %{})
+          end)
+
+        assert Jason.decode!(body)["code"] == "database_connection_queue_timeout"
+      end)
+    end
+  end
+
+  @tag :parallel_failure
+  test "parallel unrelated failure reaches the HTTP error handler", ctx do
+    ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator)
+    owner = self()
+    error = %RuntimeError{message: "private diagnostic"}
+
+    with_mock Operately.Repo, [:passthrough],
+      all: fn query ->
+        if self() == owner, do: :meck.passthrough([query]), else: raise(error)
+      end do
+      ExUnit.CaptureLog.capture_log(fn ->
+        conn = Phoenix.ConnTest.dispatch(ctx.conn, OperatelyWeb.Endpoint, :get, "/api/v2/companies/get_work_map", %{})
+        assert conn.status == 500
+        refute Map.has_key?(Jason.decode!(conn.resp_body), "code")
+      end)
+    end
+  end
+
+  @tag :parallel_failure
+  test "external work-map requests return 503 for worker queue failures", ctx do
+    ctx = ctx |> Factory.setup() |> Factory.add_api_token(:token, :creator)
+    conn = Phoenix.ConnTest.build_conn() |> put_req_header("authorization", "Bearer #{ctx.token}")
+    owner = self()
+    error = %DBConnection.ConnectionError{reason: :queue_timeout, message: "private diagnostic"}
+
+    with_mock Operately.Repo, [:passthrough],
+      all: fn query -> if self() == owner, do: :meck.passthrough([query]), else: raise(error) end do
+      ExUnit.CaptureLog.capture_log(fn ->
+        {503, _, body} =
+          Phoenix.ConnTest.assert_error_sent(503, fn ->
+            Phoenix.ConnTest.dispatch(conn, OperatelyWeb.Endpoint, :get, "/api/external/v1/companies/get_work_map", %{})
+          end)
+
+        assert Jason.decode!(body)["code"] == "database_connection_queue_timeout"
+      end)
     end
   end
 end

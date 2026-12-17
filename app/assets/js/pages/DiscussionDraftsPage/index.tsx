@@ -1,10 +1,11 @@
+import { loader, useLoadedData } from "./loader";
 import * as Pages from "@/components/Pages";
 import * as Paper from "@/components/PaperContainer";
 import * as Discussions from "@/models/discussions";
-import * as Spaces from "@/models/spaces";
 import { PageModule } from "@/routes/types";
 import * as Time from "@/utils/time";
 import * as React from "react";
+import { Trans, useTranslation } from "react-i18next";
 
 import { useBoolState } from "@/hooks/useBoolState";
 import { Discussion } from "@/models/discussions";
@@ -29,30 +30,12 @@ import { useNavigate } from "react-router";
 import { usePaths } from "@/routes/paths";
 export default { name: "DiscussionDraftsPage", loader, Page } as PageModule;
 
-interface LoadedData {
-  space: Spaces.Space;
-  myDrafts: Discussions.Discussion[];
-}
-
-async function loader({ params }): Promise<LoadedData> {
-  const [space, [myDrafts]] = await Promise.all([
-    Spaces.getSpace({ id: params.id, includePermissions: true }),
-    Discussions.getDiscussions({ spaceId: params.id, includeAuthor: true, includeMyDrafts: true }).then((data) => [
-      data.myDrafts!,
-    ]),
-  ]);
-
-  return {
-    space,
-    myDrafts: myDrafts!,
-  };
-}
-
 function Page() {
-  const { space, myDrafts } = Pages.useLoadedData<LoadedData>();
+  const { t } = useTranslation();
+  const { space, myDrafts } = useLoadedData();
 
   return (
-    <Pages.Page title={["Drafts", "Discussions", space.name!]} testId="discussions-page">
+    <Pages.Page title={[t("Drafts"), t("Discussions"), space.name]} testId="discussions-page">
       <Paper.Root size="large">
         <Navigation />
 
@@ -66,46 +49,55 @@ function Page() {
 }
 
 function Navigation() {
+  const { t } = useTranslation();
   const paths = usePaths();
-  const { space } = Pages.useLoadedData<LoadedData>();
+  const { space } = useLoadedData();
 
   return (
     <Paper.Navigation
       items={[
-        { to: paths.spacePath(space.id!), label: space.name! },
-        { to: paths.spaceDiscussionsPath(space.id!), label: "Discussions" },
+        { to: paths.spacePath(space.id), label: space.name },
+        { to: paths.spaceDiscussionsPath(space.id), label: t("Discussions") },
       ]}
     />
   );
 }
 
 function Header() {
+  const { t } = useTranslation();
   return (
-    <Paper.Header title="Your Drafts" layout="title-center-actions-left" underline actions={<NewDiscussionButton />} />
+    <Paper.Header
+      title={t("Your Drafts")}
+      layout="title-center-actions-left"
+      underline
+      actions={<NewDiscussionButton />}
+    />
   );
 }
 
 function NewDiscussionButton() {
+  const { t } = useTranslation();
   const paths = usePaths();
-  const { space } = Pages.useLoadedData<LoadedData>();
+  const { space } = useLoadedData();
 
   return (
-    <PrimaryButton linkTo={paths.discussionNewPath(space.id!)} size="sm" testId="new-discussion">
-      New Discussion
+    <PrimaryButton linkTo={paths.discussionNewPath(space.id)} size="sm" testId="new-discussion">
+      {t("New Discussion")}
     </PrimaryButton>
   );
 }
 
 function ZeroDiscussions() {
-  return <div className="text-center text-base font-medium mt-28">You don't have any drafts.</div>;
+  const { t } = useTranslation();
+  return <div className="text-center text-base font-medium mt-28">{t("You don't have any drafts.")}</div>;
 }
 
 function DiscussionList() {
-  const { myDrafts } = Pages.useLoadedData<LoadedData>();
+  const { myDrafts } = useLoadedData();
 
   const sortedDiscussions = [...myDrafts].sort((a, b) => {
-    const aDate = Time.parseISO(a.insertedAt!);
-    const bDate = Time.parseISO(b.insertedAt!);
+    const aDate = Time.parseISO(a.insertedAt);
+    const bDate = Time.parseISO(b.insertedAt);
 
     if (aDate > bDate) {
       return -1;
@@ -127,7 +119,7 @@ function DiscussionList() {
 
 function DiscussionListItem({ discussion }: { discussion: Discussion }) {
   const paths = usePaths();
-  const path = paths.discussionEditPath(discussion.id!);
+  const path = paths.discussionEditPath(discussion.id);
   const formattedTimePreferences = useFormattedTimePreferences();
 
   const className = classNames(
@@ -138,8 +130,8 @@ function DiscussionListItem({ discussion }: { discussion: Discussion }) {
     "px-1",
   );
 
-  const testId = createTestId("discussion-list-item", discussion.title!);
-  const contentSnippet = richContentToString(JSON.parse(discussion.body!));
+  const testId = createTestId("discussion-list-item", discussion.title);
+  const contentSnippet = discussion.body ? richContentToString(JSON.parse(discussion.body)) : "";
 
   return (
     <div className={className}>
@@ -154,11 +146,17 @@ function DiscussionListItem({ discussion }: { discussion: Discussion }) {
           <div className="font-semibold leading-none mb-1">{discussion.title}</div>
           <div className="break-words line-clamp-2">
             <span className="font-medium text-content-dimmed">
-              Last edited on{" "}
-              <FormattedTime
-                {...formattedTimePreferences}
-                time={discussion.updatedAt!}
-                format="relative-time-or-date"
+              <Trans
+                i18nKey="Last edited on <date/>"
+                components={{
+                  date: (
+                    <FormattedTime
+                      {...formattedTimePreferences}
+                      time={discussion.updatedAt}
+                      format="relative-time-or-date"
+                    />
+                  ),
+                }}
               />{" "}
               &mdash;{" "}
             </span>
@@ -173,10 +171,11 @@ function DiscussionListItem({ discussion }: { discussion: Discussion }) {
 }
 
 function DiscussionDraftOptions({ discussion }: { discussion: Discussion }) {
+  const { t } = useTranslation();
   const paths = usePaths();
   const navigate = useNavigate();
-  const { space } = Pages.useLoadedData<LoadedData>();
-  const [archive] = Discussions.useArchiveMessage();
+  const { space } = useLoadedData();
+  const { mutateAsync: archive } = Discussions.useArchiveMessage(space.id);
   const [showDiscardModal, toggleDiscardModal] = useBoolState(false);
 
   return (
@@ -185,12 +184,12 @@ function DiscussionDraftOptions({ discussion }: { discussion: Discussion }) {
         <Menu
           size="tiny"
           align="end"
-          testId={createTestId("discussion-draft-options", discussion.title!)}
+          testId={createTestId("discussion-draft-options", discussion.title)}
           customTrigger={
             <button
               type="button"
-              title="Draft actions"
-              aria-label="Draft actions"
+              title={t("Draft actions")}
+              aria-label={t("Draft actions")}
               className="w-6 h-6 flex items-center justify-center rounded-full text-content-dimmed hover:text-content-base hover:bg-surface-dimmed focus:text-content-base focus:bg-surface-dimmed focus:outline-none"
             >
               <IconDots size={16} />
@@ -199,11 +198,11 @@ function DiscussionDraftOptions({ discussion }: { discussion: Discussion }) {
         >
           <MenuActionItem
             onClick={toggleDiscardModal}
-            testId={createTestId("discard-draft", discussion.title!)}
+            testId={createTestId("discard-draft", discussion.title)}
             icon={IconTrash}
             danger
           >
-            Discard draft
+            {t("Discard draft")}
           </MenuActionItem>
         </Menu>
       </div>
@@ -211,7 +210,9 @@ function DiscussionDraftOptions({ discussion }: { discussion: Discussion }) {
       <DiscardDiscussionDraftModal
         isOpen={showDiscardModal}
         onClose={toggleDiscardModal}
-        onDiscard={() => archive({ id: discussion.id })}
+        onDiscard={async () => {
+          await archive({ id: discussion.id });
+        }}
         onSuccess={() => navigate(paths.discussionDraftsPath(space.id), { replace: true })}
       />
     </>

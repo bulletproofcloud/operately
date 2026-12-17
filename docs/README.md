@@ -5,3 +5,4 @@
 - [MCP Connections](mcp-connections.md)
 - [SMTP Configuration](smtp-configuration.md)
 - [OIDC Single Sign-On](oidc-sso.md)
+- [Internationalization](internationalization.md)

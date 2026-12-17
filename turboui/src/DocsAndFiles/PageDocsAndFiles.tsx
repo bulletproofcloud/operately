@@ -1,4 +1,6 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react";
+import { ContentListState } from "../ContentListState";
 
 import {
   AddFileWidget,
@@ -36,7 +38,7 @@ import type { FormattedTimePreferences } from "../FormattedTime";
 import type { SharedListPageProps } from "../ResourceHubPage/SharedListPage";
 import type { ResourceHubSearchProps } from "../ResourceHubPage/types";
 import { nodeDisplayInsertedAt } from "../utils/drafts";
-import { plurarize } from "../utils/plurarize";
+import { tn } from "../i18n";
 import { truncate } from "../utils/strings";
 
 export interface PageDocsAndFiles {
@@ -46,7 +48,6 @@ export interface PageDocsAndFiles {
   drafts: {
     nodes: ResourceHubNode[];
     draftsPath: string;
-    getDraftEditPath: (node: ResourceHubNode) => string | undefined;
   };
   newFileModals: NewFileModalsContextValue;
   addFileWidgetProps: Pick<AddFileWidgetProps, "subscriptions" | "richTextHandlers" | "formatFileSize" | "onUpload">;
@@ -58,14 +59,32 @@ export interface PageDocsAndFiles {
 export function PageDocsAndFilesTab({
   docsAndFiles,
   formattedTimePreferences,
+  loading,
+  error,
+  onRetry,
 }: {
-  docsAndFiles: PageDocsAndFiles;
+  docsAndFiles?: PageDocsAndFiles;
   formattedTimePreferences: FormattedTimePreferences;
+  loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <NewFileModalsProvider value={docsAndFiles.newFileModals}>
-      <PageDocsAndFilesTabContent docsAndFiles={docsAndFiles} formattedTimePreferences={formattedTimePreferences} />
-    </NewFileModalsProvider>
+    <div className={docsAndFiles ? undefined : "p-4 max-w-6xl mx-auto my-6"}>
+      {!docsAndFiles && <h2 className="text-xl font-semibold tracking-tight mb-4">{t("Docs & Files")}</h2>}
+
+      <ContentListState name="docs-and-files" loading={loading} error={error} onRetry={onRetry}>
+        {docsAndFiles && (
+          <NewFileModalsProvider value={docsAndFiles.newFileModals}>
+            <PageDocsAndFilesTabContent
+              docsAndFiles={docsAndFiles}
+              formattedTimePreferences={formattedTimePreferences}
+            />
+          </NewFileModalsProvider>
+        )}
+      </ContentListState>
+    </div>
   );
 }
 
@@ -76,20 +95,21 @@ function PageDocsAndFilesTabContent({
   docsAndFiles: PageDocsAndFiles;
   formattedTimePreferences: FormattedTimePreferences;
 }) {
+  const { t } = useTranslation();
   const { filesSelected, navigateToNewDocument, navigateToNewLink, selectFiles, toggleShowAddFolder } =
     useNewFileModalsContext();
   const searchState = useResourceHubSearch(docsAndFiles.search);
   const displayedNodes = searchState.isActive ? searchState.results : docsAndFiles.nodesListProps.nodes;
   const items = React.useMemo(
     () => displayedNodes.flatMap((node) => mapNodeToItem(node, docsAndFiles)),
-    [displayedNodes, docsAndFiles],
+    [displayedNodes, docsAndFiles, t],
   );
   const draftPrompt = React.useMemo(() => buildDraftPrompt(docsAndFiles), [docsAndFiles]);
   return (
     <ResourceHubNodesListProvider value={docsAndFiles.nodesListProps.listContext}>
       <FileDragAndDropArea onFilesDropped={docsAndFiles.newFileModals.setFiles}>
         <DocsAndFilesTab
-          title={docsAndFiles.resourceHub.name ?? "Documents & Files"}
+          title={docsAndFiles.resourceHub.name ?? t("Documents & Files")}
           items={items}
           draftPrompt={draftPrompt}
           emptyStateKind="resourceHub"
@@ -116,19 +136,8 @@ function PageDocsAndFilesTabContent({
   );
 }
 
-function buildDraftPrompt(docsAndFiles: PageDocsAndFiles): DocsAndFiles.DraftPrompt | null {
-  if (docsAndFiles.drafts.nodes.length < 1) return null;
-
-  const firstDraft = docsAndFiles.drafts.nodes[0];
-  const link =
-    docsAndFiles.drafts.nodes.length === 1 && firstDraft
-      ? docsAndFiles.drafts.getDraftEditPath(firstDraft) || docsAndFiles.nodesListProps.getNodePath(firstDraft)
-      : docsAndFiles.drafts.draftsPath;
-
-  return {
-    count: docsAndFiles.drafts.nodes.length,
-    link,
-  };
+function buildDraftPrompt(docsAndFiles: PageDocsAndFiles): DocsAndFiles.DraftPrompt {
+  return { count: docsAndFiles.drafts.nodes.length, link: docsAndFiles.drafts.draftsPath };
 }
 
 function mapNodeToItem(node: ResourceHubNode, docsAndFiles: PageDocsAndFiles): DocsAndFiles.Item[] {
@@ -161,7 +170,7 @@ function buildNodeDetails(node: ResourceHubNode, docsAndFiles: PageDocsAndFiles)
 
     if (childrenCount === null) return [];
 
-    return [plurarize(childrenCount, "item", "items")];
+    return [tn("1 item", "{{count}} items", childrenCount)];
   }
 
   return [buildFileSize(node, docsAndFiles), buildContentSnippet(node)].filter((detail): detail is string =>

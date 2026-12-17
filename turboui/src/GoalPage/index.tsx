@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 import type { Checklist } from "../Checklist";
 import type { GoalTargetList } from "../GoalTargetList";
@@ -19,7 +20,7 @@ import { DeleteModal } from "./DeleteModal";
 import { Discussions } from "./Discussions";
 import { Overview } from "./Overview";
 import { PageHeader } from "./PageHeader";
-import { RichEditorHandlers } from "../RichEditor/useEditor";
+import { RichTextHandlers, RichTextJSON } from "../RichContent/types";
 import { StatusBanner } from "../ProjectPageLayout/StatusBanner";
 import { GoalPermissions } from "./types";
 import type { FormattedTimePreferences } from "../FormattedTime";
@@ -86,6 +87,7 @@ export namespace GoalPage {
     status: BadgeStatus;
     state?: "draft" | "scheduled" | "published" | null;
     scheduledAt?: string | null;
+    acknowledgedAt?: string | null;
   }
 
   export interface Discussion {
@@ -99,6 +101,7 @@ export namespace GoalPage {
   }
 
   interface CommonProps {
+    preview?: boolean;
     closeLink: string;
     reopenLink: string;
     newCheckInLink: string;
@@ -130,12 +133,25 @@ export namespace GoalPage {
     relatedWorkItems: MiniWorkMap.WorkItem[];
     checkIns: CheckIn[];
     discussions: Discussion[];
+    checkInsLoading?: boolean;
+    checkInsError?: boolean;
+    onRetryCheckIns?: () => void;
+    discussionsLoading?: boolean;
+    discussionsError?: boolean;
+    onRetryDiscussions?: () => void;
+    relatedWorkLoading?: boolean;
+    relatedWorkError?: boolean;
+    onRetryRelatedWork?: () => void;
     childrenCount: {
       checkInsCount: number;
       discussionsCount: number;
       docsAndFilesCount: number;
     };
     docsAndFiles?: PageDocsAndFiles;
+    docsAndFilesAvailable?: boolean;
+    docsAndFilesLoading?: boolean;
+    docsAndFilesError?: boolean;
+    onRetryDocsAndFiles?: () => void;
     currentUser?: Person | null;
     status: BadgeStatus;
     state: "active" | "closed";
@@ -152,7 +168,7 @@ export namespace GoalPage {
     championSearch: PersonField.SearchData;
     reviewerSearch: PersonField.SearchData;
 
-    description: string;
+    description: RichTextJSON | string | null;
     onDescriptionChange: (description: string | null) => Promise<boolean>;
 
     addTarget: GoalTargetList.AddTargetFn;
@@ -175,7 +191,7 @@ export namespace GoalPage {
     moveModealOpen?: boolean;
 
     // Rich text support
-    richTextHandlers: RichEditorHandlers;
+    richTextHandlers: RichTextHandlers;
     localDraftKeyBase?: string;
     formattedTimePreferences: FormattedTimePreferences;
   }
@@ -213,33 +229,41 @@ function useGoalPageState(props: GoalPage.Props): GoalPage.State {
 }
 
 export function GoalPage(props: GoalPage.Props) {
+  const { t } = useTranslation();
   const state = useGoalPageState(props);
 
   const tabs = useTabs("overview", [
-    { id: "overview", label: "Overview", icon: <IconClipboardText size={14} /> },
-    { id: "check-ins", label: "Check-Ins", icon: <IconMessage size={14} />, count: props.childrenCount.checkInsCount },
+    { id: "overview", label: t("Overview"), icon: <IconClipboardText size={14} /> },
+    {
+      id: "check-ins",
+      label: t("Check-Ins"),
+      icon: <IconMessage size={14} />,
+      count: props.childrenCount.checkInsCount,
+    },
     {
       id: "discussions",
-      label: "Discussions",
+      label: t("Discussions"),
       icon: <IconMessages size={14} />,
       count: props.childrenCount.discussionsCount,
     },
     {
       id: "docs-and-files",
-      label: "Docs & Files",
+      label: t("Docs & Files"),
       icon: <IconClipboardText size={14} />,
       count: props.childrenCount.docsAndFilesCount,
-      hidden: !state.docsAndFiles,
+      hidden: !state.docsAndFiles && !state.docsAndFilesAvailable,
     },
-    { id: "activity", label: "Activity", icon: <IconLogs size={14} /> },
+    { id: "activity", label: t("Activity"), icon: <IconLogs size={14} /> },
   ]);
-  const activeTab = !state.docsAndFiles && tabs.active === "docs-and-files" ? "overview" : tabs.active;
+  const activeTab =
+    !state.docsAndFiles && !state.docsAndFilesAvailable && tabs.active === "docs-and-files" ? "overview" : tabs.active;
 
   return (
     <>
       <PageNew title={[state.goalName]} size="fullwidth" testId="goal-page">
         <PageHeader {...state} />
         <StatusBanner
+          formattedTimePreferences={state.formattedTimePreferences}
           state={state.state === "closed" ? "closed" : null}
           closedAt={state.closedAt}
           reopenLink={state.reopenLink}
@@ -252,10 +276,13 @@ export function GoalPage(props: GoalPage.Props) {
           {activeTab === "overview" && <Overview {...state} />}
           {activeTab === "check-ins" && <CheckIns {...state} />}
           {activeTab === "discussions" && <Discussions {...state} />}
-          {activeTab === "docs-and-files" && state.docsAndFiles && (
+          {activeTab === "docs-and-files" && (
             <PageDocsAndFilesTab
               docsAndFiles={state.docsAndFiles}
               formattedTimePreferences={state.formattedTimePreferences}
+              loading={state.docsAndFilesLoading}
+              error={state.docsAndFilesError}
+              onRetry={state.onRetryDocsAndFiles}
             />
           )}
           {activeTab === "activity" && <Activity {...state} />}

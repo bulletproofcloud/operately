@@ -1,5 +1,8 @@
+import { useEmbedding, useEmbeddedOverlay } from "../Embedding";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { translationText } from "../i18n";
 
 import { IconX } from "../icons";
 
@@ -61,14 +64,20 @@ export function Modal({
   contentPadding = "p-6",
   testId,
 }: ModalProps) {
+  const { t } = useTranslation();
+  const titleId = React.useId();
   const [mounted, setMounted] = useState(false);
+
+  const embedding = useEmbedding();
+  const overlayRef = React.useRef<HTMLDivElement>(null);
+  useEmbeddedOverlay(mounted && isOpen, onClose, overlayRef);
 
   // Handle mounting the modal in the DOM
   useEffect(() => {
     setMounted(true);
 
     // Disable body scroll when modal is open
-    if (isOpen) {
+    if (isOpen && !embedding) {
       document.body.style.overflow = "hidden";
 
       // Handle ESC key to close the modal
@@ -86,7 +95,7 @@ export function Modal({
       };
     }
     return;
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, embedding]);
 
   // Only close when the backdrop itself is clicked, not when clicks bubble from modal content.
   // Stopping propagation on the content would break Radix popovers (e.g. TimePicker) that
@@ -112,10 +121,12 @@ export function Modal({
 
   const modalContent = (
     <div
+      ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
       onClick={handleBackdropClick}
       aria-modal="true"
       role="dialog"
+      aria-labelledby={title ? titleId : undefined}
       data-test-id={testId}
     >
       <div
@@ -123,11 +134,13 @@ export function Modal({
       >
         {title && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-surface-outline">
-            <h2 className="text-lg font-semibold text-content-accent">{title}</h2>
+            <h2 id={titleId} className="text-lg font-semibold text-content-accent">
+              {title}
+            </h2>
             <button
               onClick={onClose}
               className="text-content-subtle hover:text-content-base transition-colors p-1 rounded-full hover:bg-surface-highlight"
-              aria-label="Close"
+              aria-label={translationText(t("Close"))}
             >
               <IconX size={20} />
             </button>
@@ -140,7 +153,7 @@ export function Modal({
   );
 
   // Use a portal to render the modal at the end of the document body
-  return createPortal(modalContent, document.body);
+  return createPortal(modalContent, embedding?.portalContainer ?? document.body);
 }
 
 export default Modal;

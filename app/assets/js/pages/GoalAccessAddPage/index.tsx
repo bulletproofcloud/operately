@@ -1,10 +1,12 @@
+import { Trans } from "turboui";
+import { useTranslation } from "react-i18next";
 import * as Pages from "@/components/Pages";
 import * as Paper from "@/components/PaperContainer";
 import * as People from "@/models/people";
 import * as Goals from "@/models/goals";
 import * as React from "react";
 
-import Api from "@/api";
+import { loader, useLoadedData } from "./loader";
 import { Forms, IconPlus, IconX, SecondaryButton } from "turboui";
 import { PERMISSIONS_LIST, PermissionLevels } from "@/features/Permissions";
 
@@ -14,24 +16,6 @@ import { createTestId } from "@/utils/testid";
 import { useNavigate } from "react-router";
 
 export default { name: "GoalAccessAddPage", loader, Page } as PageModule;
-
-interface LoaderResult {
-  goal: Goals.Goal;
-  accessMembers: People.Person[];
-}
-
-async function loader({ params }): Promise<LoaderResult> {
-  const [goal, accessMembers] = await Promise.all([
-    Goals.getGoal({
-      id: params.goalId,
-      includeChampion: true,
-      includeReviewer: true,
-    }).then((res) => res.goal),
-    Api.goals.listAccessMembers({ goalId: params.goalId }).then((res) => res.people ?? []),
-  ]);
-
-  return { goal, accessMembers };
-}
 
 interface MemberField {
   key: number;
@@ -48,19 +32,20 @@ function newMember() {
 }
 
 function Page() {
-  const { goal, accessMembers } = Pages.useLoadedData<LoaderResult>();
+  const { t } = useTranslation();
+  const { goal, accessMembers } = useLoadedData();
   const paths = usePaths();
-  const goalName = goal.name ?? "Goal";
+  const goalName = goal.name ?? t("Goal");
   const backPath = paths.goalAccessManagementPath(goal.id);
   const navigate = useNavigate();
-  const [add] = Api.goals.useCreateAccessMembers();
+  const add = Goals.useCreateGoalAccessMembers();
 
   const form = Forms.useForm({
     fields: {
       members: [newMember()],
     },
     submit: async () => {
-      await add({
+      await add.mutateAsync({
         goalId: goal.id,
         members: uniqueMemberList(form.values.members, accessMembers),
       });
@@ -70,15 +55,17 @@ function Page() {
   });
 
   return (
-    <Pages.Page title={["Add people", goalName]} testId="goal-access-add-page">
+    <Pages.Page title={[t("Add people"), goalName]} testId="goal-access-add-page">
       <Paper.Root size="small">
-        <Paper.NavigateBack to={backPath} title="Back to Team & Access" />
-        <div className="text-2xl font-extrabold mb-4 text-center">Add people to {goalName}</div>
+        <Paper.NavigateBack to={backPath} title={t("Back to Team & Access")} />
+        <div className="text-2xl font-extrabold mb-4 text-center">
+          <Trans i18nKey="Add people to {{goalName}}" values={{ goalName: goalName }} />
+        </div>
 
         <Forms.Form form={form}>
           <Members accessMembers={accessMembers} />
 
-          <Forms.Submit saveText="Add people" layout="centered" buttonSize="base" submitOnEnter={false} />
+          <Forms.Submit saveText={t("Add people")} layout="centered" buttonSize="base" submitOnEnter={false} />
         </Forms.Form>
       </Paper.Root>
     </Pages.Page>
@@ -118,12 +105,13 @@ function Member({
   index: number;
   exclude: People.Person[];
 }) {
+  const { t } = useTranslation();
   return (
     <div data-test-id={`member-${index}`}>
       <Paper.Body>
         <Forms.FieldGroup layout="horizontal">
-          <Forms.SelectPerson field={field + ".personId"} label="Person" searchFn={search} exclude={exclude} />
-          <Forms.SelectBox field={field + ".accessLevel"} label="Access Level" options={PERMISSIONS_LIST} />
+          <Forms.SelectPerson field={field + ".personId"} label={t("Person")} searchFn={search} exclude={exclude} />
+          <Forms.SelectBox field={field + ".accessLevel"} label={t("Access Level")} options={PERMISSIONS_LIST} />
         </Forms.FieldGroup>
 
         <RemoveMemberButton index={index} />

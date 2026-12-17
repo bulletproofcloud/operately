@@ -1,27 +1,50 @@
+import { useTaskList } from "@/models/richContent/taskListLifecycle";
+import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import * as People from "@/models/people";
+import * as Tasks from "@/models/tasks";
 
-import { Feed, useItemsQuery } from "@/features/Feed";
+import { Feed, useFeedItemsQuery } from "@/features/Feed";
 import { PageModule } from "@/routes/types";
 import { assertPresentOr404 } from "@/utils/assertions";
-import { ProfilePage } from "turboui";
+import { ProfilePage, WorkMap } from "turboui";
 
 import { loader, useLoadedData } from "./loader";
 
 import { compareIds, usePaths } from "@/routes/paths";
 import { convertToWorkMapItems } from "../../models/workMap";
-import { useMe, useMentionedPersonLookupFn } from "@/contexts/CurrentCompanyContext";
+import { useMe } from "@/contexts/CurrentCompanyContext";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
 
 export default { name: "ProfilePage", loader, Page } as PageModule;
 
 function Page() {
+  const { t } = useTranslation();
   const paths = usePaths();
   const me = useMe();
-  const mentionedPersonLookup = useMentionedPersonLookupFn();
+  const { mentionedPersonLookup } = useRichEditorHandlers();
   const formattedTimePreferences = useFormattedTimePreferences();
-  const { person, workMap, reviewerWorkMap } = useLoadedData();
+  const { person, workMap, reviewerWorkMap, taskOrdering } = useLoadedData();
+  const taskOrderingMutation = People.useUpdateTaskOrdering();
+  const updateTaskStatus = Tasks.useUpdateTaskStatus();
+
+  const onTaskStatusChange: WorkMap.TaskStatusChangeFn = async (task, status) => {
+    await updateTaskStatus.mutateAsync({
+      taskId: task.id,
+      type: task.project ? "project" : "space",
+      status: Tasks.serializeTaskStatus(status),
+    });
+  };
+
+  const isOwnProfile = compareIds(me?.id, person.id);
+  const taskList = useTaskList({
+    resourceType: "person",
+    resourceId: person.id,
+    field: "description",
+    canEdit: compareIds(me?.id, person.id) && canEditProfile(person),
+  });
 
   const parsedPerson = People.parsePersonForTurboUi(paths, person);
   const viewer = People.parsePersonForTurboUi(paths, me) || null;
@@ -30,7 +53,7 @@ function Page() {
   assertPresentOr404(parsedPerson);
 
   const props = {
-    title: [person.fullName, "Profile"],
+    title: [person.fullName, t("Profile")],
 
     viewer,
     person: parsedPerson,
@@ -40,13 +63,18 @@ function Page() {
 
     workMap: convertToWorkMapItems(paths, workMap),
     reviewerWorkMap: convertToWorkMapItems(paths, reviewerWorkMap),
+    taskOrdering: isOwnProfile ? taskOrdering : [],
+    onTaskOrderingChange: taskOrderingMutation.save,
+    taskOrderingSaving: taskOrderingMutation.isPending,
+    onTaskStatusChange,
 
-    canEditProfile: canEditProfile(person, me),
+    canEditProfile: canEditProfile(person),
     editProfilePath: paths.profileEditPath(person.id),
 
     activityFeed: <ActivityFeed personId={person.id} />,
     aboutMe: person.description,
     mentionedPersonLookup,
+    taskList,
     formattedTimePreferences,
   };
 
@@ -54,14 +82,15 @@ function Page() {
 }
 
 function ActivityFeed({ personId }: { personId: string }) {
-  const { data, loading, error } = useItemsQuery("person", personId);
+  const { t } = useTranslation();
+  const { data, loading, error, pagination } = useFeedItemsQuery("person", personId);
 
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>Error</div>;
+  if (loading) return <div>{t("Loading...")}</div>;
+  if (error) return <div>{t("Error")}</div>;
 
-  return <Feed items={data?.activities || []} testId="profile-feed" page="profile" />;
+  return <Feed pagination={pagination} items={data?.activities || []} testId="profile-feed" page="profile" />;
 }
 
-function canEditProfile(person: People.Person, me?: People.Person | null) {
-  return !!person.permissions?.canEditProfile || compareIds(me?.id, person.id);
+function canEditProfile(person: People.Person) {
+  return person.permissions?.canEditProfile ?? false;
 }

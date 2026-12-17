@@ -14,7 +14,7 @@ import {
   CANCELED_STATUS,
 } from "../TaskBoard/tests/mockData";
 import { usePersonFieldSearch } from "../utils/storybook/usePersonFieldSearch";
-import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
+import { createMockRichTextHandlers } from "../utils/storybook/richEditor";
 import { useMockSubscriptions } from "../utils/storybook/subscriptions";
 import { useMockTaskBoardActions } from "../utils/storybook/tasks";
 import { defaultFormattedTimePreferences } from "../utils/storybook/formattedTime";
@@ -97,6 +97,7 @@ const buildTaskPageProps = (
   subscriptions: TaskPage.Props["subscriptions"],
   opts: {
     timelineItems: TimelineItemType[];
+    boardArchived?: boolean;
     currentUser: NonNullable<TaskPage.ContentProps["currentUser"]>;
     onAddComment: (taskId: string, content: any) => void;
     onEditComment: (taskId: string, commentId: string, content: any) => void;
@@ -150,6 +151,7 @@ const buildTaskPageProps = (
     assigneePersonSearch: ctx.assigneePersonSearch!,
     richTextHandlers: ctx.richTextHandlers!,
     canEdit: true,
+    boardArchived: opts.boardArchived,
     timelineItems: opts.timelineItems,
     currentUser: opts.currentUser,
     canComment: true,
@@ -164,11 +166,12 @@ const buildTaskPageProps = (
 };
 
 export const Default: Story = {
-  render: () => {
+  render: (args: SpaceKanbanPage.Props) => {
+    const statuses = args.statuses ?? STATUSES;
     const milestone = mockMilestones.q2Release;
     if (!milestone) return <div>Missing mock milestone data</div>;
 
-    const initialTasks = filterTasksByMilestone(mockTasks("space"), milestone).map((task) => ({
+    const initialTasks = (args.tasks ?? filterTasksByMilestone(mockTasks("space"), milestone)).map((task) => ({
       ...task,
       description: normalizeRichText(task.description),
     }));
@@ -186,7 +189,7 @@ export const Default: Story = {
     const taskActions = useMockTaskBoardActions({
       tasks,
       setTasks,
-      statuses: STATUSES,
+      statuses,
       subscriptions,
       currentUser,
     });
@@ -285,17 +288,19 @@ export const Default: Story = {
     );
 
     return (
-      <div className="min-h-[800px] py-[4.5rem] px-2 bg-surface-base">
+      <div className="relative h-screen bg-surface-base">
         <SpaceKanbanPage
-          canEdit={false}
+          canEdit={args.canEdit ?? false}
+          board={args.board ?? { name: "Tasks", archivedAt: null }}
           space={space}
           navigation={[{ to: "/spaces/demo-space", label: "Demo Space" }]}
           tasks={tasks}
-          statuses={STATUSES}
+          statuses={statuses}
           kanbanState={taskActions.kanbanState}
           getTaskPageProps={(taskId, ctx) =>
             buildTaskPageProps(taskId, ctx, subscriptions, {
               timelineItems: timelineByTaskId[taskId] ?? [],
+              boardArchived: Boolean(args.board?.archivedAt),
               currentUser,
               onAddComment,
               onEditComment,
@@ -305,7 +310,7 @@ export const Default: Story = {
             })
           }
           assigneePersonSearch={assigneeSearch}
-          richTextHandlers={createMockRichEditorHandlers()}
+          richTextHandlers={createMockRichTextHandlers()}
           onTaskCreate={taskActions.onTaskCreate}
           onTaskNameChange={taskActions.onTaskNameChange}
           onTaskAssigneeChange={taskActions.onTaskAssigneeChange}
@@ -334,7 +339,7 @@ export const Default: Story = {
               (event.updatedKanbanState[status] ?? []).forEach((id) => nextIdsInOrder.push(id));
             });
 
-            const statusOption = STATUSES.find((s) => s.value === event.to.status) ?? null;
+            const statusOption = statuses.find((s) => s.value === event.to.status) ?? null;
 
             setTasks((prev) => {
               const byId = new Map(prev.map((t) => [t.id, t] as const));
@@ -356,6 +361,16 @@ export const Default: Story = {
       </div>
     );
   },
+};
+
+export const Empty: Story = {
+  ...Default,
+  args: { tasks: [] },
+};
+
+export const OnlyOpenStatuses: Story = {
+  ...Default,
+  args: { tasks: [], statuses: [PENDING_STATUS, IN_PROGRESS_STATUS] },
 };
 
 export const WithStatusManagement: Story = {
@@ -481,8 +496,9 @@ export const WithStatusManagement: Story = {
     );
 
     return (
-      <div className="min-h-[800px] py-[4.5rem] px-2 bg-surface-base">
+      <div className="relative h-screen bg-surface-base">
         <SpaceKanbanPage
+          board={{ name: "Tasks", archivedAt: null }}
           space={space}
           navigation={[{ to: "/spaces/demo-space", label: "Demo Space" }]}
           tasks={tasks}
@@ -501,7 +517,7 @@ export const WithStatusManagement: Story = {
           }
           assigneePersonSearch={assigneeSearch}
           canEdit
-          richTextHandlers={createMockRichEditorHandlers()}
+          richTextHandlers={createMockRichTextHandlers()}
           onTaskNameChange={taskActions.onTaskNameChange}
           onStatusesChange={(data) => {
             const nextStatuses = data.nextStatuses;
@@ -556,4 +572,9 @@ export const WithStatusManagement: Story = {
       </div>
     );
   },
+};
+
+export const Archived: Story = {
+  ...Default,
+  args: { canEdit: true, board: { name: "Past launches", archivedAt: "2026-11-01T00:00:00Z" } },
 };

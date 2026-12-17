@@ -1,7 +1,7 @@
 import type { StatusSelector } from "../../StatusSelector";
 import type { TaskBoard } from "../components";
 import type { TaskBoardProps } from "../types";
-import type { RichEditorHandlers } from "../../RichEditor/useEditor";
+import type { RichTextHandlers } from "../../RichContent/types";
 import type { TaskPage } from "../../TaskPage";
 import type { TemplateProjectPage } from "../../TemplateProjectPage";
 import type { PersonField } from "../../PersonField";
@@ -9,12 +9,20 @@ import type { ProjectField } from "../../ProjectField";
 import type { SpaceField } from "../../SpaceField";
 import type { FormattedTimePreferences } from "../../FormattedTime";
 import type { ReactNode } from "react";
+import type { ColumnColorsPreference } from "../columnColors";
 
 export type KanbanStatus = string;
 
 export type KanbanState = Record<KanbanStatus, string[]>;
 
+export interface TaskArchiveView {
+  archived: boolean;
+  onChange: (archived: boolean) => void;
+}
+
 export interface KanbanToolbarContext {
+  archiveView?: TaskArchiveView;
+  columnColors: ColumnColorsPreference;
   closedStatuses: {
     count: number;
     visible: boolean;
@@ -46,7 +54,7 @@ export interface TemplateTaskSlideInContext {
     destinationIndex: number,
   ) => void | boolean | Promise<void | boolean>;
   personSearch?: PersonField.SearchData;
-  richTextHandlers?: RichEditorHandlers;
+  richTextHandlers?: RichTextHandlers;
   canEdit?: boolean;
   formattedTimePreferences?: FormattedTimePreferences;
 }
@@ -70,12 +78,15 @@ export interface TaskSlideInContext {
   milestones?: TaskBoard.Milestone[];
   onMilestoneSearch?: (query: string) => Promise<void>;
   assigneePersonSearch?: TaskBoardProps["assigneePersonSearch"];
-  richTextHandlers?: RichEditorHandlers;
+  richTextHandlers?: RichTextHandlers;
 }
 
 export interface KanbanBoardProps {
+  onTaskArchiveChange?: TaskBoardProps["onTaskArchiveChange"];
   milestone?: TaskBoard.Milestone;
   tasks: TaskBoard.Task[];
+  /** All tasks in the project or space, before filtering. */
+  statusUsageTasks?: TaskBoard.Task[];
   statuses: StatusSelector.StatusOption[];
   kanbanState: KanbanState;
   canEdit: boolean;
@@ -106,9 +117,13 @@ export interface KanbanBoardProps {
   milestones?: TaskBoard.Milestone[];
   onMilestoneSearch?: (query: string) => Promise<void>;
   assigneePersonSearch?: TaskBoardProps["assigneePersonSearch"];
-  richTextHandlers?: RichEditorHandlers;
+  richTextHandlers?: RichTextHandlers;
   getTaskPageProps: GetTaskPageProps;
   unstyled?: boolean;
+  /** Fill a height-constrained parent instead of using viewport-based board sizing. */
+  fillHeight?: boolean;
+  /** Place board actions in a page header instead of the default toolbar. */
+  renderHeader?: (actions: ReactNode) => ReactNode;
   toolbarLeading?: ReactNode;
   toolbarActions?: ReactNode | ((context: KanbanToolbarContext) => ReactNode);
 }

@@ -71,7 +71,7 @@ const defaultProjectAccessLevels: PrivacyField.AccessLevels = {
   space: "view",
 };
 import { asRichText } from "../utils/storybook/richContent";
-import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
+import { createMockRichTextHandlers } from "../utils/storybook/richEditor";
 import { defaultFormattedTimePreferences } from "../utils/storybook/formattedTime";
 import { useMockSubscriptions } from "../utils/storybook/subscriptions";
 import {
@@ -90,7 +90,9 @@ function ProjectPageHarness({
   includeQuicktimeFile = false,
   initialEntry = "/projects/project-1",
   search,
+  completeMilestoneModal,
 }: {
+  completeMilestoneModal?: ProjectPage.Props["completeMilestoneModal"];
   includeDocsAndFiles?: boolean;
   includeQuicktimeFile?: boolean;
   initialEntry?: string;
@@ -214,7 +216,6 @@ function ProjectPageHarness({
             }),
           ],
           draftsPath: `/resource-hubs/${resourceHub.id}/drafts`,
-          getDraftEditPath: (node) => `/resource-hubs/documents/${node.document?.id}/edit`,
         },
         newFileModals: sharedProps.newFileModals,
         addFileWidgetProps: sharedProps.addFileWidgetProps,
@@ -273,6 +274,7 @@ function ProjectPageHarness({
         onMilestoneUpdate={() => undefined}
         onMilestoneReorder={async () => undefined}
         onMilestoneSearch={async () => undefined}
+        completeMilestoneModal={completeMilestoneModal}
         assigneePersonSearch={{} as any}
         statuses={[]}
         onSaveCustomStatuses={() => undefined}
@@ -282,7 +284,7 @@ function ProjectPageHarness({
         checkIns={[]}
         discussions={[]}
         currentUser={null}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         onTaskDescriptionChange={async () => true}
         getTaskPageProps={() => ({}) as any}
         subscriptions={subscriptions}
@@ -294,6 +296,31 @@ function ProjectPageHarness({
 }
 
 describe("ProjectPage", () => {
+  test("renders the milestone completion modal and forwards completion and close callbacks", async () => {
+    const onComplete = jest.fn().mockResolvedValue(true);
+    const onClose = jest.fn();
+    render(
+      <ProjectPageHarness
+        completeMilestoneModal={{
+          isOpen: true,
+          milestoneName: "Launch",
+          openTaskCount: 1,
+          closedStatuses: [],
+          onComplete,
+          onClose,
+        }}
+      />,
+    );
+
+    expect(document.querySelector('[data-test-id="complete-milestone-modal"]')).toBeInTheDocument();
+    const form = document.querySelector('[data-test-id="complete-milestone-form"]');
+    if (!form) throw new Error("Milestone completion form is missing");
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith({ action: "move_to_no_milestone" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   test("hides the docs and files tab when project docs are unavailable", () => {
     render(<ProjectPageHarness />);
 
@@ -315,7 +342,7 @@ describe("ProjectPage", () => {
   test("renders the shared resource hub content in the docs and files tab", () => {
     render(<ProjectPageHarness includeDocsAndFiles initialEntry="/projects/project-1?tab=docs-and-files" />);
 
-    expect(screen.getByText("Continue writing your draft document...")).toBeInTheDocument();
+    expect(screen.getByText("Your drafts (1)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sort by Name" })).toBeInTheDocument();
     expect(screen.getByText("Quarterly Plan")).toBeInTheDocument();
     expect(screen.getByText("Roadmap Screenshot")).toBeInTheDocument();
@@ -372,6 +399,6 @@ describe("ProjectPage", () => {
     render(<ProjectPageHarness initialEntry="/projects/project-1?tab=docs-and-files" />);
 
     expect(screen.getByText("Description")).toBeInTheDocument();
-    expect(screen.queryByText("Continue writing your draft document...")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your drafts (1)")).not.toBeInTheDocument();
   });
 });

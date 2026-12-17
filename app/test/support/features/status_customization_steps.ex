@@ -30,10 +30,25 @@ defmodule Operately.Support.Features.StatusCustomizationSteps do
     |> UI.assert_has(testid: "tasks-board")
   end
 
-  step :visit_milestone_kanban, ctx do
+  step :visit_project_kanban, ctx do
     ctx
-    |> UI.visit(Paths.project_milestone_kanban_path(ctx.company, ctx.milestone))
-    |> UI.assert_text(ctx.milestone.title)
+    |> UI.visit(Paths.project_path(ctx.company, ctx.project))
+    |> UI.click(testid: "tab-tasks")
+    |> switch_to_board_view()
+  end
+
+  step :switch_to_board_view, ctx do
+    ctx
+    |> UI.click(testid: "display-menu-trigger")
+    |> UI.click(testid: "display-menu-option-board")
+    |> UI.assert_has(testid: "kanban-board")
+  end
+
+  step :switch_to_list_view, ctx do
+    ctx
+    |> UI.click(testid: "display-menu-trigger")
+    |> UI.click(testid: "display-menu-option-list")
+    |> UI.assert_has(testid: "tasks-board")
   end
 
   step :open_manage_statuses, ctx do
@@ -68,7 +83,7 @@ defmodule Operately.Support.Features.StatusCustomizationSteps do
 
   step :select_replacement_for_deleted_status, ctx, deleted_label: deleted_label, replacement_value: replacement_value do
     project = reload_project(ctx)
-    deleted_status = Enum.find(project.task_statuses, &(&1.label == deleted_label))
+    deleted_status = Enum.find(project.task_board.task_statuses, &(&1.label == deleted_label))
 
     assert deleted_status, "Expected to find status #{deleted_label} but none matched"
 
@@ -90,7 +105,7 @@ defmodule Operately.Support.Features.StatusCustomizationSteps do
   end
 
   step :assert_status_absent, ctx, label: label do
-    project = wait_until_project(ctx, fn project -> !Enum.any?(project.task_statuses, &(&1.label == label)) end)
+    project = wait_until_project(ctx, fn project -> !Enum.any?(project.task_board.task_statuses, &(&1.label == label)) end)
 
     Map.put(ctx, :project, project)
   end
@@ -188,15 +203,16 @@ defmodule Operately.Support.Features.StatusCustomizationSteps do
 
   defp reload_project(ctx) do
     Operately.Repo.get!(Operately.Projects.Project, ctx.project.id)
+    |> Operately.Repo.preload(:task_board)
   end
 
   defp assert_status(ctx, label, color) do
     project =
       wait_until_project(ctx, fn project ->
-        Enum.any?(project.task_statuses, &(&1.label == label && (is_nil(color) || &1.color == color)))
+        Enum.any?(project.task_board.task_statuses, &(&1.label == label && (is_nil(color) || &1.color == color)))
       end)
 
-    status = Enum.find(project.task_statuses, &(&1.label == label))
+    status = Enum.find(project.task_board.task_statuses, &(&1.label == label))
     assert status, "Expected to find status #{label} but none matched"
     if color, do: assert(status.color == color)
 

@@ -23,6 +23,8 @@ defmodule Operately.Operations.ResourceHubDocumentEditingTest do
 
   test "stores the document title on the document, not the node", ctx do
     document = create_document(ctx, true, [])
+    topic = "api:document_updated:#{document.id}"
+    OperatelyWeb.Endpoint.subscribe(topic)
 
     {:ok, document} = Operately.Operations.ResourceHubDocumentEditing.run(ctx.creator, document, @attrs)
 
@@ -30,16 +32,20 @@ defmodule Operately.Operations.ResourceHubDocumentEditingTest do
 
     assert document.name == "new name"
     assert document.node.name == nil
+    assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "event", payload: %{}}
   end
 
   test "editing a draft does not create an activity", ctx do
     document = create_document(ctx, true, [], post_as_draft: true)
+    topic = "api:document_updated:#{document.id}"
+    OperatelyWeb.Endpoint.subscribe(topic)
 
     {:ok, updated} =
       Operately.Operations.ResourceHubDocumentEditing.run(ctx.creator, document, @attrs)
 
     assert updated.name == "new name"
     assert updated.state == :draft
+    assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "event", payload: %{}}
 
     refute Repo.exists?(
              from(a in Operately.Activities.Activity,
@@ -66,7 +72,7 @@ defmodule Operately.Operations.ResourceHubDocumentEditingTest do
     activity = get_activity(document, @action)
 
     assert notifications_count(action: @action) == 0
-    perform_job(activity.id)
+    dispatch_activity_notifications(activity.id)
     assert notifications_count(action: @action) == 0
   end
 
@@ -84,7 +90,7 @@ defmodule Operately.Operations.ResourceHubDocumentEditingTest do
 
     assert notifications_count(action: @action) == 0
 
-    perform_job(activity.id)
+    dispatch_activity_notifications(activity.id)
     notifications = fetch_notifications(activity.id, action: @action)
 
     assert notifications_count(action: @action) == 1
@@ -102,7 +108,7 @@ defmodule Operately.Operations.ResourceHubDocumentEditingTest do
 
     activity = get_activity(document, @action, except: first_activity_id)
 
-    perform_job(activity.id)
+    dispatch_activity_notifications(activity.id)
 
     assert notifications_count(action: @action) == 1
     assert fetch_notifications(activity.id, action: @action) == []

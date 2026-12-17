@@ -1,23 +1,26 @@
+import { MemberOnboarding } from "./MemberOnboarding";
+import { contactUsLink } from "./contactUsLink";
 import * as React from "react";
 
 import { CompanyNavigation } from "turboui";
 
-import { logOut } from "@/routes/auth";
+import { logOutAndRedirect } from "@/routes/auth";
 import { Outlet, useNavigate } from "react-router";
 
 import { KeyboardShortcutsModal, useKeyboardShortcutsModal } from "./KeyboardShortcutsModal";
 
-import { useRefresh } from "@/components/Pages";
 import { useMe } from "@/contexts/CurrentCompanyContext";
 import { DevBar } from "@/features/DevBar";
 import { useScrollToTopOnNavigationChange } from "@/hooks/useScrollToTopOnNavigationChange";
 import * as Billing from "@/models/billing";
+import * as Companies from "@/models/companies";
 import { useAssignmentsCount, useReviewRefreshSignal } from "@/models/assignments";
 import * as Notifications from "@/models/notifications";
-import { encodeUrlParams, Paths, usePaths } from "@/routes/paths";
+import * as People from "@/models/people";
+import { Paths, usePaths } from "@/routes/paths";
 import { companySearchPathBuilder, useGlobalSearchHandler } from "./useGlobalSearch";
 import { useProductRelease } from "@/models/productReleases/useProductRelease";
-import { useCompanyLoaderData } from "@/routes/useCompanyLoaderData";
+import { useCompanyLoaderData, useRefreshCompanyLoader } from "@/routes/useCompanyLoaderData";
 import { toAvailableUpdate } from "@/utils/versions";
 import { BillingDangerBanner } from "./BillingDangerBanner";
 import { ProductReleaseAnnouncementBanner } from "./ProductReleaseAnnouncementBanner";
@@ -27,8 +30,8 @@ import { SupportSessionBanner } from "./SupportSessionBanner";
 export default function CompanyLayout() {
   const outletDiv = React.useRef<HTMLDivElement>(null);
   const keyboardShortcutsModal = useKeyboardShortcutsModal();
-  const refresh = useRefresh();
-  const productRelease = useProductRelease();
+  const refresh = useRefreshCompanyLoader();
+  const { productRelease, canAnnounce } = useProductRelease();
 
   useScrollToTopOnNavigationChange({ outletDiv });
   Billing.useBillingUpdatedSignal(refresh);
@@ -36,7 +39,7 @@ export default function CompanyLayout() {
   return (
     <div className="flex flex-col h-screen">
       <SiteMessageBanner />
-      <ProductReleaseAnnouncementBanner productRelease={productRelease} />
+      <ProductReleaseAnnouncementBanner productRelease={productRelease} canAnnounce={canAnnounce} />
       <Navigation onOpenKeyboardShortcuts={keyboardShortcutsModal.open} productRelease={productRelease} />
       <SupportSessionBanner />
 
@@ -46,6 +49,7 @@ export default function CompanyLayout() {
         <Outlet />
       </div>
 
+      <MemberOnboarding />
       <DevBar />
       <KeyboardShortcutsModal isOpen={keyboardShortcutsModal.isOpen} onClose={keyboardShortcutsModal.close} />
     </div>
@@ -57,9 +61,11 @@ function Navigation({
   productRelease,
 }: {
   onOpenKeyboardShortcuts: () => void;
-  productRelease: ReturnType<typeof useProductRelease>;
+  productRelease: ReturnType<typeof useProductRelease>["productRelease"];
 }) {
   const { company, canAddGoal, canAddProject } = useCompanyLoaderData();
+  const { data: companiesData } = Companies.useCompanies();
+  const { data: accountData } = People.useGetAccount();
   const me = useMe()!;
   const paths = usePaths();
   const navigate = useNavigate();
@@ -69,16 +75,10 @@ function Navigation({
   const search = useGlobalSearchHandler();
   const fullTextSearchPath = companySearchPathBuilder(paths);
 
-  const handleLogOut = async () => {
-    const res = await logOut();
-
-    if (res.result === "success") {
-      window.location.href = res.redirectUrl ?? "/";
-    }
-  };
-
   const props: CompanyNavigation.Props = {
     companyName: company.name,
+    companyCount: companiesData?.companies.length,
+    isSiteAdmin: accountData?.account.siteAdmin ?? false,
     me: {
       id: me.id,
       fullName: me.fullName,
@@ -95,13 +95,16 @@ function Navigation({
       notifications: paths.notificationsPath(),
       account: paths.accountPath(),
       companyAdmin: paths.companyAdminPath(),
+      adminPanel: "/admin",
       lobby: Paths.lobbyPath(),
+      newCompany: Paths.newCompanyPath(),
       newGoal: paths.newGoalPath(),
       newProject: paths.newProjectPath(),
       newSpace: paths.newSpacePath(),
       invitePeople: paths.invitePeoplePath(),
       profileEdit: paths.profileEditPath(me.id),
       accountSettings: paths.accountSettingsPath(),
+      accountNotifications: paths.accountNotificationSettingsPath(),
       accountSecurity: paths.accountSecurityPath(),
       accountApiTokens: paths.accountApiTokensPath(),
       accountMcpConnections: paths.accountMcpConnectionsPath(),
@@ -116,7 +119,7 @@ function Navigation({
     discordUrl: window.appConfig.discordUrl,
     contactUsHref: contactUsLink(company.name, company.id),
     onOpenKeyboardShortcuts,
-    onLogOut: handleLogOut,
+    onLogOut: logOutAndRedirect,
     search,
     onNavigate: navigate,
     fullTextSearchPath,
@@ -125,12 +128,4 @@ function Navigation({
   };
 
   return <CompanyNavigation {...props} />;
-}
-
-function contactUsLink(companyName: string, companyId: string) {
-  const params = encodeUrlParams({
-    body: "\n\norg name: " + companyName + "\norg id: " + companyId + "\n\n",
-  });
-
-  return `mailto:support@operately.com` + params;
 }

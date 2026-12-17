@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.GoalEditingEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
   alias Operately.{Repo, Goals}
 
@@ -16,7 +17,7 @@ defmodule OperatelyEmail.Emails.GoalEditingEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: goal.name, who: author, action: "edited the goal")
+    |> subject(gettext("(%{goal_name}) %{author} edited the goal", goal_name: goal.name, author: Operately.People.Person.short_name(author)))
     |> assign(:author, author)
     |> assign(:goal, goal)
     |> assign(:content, activity.content)
@@ -37,7 +38,7 @@ defmodule OperatelyEmail.Emails.GoalEditingEmail do
       parent_id: goal.id,
       parent_type: :goal,
       parent_name: goal.name,
-      headline: "edited this goal",
+      headline: gettext("edited this goal"),
       excerpt_html: nil,
       excerpt_text: nil,
       item_url: OperatelyWeb.Paths.goal_path(company, goal) |> OperatelyWeb.Paths.to_url(),

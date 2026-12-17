@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.ResourceHubLinkDeletedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias OperatelyEmail.Emails.ResourceHubEmail
@@ -15,7 +16,7 @@ defmodule OperatelyEmail.Emails.ResourceHubLinkDeletedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: parent.name, who: author, action: "deleted a link: #{link.name}")
+    |> subject(gettext("(%{location}) %{author} deleted a link: %{link_name}", location: parent.name, author: Operately.People.Person.short_name(author), link_name: link.name))
     |> assign(:author, author)
     |> assign(:link, link)
     |> assign(:cta_url, OperatelyWeb.Paths.resource_hub_path(company, link.resource_hub) |> OperatelyWeb.Paths.to_url())
@@ -33,7 +34,7 @@ defmodule OperatelyEmail.Emails.ResourceHubLinkDeletedEmail do
       parent_id: parent.id,
       parent_type: parent.type,
       parent_name: parent.name,
-      headline: "deleted the link \"#{link.name}\"",
+      headline: gettext("deleted the link \"%{link_name}\"", link_name: link.name),
       excerpt_html: nil,
       excerpt_text: nil,
       item_url: OperatelyWeb.Paths.resource_hub_path(company, link.resource_hub) |> OperatelyWeb.Paths.to_url(),

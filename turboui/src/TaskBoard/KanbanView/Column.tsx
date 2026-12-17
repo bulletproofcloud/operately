@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useRef } from "react";
 import { StatusSelector } from "../../StatusSelector";
 import { Menu, MenuActionItem } from "../../Menu";
@@ -11,8 +12,11 @@ import { DropPlaceholder, projectItemsWithPlaceholder } from "../../utils/Pragma
 import type { BoardLocation } from "../../utils/PragmaticDragAndDrop";
 import { createTestId } from "../../TestableElement";
 import { OPEN_TASK_CREATE_EVENT } from "../hooks/useTaskKeyboardNavigation";
+import { columnColorClass, type ColumnColorMode } from "../columnColors";
 
 interface Props {
+  fillHeight?: boolean;
+  colorMode?: ColumnColorMode;
   status: StatusSelector.StatusOption;
   tasks: TaskBoard.Task[];
   draggedItemId: string | null;
@@ -33,10 +37,13 @@ interface Props {
   disableDnD?: boolean;
   onTaskClick?: (taskId: string) => void;
   canCreateTask: boolean;
+  canEdit: boolean;
   selectedTaskId?: string | null;
 }
 
 export function Column({
+  fillHeight = false,
+  colorMode = "soft",
   status,
   tasks,
   draggedItemId,
@@ -57,6 +64,7 @@ export function Column({
   disableDnD,
   onTaskClick,
   canCreateTask,
+  canEdit,
   selectedTaskId,
 }: Props) {
   const columnRef = useRef<HTMLDivElement>(null);
@@ -112,8 +120,13 @@ export function Column({
   return (
     <div
       ref={!disableDnD ? columnRef : null}
-      className="relative flex flex-col gap-3 bg-surface-dimmed min-h-[72vh] flex-shrink-0 p-3 rounded-lg dark:border dark:border-stroke-base"
+      className={classNames(
+        "relative flex flex-col gap-3 flex-shrink-0 p-3 rounded-lg",
+        !fillHeight && "min-h-[72vh]",
+        columnColorClass(status.color, colorMode),
+      )}
       style={{ width: columnWidth }}
+      data-color-mode={colorMode}
       data-test-id={createTestId("kanban-column", status.value)}
     >
       <div
@@ -153,6 +166,7 @@ export function Column({
                 <DropPlaceholder containerId={containerId} index={index} height={placeholderHeight} />
               )}
               <Card
+                draggingDisabled={!canEdit}
                 task={task}
                 containerId={containerId}
                 index={index}
@@ -200,6 +214,7 @@ function TaskCreationForm({
   onModeChange,
   canCreateTask = true,
 }: TaskCreationFormProps) {
+  const { t } = useTranslation();
   const [title, setTitle] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -235,7 +250,7 @@ function TaskCreationForm({
           ref={inputRef}
           autoFocus
           type="text"
-          placeholder="What needs to be done?"
+          placeholder={t("What needs to be done?")}
           className="w-full text-sm bg-transparent border-none focus:ring-0 p-0 mb-2 text-content-base placeholder:text-content-subtle"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -248,7 +263,7 @@ function TaskCreationForm({
             onClick={handleCreate}
             data-test-id={createTestId("new-task-submit", statusValue)}
           >
-            Add
+            {t("Add")}
           </button>
           <button
             className="px-2 py-1 text-xs font-medium text-content-dimmed hover:text-content-base"
@@ -258,7 +273,7 @@ function TaskCreationForm({
             }}
             data-test-id={createTestId("new-task-cancel", statusValue)}
           >
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
       </div>
@@ -275,7 +290,7 @@ function TaskCreationForm({
         <span className="text-lg leading-none" aria-hidden="true">
           +
         </span>
-        Add task
+        {t("Add task")}
       </button>
     );
   }
@@ -291,6 +306,7 @@ interface MenuProps {
 }
 
 function ColumnMenu({ status, canManageStatuses, onEditStatus, onDeleteStatus }: MenuProps) {
+  const { t } = useTranslation();
   if (!canManageStatuses) return null;
 
   return (
@@ -312,7 +328,7 @@ function ColumnMenu({ status, canManageStatuses, onEditStatus, onDeleteStatus }:
           icon={IconPencil}
           testId={createTestId("edit-status", status.value)}
         >
-          Edit
+          {t("Edit")}
         </MenuActionItem>
         <MenuActionItem
           onClick={() => onDeleteStatus && onDeleteStatus(status)}
@@ -320,7 +336,7 @@ function ColumnMenu({ status, canManageStatuses, onEditStatus, onDeleteStatus }:
           danger
           testId={createTestId("delete-status", status.value)}
         >
-          Delete
+          {t("Delete")}
         </MenuActionItem>
       </Menu>
     </div>

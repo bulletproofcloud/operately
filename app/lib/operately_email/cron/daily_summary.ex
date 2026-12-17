@@ -58,6 +58,7 @@ defmodule OperatelyEmail.Cron.DailySummary do
       where: fragment("COALESCE((?->'notifications'->>'send_daily_summary')::boolean, true)", p.preferences),
       preload: [account: a, company: c]
     )
+    |> Person.scope_active()
     |> Repo.all()
   end
 
@@ -92,6 +93,7 @@ defmodule OperatelyEmail.Cron.DailySummary do
             )
         }
       )
+      |> Person.scope_active()
 
     # Convert local "now" and local delivery clock time into seconds until the next delivery.
     # If today's time already passed, schedule for tomorrow at the same local time.
@@ -120,22 +122,24 @@ defmodule OperatelyEmail.Cron.DailySummary do
   end
 
   defp send_daily_summary(person, start_at, end_at) do
-    notifications = notifications_for_window(person.id, start_at, end_at)
-    {digest_items, _notifications_with_digest_items} = DigestItems.build(notifications, person)
+    Operately.I18n.EffectiveLanguage.with_locale(person, fn ->
+      notifications = notifications_for_window(person.id, start_at, end_at)
+      {digest_items, _notifications_with_digest_items} = DigestItems.build(notifications, person)
 
-    case digest_items do
-      [] ->
-        :ok
+      case digest_items do
+        [] ->
+          :ok
 
-      _ ->
-        case DigestMailer.send_daily_summary(person, digest_items) do
-          {:ok, _result} ->
-            :ok
+        _ ->
+          case DigestMailer.send_daily_summary(person, digest_items) do
+            {:ok, _result} ->
+              :ok
 
-          {:error, reason} ->
-            Logger.error("Error sending daily summary for person #{person.id}: #{inspect(reason)}")
-        end
-    end
+            {:error, reason} ->
+              Logger.error("Error sending daily summary for person #{person.id}: #{inspect(reason)}")
+          end
+      end
+    end)
   end
 
   defp notifications_for_window(person_id, start_at, end_at) do
@@ -186,7 +190,7 @@ defmodule OperatelyEmail.Cron.DailySummary do
   end
 
   defp eligible_person?(person = %Person{}) do
-    Person.send_daily_summary?(person)
+    Person.active?(person) and Person.send_daily_summary?(person)
   end
 
   defp eligible_person?(_), do: false

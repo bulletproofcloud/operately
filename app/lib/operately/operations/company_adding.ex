@@ -1,4 +1,5 @@
 defmodule Operately.Operations.CompanyAdding do
+  use Gettext, backend: OperatelyWeb.Gettext
   alias Operately.Billing
   alias Operately.Billing.Inputs
   alias Operately.Companies.ShortId
@@ -11,8 +12,9 @@ defmodule Operately.Operations.CompanyAdding do
   alias Operately.Access.{Context, Group, Binding, GroupMembership}
   alias Operately.Activities
 
-  def run(attrs, account \\ nil) do
-    with :ok <- validate_billing_intent(attrs) do
+  def run(attrs, account \\ nil, analytics_context \\ %{}) do
+    with :ok <- validate_billing_intent(attrs),
+         :ok <- validate_company_name(attrs) do
       Multi.new()
       |> insert_company(attrs)
       |> insert_access_context()
@@ -22,12 +24,37 @@ defmodule Operately.Operations.CompanyAdding do
       |> maybe_remember_billing_intent(attrs)
       |> insert_account_if_doesnt_exists(attrs, account)
       |> insert_person(attrs)
+      |> track_company_creation(account, analytics_context)
       |> insert_activity()
       |> send_discord_notification()
       |> Repo.transaction()
-      |> Repo.extract_result(:updated_company)
+      |> extract_company()
     end
   end
+
+  defp track_company_creation(multi, account, analytics_context) do
+    Operately.Analytics.enqueue_step(multi, :analytics_company, fn changes ->
+      if is_nil(account), do: Operately.Analytics.register_account(changes.account, analytics_context)
+
+      Operately.Analytics.workspace_created(changes.company, changes.account, analytics_context)
+    end)
+  end
+
+  defp validate_company_name(attrs) do
+    name = Map.get(attrs, :company_name)
+
+    cond do
+      not is_binary(name) -> {:error, :bad_request}
+      String.trim(name) == "" -> {:error, :bad_request}
+      true -> :ok
+    end
+  end
+
+  defp extract_company({:ok, %{updated_company: company}}), do: {:ok, company}
+  defp extract_company({:error, :company, %Ecto.Changeset{}, _changes}), do: {:error, :bad_request}
+  defp extract_company({:error, _operation, %Ecto.Changeset{}, _changes}), do: {:error, :bad_request}
+  defp extract_company({:error, _operation, reason, _changes}), do: {:error, reason}
+  defp extract_company({:error, reason}), do: {:error, reason}
 
   defp insert_company(multi, attrs) do
     attrs = Map.merge(%{
@@ -131,7 +158,7 @@ defmodule Operately.Operations.CompanyAdding do
 
   defp insert_person(multi, attrs) do
     multi
-    |> Multi.run(:company_space, fn _, changes -> {:ok, changes.group} end)
+    |> Multi.run(:company_space, fn _, changes -> {:ok, changes.group_with_default_board} end)
     |> Multi.run(:avatar_url, fn _, changes -> find_avatar_from_account(changes.account) end)
     |> Operately.People.insert_person(fn changes ->
       Person.changeset(%{
@@ -217,7 +244,7 @@ defmodule Operately.Operations.CompanyAdding do
         :ok
 
       {:error, _reason} ->
-        {:error, :bad_request, "Invalid billing intent"}
+        {:error, :bad_request, gettext("Invalid billing intent")}
     end
   end
 

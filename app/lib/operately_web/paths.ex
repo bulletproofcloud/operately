@@ -221,7 +221,11 @@ defmodule OperatelyWeb.Paths do
   end
 
   def space_kanban_path(company = %Company{}, space = %Group{}) do
-    create_path([company_id(company), "spaces", space_id(space), "kanban"])
+    space_kanban_path(company, space, space.default_task_board_id)
+  end
+
+  def space_kanban_path(company = %Company{}, space = %Group{}, board_id) do
+    create_path([company_id(company), "spaces", space_id(space), "boards", Operately.ShortUuid.encode!(board_id)])
   end
 
   def space_kpis_path(company = %Company{}, space = %Group{}) do
@@ -237,7 +241,7 @@ defmodule OperatelyWeb.Paths do
   end
 
   def space_task_path(company = %Company{}, space = %Group{}, task = %Operately.Tasks.Task{}) do
-    create_path([company_id(company), "spaces", space_id(space), "kanban"]) <> "?taskId=#{task_id(task)}"
+    space_kanban_path(company, space, task.board_id) <> "?taskId=#{task_id(task)}"
   end
 
   def task_path(company = %Company{}, task = %Task{}) do
@@ -339,10 +343,6 @@ defmodule OperatelyWeb.Paths do
     create_path([company_id(company), "milestones", milestone_id(milestone)])
   end
 
-  def project_milestone_kanban_path(company = %Company{}, milestone = %Milestone{}) do
-    create_path([company_id(company), "milestones", milestone_id(milestone), "kanban"])
-  end
-
   def project_milestone_path(company = %Company{}, milestone = %Milestone{}, comment = %Comment{}) do
     milestone_with_comment = milestone_id(milestone) <> "#" <> comment_id(comment)
 
@@ -420,6 +420,10 @@ defmodule OperatelyWeb.Paths do
 
   def document_path(company = %Company{}, document) do
     create_path([company_id(company), "documents", document_id(document)])
+  end
+
+  def document_path(company = %Company{}, document, %Comment{entity_type: :inline_thread} = comment) do
+    document_path(company, document) <> "?inlineThread=" <> Operately.ShortUuid.encode!(comment.entity_id) <> "#" <> comment_id(comment)
   end
 
   def document_path(company = %Company{}, document, comment = %Comment{}) do
@@ -536,6 +540,14 @@ defmodule OperatelyWeb.Paths do
     Operately.ShortUuid.encode!(entry_id)
   end
 
+  def kpi_entry_edit_id(%Operately.Kpis.KpiEntryEdit{id: id}) do
+    Operately.ShortUuid.encode!(id)
+  end
+
+  def kpi_entry_edit_id(edit_id) when is_binary(edit_id) do
+    Operately.ShortUuid.encode!(edit_id)
+  end
+
   def kpi_annotation_id(%Operately.Kpis.KpiAnnotation{id: id}) do
     Operately.ShortUuid.encode!(id)
   end
@@ -544,9 +556,17 @@ defmodule OperatelyWeb.Paths do
     Operately.ShortUuid.encode!(annotation_id)
   end
 
+  def project_id(project_id) when is_binary(project_id) do
+    Operately.ShortUuid.encode!(project_id)
+  end
+
   def project_id(project) do
     id = Operately.ShortUuid.encode!(project.id)
     OperatelyWeb.Api.Helpers.id_with_comments(project.name, id)
+  end
+
+  def curated_template_id(%{id: id, title: title}) do
+    OperatelyWeb.Api.Helpers.id_with_comments(title, Operately.ShortUuid.encode!(id))
   end
 
   def project_template_id(id) when is_binary(id), do: Operately.ShortUuid.encode!(id)

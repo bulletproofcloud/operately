@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import * as Pages from "@/components/Pages";
@@ -5,15 +6,15 @@ import * as Paper from "@/components/PaperContainer";
 import * as PageOptions from "@/components/PaperContainer/PageOptions";
 import * as Spaces from "@/models/spaces";
 
-import { Feed, useItemsQuery } from "@/features/Feed";
+import { Feed, useFeedItemsQuery } from "@/features/Feed";
 import {
   AvatarList,
   DangerButton,
   IconPencil,
   IconSettings,
   IconTrash,
+  JoinSpacePrompt,
   Modal,
-  PrimaryButton,
   SecondaryButton,
   showErrorToast,
   showSuccessToast,
@@ -21,7 +22,8 @@ import {
   WarningCallout,
 } from "turboui";
 
-import { useClearNotificationsOnLoad } from "@/features/notifications";
+import { useReadNotificationsOnLoad } from "@/models/notifications/notificationLifecycle";
+import { invalidateSpaceToolsQueries } from "@/models/spaces/spaceLifecycle";
 import { ToolsSection } from "@/features/SpaceTools";
 import { useJoinSpace } from "@/models/spaces";
 import { assertPresent } from "@/utils/assertions";
@@ -29,15 +31,19 @@ import { assertPresent } from "@/utils/assertions";
 import { usePaths } from "@/routes/paths";
 import { useNavigate } from "react-router";
 import { match } from "ts-pattern";
-import { useLoadedData, useRefresh } from "./loader";
+import { useLoadedData } from "./loader";
+import { useSpacePagePreloading } from "./useSpacePagePreloading";
 
 export function Page() {
   const { space, tools } = useLoadedData();
+  useSpacePagePreloading({ spaceId: space.id, tools });
 
-  useClearNotificationsOnLoad(space.notifications || []);
+  useReadNotificationsOnLoad(space.notifications ?? [], (client) =>
+    invalidateSpaceToolsQueries(client, space.id, "none"),
+  );
 
   return (
-    <Pages.Page title={space.name!} testId="space-page">
+    <Pages.Page title={space.name} testId="space-page">
       <Paper.Root size="xlarge">
         <Paper.Body>
           <SpaceOptions />
@@ -96,61 +102,57 @@ function SpaceMembers({ space }: { space: Spaces.Space }) {
 }
 
 function SpaceFooter({ space }: { space: Spaces.Space }) {
+  const { t } = useTranslation();
   return (
     <Paper.DimmedSection>
-      <div className="uppercase text-xs font-semibold mb-2">Activity</div>
+      <div className="uppercase text-xs font-semibold mb-2">{t("Activity")}</div>
       <SpaceActivity space={space} />
     </Paper.DimmedSection>
   );
 }
 
 function SpaceActivity({ space }: { space: Spaces.Space }) {
-  const { data, loading, error } = useItemsQuery("space", space.id!);
+  const { t } = useTranslation();
+  const { data, loading, error, pagination } = useFeedItemsQuery("space", space.id);
 
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>Error</div>;
+  if (loading) return <div>{t("Loading...")}</div>;
+  if (error) return <div>{t("Error")}</div>;
 
-  return <Feed items={data?.activities || []} testId="space-feed" page="space" />;
+  return <Feed pagination={pagination} items={data?.activities || []} testId="space-feed" page="space" />;
 }
 
-function JoinButton({ space }) {
-  const refresh = useRefresh();
-  const [join] = useJoinSpace();
+function JoinButton({ space }: { space: Spaces.Space }) {
+  const { mutateAsync: join, isPending } = useJoinSpace();
 
   if (space.isMember) return null;
 
   const handleClick = async () => {
     await join({ spaceId: space.id });
-    refresh();
   };
 
-  return (
-    <div className="flex justify-center mb-8 mt-6">
-      <PrimaryButton size="sm" onClick={handleClick} testId="join-space-button">
-        Join this Space
-      </PrimaryButton>
-    </div>
-  );
+  return <JoinSpacePrompt joining={isPending} onJoin={handleClick} />;
 }
 
 function ManageAccessButton({ space }: { space: Spaces.Space }) {
+  const { t } = useTranslation();
   const paths = usePaths();
-  const path = paths.spaceAccessManagementPath(space.id!);
+  const path = paths.spaceAccessManagementPath(space.id);
 
   assertPresent(space.permissions, "permissions must be present in space");
   if (!space.permissions.hasFullAccess) return null;
 
   return (
     <SecondaryButton linkTo={path} size="xs" testId="access-management">
-      Manage access
+      {t("Manage access")}
     </SecondaryButton>
   );
 }
 
 function SpaceOptions() {
+  const { t } = useTranslation();
   const { space, tools } = useLoadedData();
   const navigate = useNavigate();
-  const [deleteSpace, { loading: isDeleting }] = Spaces.useDeleteSpace();
+  const { mutateAsync: deleteSpace, isPending: isDeleting } = Spaces.useDeleteSpace();
   const [isModalOpen, setIsModalOpen] = React.useState(false);
 
   const resourceCounts = React.useMemo(() => {
@@ -170,11 +172,11 @@ function SpaceOptions() {
   const performDelete = React.useCallback(async () => {
     try {
       await deleteSpace({ spaceId: space.id });
-      showSuccessToast("Space deleted", "The space and its content were deleted.");
+      showSuccessToast(t("Space deleted"), t("The space and its content were deleted."));
       navigate(paths.homePath());
     } catch (error) {
       console.error("Failed to delete space", error);
-      showErrorToast("Failed to delete space", "Please try again.");
+      showErrorToast(t("Failed to delete space"), t("Please try again."));
       throw error;
     }
   }, [deleteSpace, navigate, paths, space.id]);
@@ -187,7 +189,7 @@ function SpaceOptions() {
       return;
     }
 
-    performDelete();
+    void performDelete().catch(() => {});
   }, [hasSubresources, isDeleting, performDelete]);
 
   const handleConfirmDelete = React.useCallback(async () => {
@@ -205,43 +207,56 @@ function SpaceOptions() {
     }
   }, [isDeleting]);
 
-  const editLink = paths.spaceEditPath(space.id!);
-  const toolsConfigLink = paths.spaceToolsConfigPath(space.id!);
+  const editLink = paths.spaceEditPath(space.id);
+  const toolsConfigLink = paths.spaceToolsConfigPath(space.id);
 
   return (
     <>
       <PageOptions.Root testId="options-button">
         {space.permissions?.canEdit && (
-          <PageOptions.Link keepOutsideOnBigScreen icon={IconPencil} to={editLink} title="Edit" testId="edit-space" />
+          <PageOptions.Link
+            keepOutsideOnBigScreen
+            icon={IconPencil}
+            to={editLink}
+            title={t("Edit")}
+            testId="edit-space"
+          />
         )}
         {space.permissions?.canEdit && (
-          <PageOptions.Link icon={IconSettings} to={toolsConfigLink} title="Configure tools" testId="configure-tools" />
+          <PageOptions.Link
+            icon={IconSettings}
+            to={toolsConfigLink}
+            title={t("Configure tools")}
+            testId="configure-tools"
+          />
         )}
         {space.permissions?.hasFullAccess && !space.isCompanySpace && (
-          <PageOptions.Action icon={IconTrash} title="Delete" onClick={handleDelete} testId="delete-space" />
+          <PageOptions.Action icon={IconTrash} title={t("Delete")} onClick={handleDelete} testId="delete-space" />
         )}
       </PageOptions.Root>
 
       <Modal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
-        title="Delete space"
+        title={t("Delete space")}
         size="large"
         contentPadding="p-6"
         closeOnBackdropClick={!isDeleting}
       >
         <div className="space-y-4">
           <WarningCallout
-            message="This action cannot be undone."
-            description="Deleting this space will permanently remove everything in it. This includes all projects, goals, and discussions."
+            message={t("This action cannot be undone.")}
+            description={t(
+              "Deleting this space will permanently remove everything in it. This includes all projects, goals, and discussions.",
+            )}
           />
 
           <div className="flex justify-end gap-3">
             <SecondaryButton size="sm" onClick={handleCloseModal} disabled={isDeleting}>
-              Cancel
+              {t("Cancel")}
             </SecondaryButton>
             <DangerButton size="sm" onClick={handleConfirmDelete} loading={isDeleting} testId="confirm-delete-space">
-              Delete everything
+              {t("Delete everything")}
             </DangerButton>
           </div>
         </div>

@@ -1,6 +1,8 @@
+import { internalReturnPath } from "@/routes/paths";
 import * as React from "react";
 import { oidcAuthUrl } from "@/utils/sso";
 import { AuthProviderButton, GoogleLogo, IconMail, IconShieldLock } from "turboui";
+import { useTranslation } from "react-i18next";
 
 export function SignUpWithEmail({
   inviteToken,
@@ -9,9 +11,11 @@ export function SignUpWithEmail({
   inviteToken?: string | null;
   redirectTo?: string | null;
 }) {
+  const { t } = useTranslation();
+
   return (
     <AuthProviderButton
-      title="Sign up with email"
+      title={t("Sign up with email")}
       link={signupEmailPath(inviteToken, redirectTo)}
       icon={<IconMail size={24} className="text-content-dimmed" />}
       testId="sign-up-with-email"
@@ -20,9 +24,11 @@ export function SignUpWithEmail({
 }
 
 export function SignInWithGoogleButton() {
+  const { t } = useTranslation();
+
   return (
     <AuthProviderButton
-      title="Sign in with Google"
+      title={t("Sign in with Google")}
       link={getGoogleAuthUrl()}
       icon={<GoogleLogo />}
       external
@@ -32,9 +38,11 @@ export function SignInWithGoogleButton() {
 }
 
 export function SignUpWithGoogleButton() {
+  const { t } = useTranslation();
+
   return (
     <AuthProviderButton
-      title="Sign up with Google"
+      title={t("Sign up with Google")}
       link={getGoogleAuthUrl()}
       icon={<GoogleLogo />}
       external
@@ -79,7 +87,7 @@ function signupEmailPath(inviteToken?: string | null, redirectTo?: string | null
     params.set("invite_token", inviteToken);
   }
 
-  if (redirectTo) {
+  if (redirectTo && internalReturnPath(redirectTo)) {
     params.set("redirect_to", redirectTo);
   }
 
@@ -94,7 +102,7 @@ function signupEmailPath(inviteToken?: string | null, redirectTo?: string | null
 
 function getGoogleAuthUrl(): string {
   const params = new URLSearchParams(window.location.search);
-  const redirectTo = params.get("redirect_to");
+  const redirectTo = internalReturnPath(params.get("redirect_to"));
   const inviteToken = params.get("invite_token");
 
   const search = new URLSearchParams();

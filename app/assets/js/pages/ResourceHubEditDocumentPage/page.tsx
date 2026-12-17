@@ -1,25 +1,36 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
-import { documents } from "@/models/resourceHubs";
+import { useUpdateDocument, usePublishDocument } from "@/models/resourceHubs";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { useSubscriptionsAdapter } from "@/models/subscriptions";
-import { usePaths } from "@/routes/paths";
+import { useMe } from "@/contexts/CurrentCompanyContext";
+import { compareIds, usePaths } from "@/routes/paths";
 import { assertPresent } from "@/utils/assertions";
-import { DocumentEditPage, showErrorToast, SubscribersSelector } from "turboui";
-import type { DocumentEditPage as DocumentEditPageTypes } from "turboui/DocumentEditPage/types";
+import { DocumentEditPage, showErrorToast, SubscribersSelector, type DocumentEditPageTypes } from "turboui";
 
 import { useLoadedData } from "./loader";
 import { buildEditDocumentPageNavigation } from "./navigation";
 
 export function Page() {
+  const { t } = useTranslation();
   const { document } = useLoadedData();
+  const me = useMe();
   const paths = usePaths();
   const navigate = useNavigate();
-  const [edit] = documents.useUpdate();
-  const [publish] = documents.usePublish();
+
+  const mutationScope = {
+    spaceId: document.space?.id,
+    resourceHubId: document.resourceHubId,
+    parentFolderId: document.parentFolderId,
+  };
+
+  const { mutateAsync: edit } = useUpdateDocument(mutationScope);
+  const { mutateAsync: publish } = usePublishDocument(mutationScope);
 
   const isDraft = document.state === "draft";
+  const canPublish = Boolean(document.author && me && compareIds(me.id, document.author.id));
 
   assertPresent(document.potentialSubscribers, "potentialSubscribers must be present in document");
   assertPresent(document.subscriptionList, "subscriptionList must be present in document");
@@ -87,13 +98,13 @@ export function Page() {
       navigate(cancelLink);
       return true;
     } catch {
-      showErrorToast("Document not updated", "Check the form and try again.");
+      showErrorToast(t("Document not updated"), t("Check the form and try again."));
       return false;
     }
   }
 
   const shared = {
-    pageTitle: "Edit Document" as const,
+    pageTitle: t("Edit Document"),
     navigation: buildEditDocumentPageNavigation(document, paths),
     testId: "resource-hub-edit-document-page",
     richTextHandlers,
@@ -103,24 +114,25 @@ export function Page() {
     onSubmit: handleSubmit,
   };
 
-  if (isDraft) {
-    return (
-      <DocumentEditPage
-        {...shared}
-        subscriptions={{
-          subscribers: subscriptionsState.subscribers,
-          selectedSubscribers: subscriptionsState.selectedSubscribers,
-          onSelectedSubscribersChange: subscriptionsState.onSelectedSubscribersChange,
-          subscriptionType: subscriptionsState.subscriptionType,
-          onSubscriptionTypeChange: subscriptionsState.onSubscriptionTypeChange,
-          alwaysNotify: subscriptionsState.alwaysNotify,
-          allSubscribersLabel: subscriptionsState.allSubscribersLabel,
-        }}
-      />
-    );
+  if (!isDraft) {
+    return <DocumentEditPage {...shared} hideSubscriptions hidePublishAction />;
   }
 
-  return <DocumentEditPage {...shared} hideSubscriptions hidePublishAction />;
+  const subscriptions = {
+    subscribers: subscriptionsState.subscribers,
+    selectedSubscribers: subscriptionsState.selectedSubscribers,
+    onSelectedSubscribersChange: subscriptionsState.onSelectedSubscribersChange,
+    subscriptionType: subscriptionsState.subscriptionType,
+    onSubscriptionTypeChange: subscriptionsState.onSubscriptionTypeChange,
+    alwaysNotify: subscriptionsState.alwaysNotify,
+    allSubscribersLabel: subscriptionsState.allSubscribersLabel,
+  };
+
+  if (!canPublish) {
+    return <DocumentEditPage {...shared} subscriptions={subscriptions} hidePublishAction />;
+  }
+
+  return <DocumentEditPage {...shared} subscriptions={subscriptions} />;
 }
 
 function hasSubscriptionsChanged(

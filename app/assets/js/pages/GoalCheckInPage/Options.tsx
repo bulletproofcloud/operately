@@ -1,10 +1,10 @@
+import i18n from "@/i18n";
+import { useTranslation } from "react-i18next";
 import * as React from "react";
 import * as Pages from "@/components/Pages";
 import * as PageOptions from "@/components/PaperContainer/PageOptions";
 
 import { useLoadedData } from "./loader";
-import { useMe } from "@/contexts/CurrentCompanyContext";
-import { compareIds } from "@/routes/paths";
 import { useNavigate } from "react-router";
 import { Forms, IconEdit, IconTrash, Modal, showSuccessToast } from "turboui";
 import { useBoolState } from "@/hooks/useBoolState";
@@ -12,16 +12,15 @@ import { useDeleteGoalProgressUpdate } from "@/models/goalCheckIns";
 import { usePaths } from "@/routes/paths";
 
 export function Options() {
+  const { t } = useTranslation();
   const { update, goal } = useLoadedData();
   const [showDiscardModal, toggleDiscardModal] = useBoolState(false);
 
   const mode = Pages.usePageMode();
   const setPageMode = Pages.useSetPageMode();
-  const me = useMe()!;
 
   const isUnpublished = update.state === "draft" || update.state === "scheduled";
-  const isAuthor = compareIds(me.id, update.author?.id);
-  const isEditVisible = isAuthor && mode === "view";
+  const isEditVisible = (update.permissions?.canEdit ?? false) && mode === "view";
   const isDiscardVisible = isUnpublished && mode === "view";
 
   if (!isEditVisible && !isDiscardVisible) return null;
@@ -32,7 +31,7 @@ export function Options() {
         {isEditVisible && (
           <PageOptions.Action
             icon={IconEdit}
-            title={"Edit"}
+            title={t("Edit")}
             onClick={() => setPageMode("edit")}
             testId="edit-check-in"
             keepOutsideOnBigScreen
@@ -41,7 +40,7 @@ export function Options() {
         {isDiscardVisible && (
           <PageOptions.Action
             icon={IconTrash}
-            title="Discard draft"
+            title={t("Discard draft")}
             onClick={toggleDiscardModal}
             testId="delete-check-in"
           />
@@ -50,8 +49,8 @@ export function Options() {
       <DiscardDraftModal
         isOpen={showDiscardModal}
         toggleModal={toggleDiscardModal}
-        updateId={update.id!}
-        goalId={goal.id!}
+        updateId={update.id}
+        goalId={goal.id}
       />
     </>
   );
@@ -68,7 +67,8 @@ function DiscardDraftModal({
   updateId: string;
   goalId: string;
 }) {
-  const [remove] = useDeleteGoalProgressUpdate();
+  const { t } = useTranslation();
+  const remove = useDeleteGoalProgressUpdate(goalId);
   const navigate = useNavigate();
   const paths = usePaths();
 
@@ -76,8 +76,8 @@ function DiscardDraftModal({
     fields: {},
     cancel: toggleModal,
     submit: async () => {
-      await remove({ id: updateId });
-      showSuccessToast("Draft discarded", "The draft has been discarded.");
+      await remove.mutateAsync({ id: updateId });
+      showSuccessToast(i18n.t("Draft discarded"), i18n.t("The draft has been discarded."));
       navigate(paths.goalPath(goalId, { tab: "check-ins" }));
     },
   });
@@ -85,8 +85,8 @@ function DiscardDraftModal({
   return (
     <Modal isOpen={isOpen} onClose={toggleModal}>
       <Forms.Form form={form}>
-        <p>Are you sure you want to discard this draft?</p>
-        <Forms.Submit saveText="Discard draft" cancelText="Cancel" />
+        <p>{t("Are you sure you want to discard this draft?")}</p>
+        <Forms.Submit saveText={t("Discard draft")} cancelText={t("Cancel")} />
       </Forms.Form>
     </Modal>
   );

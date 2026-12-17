@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { SecondaryButton } from "../../Button";
@@ -39,6 +40,7 @@ export function ProjectTasksSection({
   selectedTaskId,
   onTaskOpen,
 }: MilestonePage.ProjectState & Props) {
+  const { t } = useTranslation();
   const {
     containerRef: keyboardNavigationRef,
     selectedTaskId: keyboardSelectedTaskId,
@@ -91,19 +93,19 @@ export function ProjectTasksSection({
       headerActions={
         <>
           {variantFeatures(variant).showKanbanLink && milestone.kanbanLink && (
-            <Tooltip content="View on board" size="sm">
+            <Tooltip content={t("View on board")} size="sm">
               <BlackLink
                 to={milestone.kanbanLink}
                 className="flex items-center text-content-dimmed transition-colors md:hover:text-content-base"
                 underline="hover"
               >
                 <IconLayoutKanban size={18} className="text-content-dimmed" />
-                <span className="sr-only">View on board</span>
+                <span className="sr-only">{t("View on board")}</span>
               </BlackLink>
             </Tooltip>
           )}
           <SecondaryButton size="xs" icon={IconPlus} onClick={openCreator} testId="tasks-section-add-task">
-            <span className="sr-only">Add task</span>
+            <span className="sr-only">{t("Add task")}</span>
           </SecondaryButton>
         </>
       }
@@ -131,6 +133,7 @@ export function ProjectTasksSection({
             tasks={orderedTasks}
             showHiddenTasksToggle={hasHiddenTasks}
             milestoneId={milestone.id}
+            onTaskMilestoneChange={onTaskReorder}
             onTaskAssigneeChange={onTaskAssigneeChange}
             onTaskDueDateChange={onTaskDueDateChange}
             onTaskStatusChange={onTaskStatusChange}

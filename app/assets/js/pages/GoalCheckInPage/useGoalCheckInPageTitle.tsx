@@ -1,13 +1,15 @@
+import { useTranslation } from "react-i18next";
 import * as Pages from "@/components/Pages";
 import { useLoadedData } from "./loader";
 
 export function useGoalCheckInPageTitle(): string[] {
-  const { update } = useLoadedData();
+  const { t } = useTranslation();
+  const { goal } = useLoadedData();
   const mode = Pages.usePageMode();
 
   if (mode === "edit") {
-    return ["Editing", "Goal Check-In", update.goal!.name!];
+    return [t("Editing"), t("Goal Check-In"), goal.name];
   } else {
-    return ["Goal Check-In", update.goal!.name!];
+    return [t("Goal Check-In"), goal.name];
   }
 }

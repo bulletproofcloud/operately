@@ -1,29 +1,37 @@
-import Api from "@/api";
 import * as api from "@/api";
+import { useQuery } from "@tanstack/react-query";
 
 export type Company = api.Company;
-export { hasFeature } from "./hasFeature";
+export { useLoadCollaboratorResources } from "./useLoadCollaboratorResources";
 
-export {
-  completeCompanySetup,
-  useAddCompanyOwners,
-  useAddCompanyTrustedEmailDomain,
-  useAddFirstCompany,
-  useCompleteCompanySetup,
-  useDeleteCompany,
-} from "@/api";
+export function useCompanies() {
+  return useQuery(api.default.companies.listQueryOptions({}));
+}
 
-export const getCompany = Api.companies.get;
-export const useAddCompanyAdmins = Api.companies.useCreateAdmins;
-export const useAddCompanyMember = Api.companies.useCreateMember;
-export const useEditCompany = Api.companies.useUpdate;
-export const useRemoveCompanyAdmin = Api.companies.useDeleteAdmin;
-export const useRemoveCompanyMember = Api.companies.useDeleteMember;
-export const useRemoveCompanyOwner = Api.companies.useDeleteOwner;
-export const useRemoveCompanyTrustedEmailDomain = Api.companies.useDeleteTrustedEmailDomain;
-export const useRestoreCompanyMember = Api.companies.useRestoreMember;
+export { useAddFirstCompany } from "@/api";
 
 // Individual invitations
 export function createInvitationUrl(token: string) {
   return `${window.location.protocol}//${window.location.host}/join?token=${token}`;
 }
+
+export {
+  useCreateCompany,
+  useEditCompany,
+  useAddCompanyTrustedEmailDomain,
+  useRemoveCompanyTrustedEmailDomain,
+  useDeleteCompany,
+} from "./companyLifecycle";
+export {
+  useAddCompanyAdmins,
+  useAddCompanyOwners,
+  useRemoveCompanyAdmin,
+  useRemoveCompanyOwner,
+  useAddCompanyMember,
+  useRemoveCompanyMember,
+  useRestoreCompanyMember,
+  useInviteGuest,
+  useConvertMemberToGuest,
+  useUpdateMembersPermissions,
+  useNewInvitationToken,
+} from "./companyMembershipLifecycle";

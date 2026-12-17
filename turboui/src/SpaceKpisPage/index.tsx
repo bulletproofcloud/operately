@@ -1,3 +1,5 @@
+import { KpiFormattingProvider } from "./formatting";
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { ErrorCallout } from "../Callouts";
@@ -7,7 +9,9 @@ import type { Navigation } from "../Page/Navigation";
 import { IconChartColumn, IconChevronRight } from "../icons";
 
 import { AnnotationForm } from "./AnnotationForm";
+import { DeleteEntryDialog } from "./DeleteEntryDialog";
 import { DeleteKpiModal } from "./DeleteKpiModal";
+import { EditEntryForm } from "./EditEntryForm";
 import { KpiDetail } from "./KpiDetail";
 import { KpiList } from "./KpiList";
 import { LogUpdateForm } from "./LogUpdateForm";
@@ -19,11 +23,14 @@ import { useKpiFields, type KpiFields } from "./useKpiFields";
 // header + tool title) mirrors the other space tools such as the Work Map and
 // Tasks/Kanban pages so the experience feels consistent across a space.
 export function SpaceKpisPage(props: SpaceKpisPageNS.Props) {
+  const { t } = useTranslation();
   const canManage = props.canManage ?? true;
 
   const [isNewOpen, setIsNewOpen] = React.useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
   const [logKpiId, setLogKpiId] = React.useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = React.useState<SpaceKpisPageNS.KpiEntry | null>(null);
+  const [deletingEntry, setDeletingEntry] = React.useState<SpaceKpisPageNS.KpiEntry | null>(null);
   const [annotationState, setAnnotationState] = React.useState<{
     kpi: SpaceKpisPageNS.Kpi;
     annotation: SpaceKpisPageNS.KpiAnnotation | null;
@@ -55,74 +62,95 @@ export function SpaceKpisPage(props: SpaceKpisPageNS.Props) {
   if (canManage && contentReady) {
     if (selectedKpi) {
       primaryAction = {
-        label: "Log update",
+        label: t("Log update"),
         onClick: () => setLogKpiId(selectedKpi.id),
         testId: "kpi-detail-log-update",
       };
     } else {
-      primaryAction = { label: "New KPI", onClick: () => setIsNewOpen(true), testId: "new-kpi" };
+      primaryAction = { label: t("New KPI"), onClick: () => setIsNewOpen(true), testId: "new-kpi" };
     }
   }
 
   // A KPI's own page is bookmarkable, so name it after the KPI.
-  const title = openKpi ? [openKpi.name, props.space.name] : [props.space.name, "KPIs"];
+  const title = openKpi ? [openKpi.name, props.space.name] : [props.space.name, t("KPIs")];
 
   return (
-    <PageNew title={title} size="fullwidth" testId="space-kpis-page">
-      <PageHeader
-        navigation={props.navigation}
-        kpisLink={props.kpisLink}
-        isKpiOpen={openKpi !== null}
-        primaryAction={primaryAction}
-      />
+    <KpiFormattingProvider value={props.formattedTimePreferences}>
+      <PageNew title={title} size="fullwidth" testId="space-kpis-page">
+        <PageHeader
+          navigation={props.navigation}
+          kpisLink={props.kpisLink}
+          isKpiOpen={openKpi !== null}
+          primaryAction={primaryAction}
+        />
 
-      <div className="flex-1 overflow-auto">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
-          <KpisContent
-            {...props}
-            canManage={canManage}
-            selectedKpi={selectedKpi}
-            openKpi={openKpi}
-            onOpenNew={() => setIsNewOpen(true)}
-            onOpenDelete={() => setIsDeleteOpen(true)}
-            onOpenNewAnnotation={() => selectedKpi && setAnnotationState({ kpi: selectedKpi, annotation: null })}
-            onOpenAnnotation={(annotation) => selectedKpi && setAnnotationState({ kpi: selectedKpi, annotation })}
-          />
+        <div className="flex-1 overflow-auto">
+          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+            <KpisContent
+              {...props}
+              canManage={canManage}
+              selectedKpi={selectedKpi}
+              openKpi={openKpi}
+              onOpenNew={() => setIsNewOpen(true)}
+              onOpenDelete={() => setIsDeleteOpen(true)}
+              onLogUpdate={() => selectedKpi && setLogKpiId(selectedKpi.id)}
+              onOpenNewAnnotation={() => selectedKpi && setAnnotationState({ kpi: selectedKpi, annotation: null })}
+              onOpenAnnotation={(annotation) => selectedKpi && setAnnotationState({ kpi: selectedKpi, annotation })}
+              onOpenEditEntry={setEditingEntry}
+              onOpenDeleteEntry={setDeletingEntry}
+            />
+          </div>
         </div>
-      </div>
 
-      <NewKpiModal
-        isOpen={isNewOpen}
-        onClose={() => setIsNewOpen(false)}
-        championSearch={props.championSearch}
-        onCreate={props.onCreateKpi}
-      />
+        <NewKpiModal
+          isOpen={isNewOpen}
+          onClose={() => setIsNewOpen(false)}
+          championSearch={props.championSearch}
+          currentUser={props.currentUser}
+          onCreate={props.onCreateKpi}
+        />
 
-      <DeleteKpiModal
-        kpi={selectedKpi}
-        isOpen={isDeleteOpen}
-        onClose={() => setIsDeleteOpen(false)}
-        onDelete={props.onDeleteKpi}
-      />
+        <DeleteKpiModal
+          kpi={selectedKpi}
+          isOpen={isDeleteOpen}
+          onClose={() => setIsDeleteOpen(false)}
+          onDelete={props.onDeleteKpi}
+        />
 
-      <LogUpdateForm
-        kpi={logKpi}
-        isOpen={logKpiId !== null}
-        onClose={() => setLogKpiId(null)}
-        onRecord={props.onRecordEntry}
-        richTextHandlers={props.richTextHandlers}
-      />
+        <LogUpdateForm
+          kpi={logKpi}
+          isOpen={logKpiId !== null}
+          onClose={() => setLogKpiId(null)}
+          onRecord={props.onRecordEntry}
+          richTextHandlers={props.richTextHandlers}
+        />
 
-      <AnnotationForm
-        kpi={annotationState?.kpi ?? null}
-        annotation={annotationState?.annotation ?? null}
-        isOpen={annotationState !== null}
-        onClose={() => setAnnotationState(null)}
-        onCreate={props.onAddAnnotation}
-        onEdit={props.onEditAnnotation}
-        onDelete={props.onDeleteAnnotation}
-      />
-    </PageNew>
+        <EditEntryForm
+          kpi={selectedKpi}
+          entry={editingEntry}
+          isOpen={editingEntry !== null}
+          onClose={() => setEditingEntry(null)}
+          onEdit={props.onEditEntry}
+        />
+
+        <DeleteEntryDialog
+          entry={deletingEntry}
+          unit={selectedKpi?.unit ?? ""}
+          onClose={() => setDeletingEntry(null)}
+          onDelete={props.onDeleteEntry}
+        />
+
+        <AnnotationForm
+          kpi={annotationState?.kpi ?? null}
+          annotation={annotationState?.annotation ?? null}
+          isOpen={annotationState !== null}
+          onClose={() => setAnnotationState(null)}
+          onCreate={props.onAddAnnotation}
+          onEdit={props.onEditAnnotation}
+          onDelete={props.onDeleteAnnotation}
+        />
+      </PageNew>
+    </KpiFormattingProvider>
   );
 }
 
@@ -144,6 +172,7 @@ interface PageHeaderProps {
 // KpiDetail), so the header collapses to the trail back to the list with the
 // page action beside it.
 function PageHeader(props: PageHeaderProps) {
+  const { t } = useTranslation();
   if (props.isKpiOpen) {
     return (
       <header className="border-b border-surface-outline px-4 py-3">
@@ -162,7 +191,7 @@ function PageHeader(props: PageHeaderProps) {
       <div className="mt-1 flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-2">
           <IconChartColumn size={20} className="shrink-0 text-content-dimmed" />
-          <h1 className="text-sm font-bold text-content-accent sm:text-base">KPIs</h1>
+          <h1 className="text-sm font-bold text-content-accent sm:text-base">{t("KPIs")}</h1>
         </div>
 
         <PrimaryAction action={props.primaryAction} />
@@ -180,8 +209,9 @@ function Breadcrumbs({
   kpisLink: string;
   isKpiOpen: boolean;
 }) {
+  const { t } = useTranslation();
   return (
-    <nav className="mt-1 flex min-w-0 items-center gap-0.5" aria-label="Breadcrumb">
+    <nav className="mt-1 flex min-w-0 items-center gap-0.5" aria-label={t("Breadcrumb")}>
       {navigation.map((item, index) => (
         <React.Fragment key={index}>
           <BlackLink to={item.to} className="text-xs leading-snug text-content-dimmed" underline="hover">
@@ -198,10 +228,10 @@ function Breadcrumbs({
           underline="hover"
           testId="kpis-breadcrumb"
         >
-          KPIs
+          {t("KPIs")}
         </BlackLink>
       ) : (
-        <span className="text-xs leading-snug text-content-dimmed">KPIs</span>
+        <span className="text-xs leading-snug text-content-dimmed">{t("KPIs")}</span>
       )}
     </nav>
   );
@@ -228,11 +258,15 @@ interface KpisContentProps extends SpaceKpisPageNS.Props {
   openKpi: KpiFields | null;
   onOpenNew: () => void;
   onOpenDelete: () => void;
+  onLogUpdate: () => void;
   onOpenNewAnnotation: () => void;
   onOpenAnnotation: (annotation: SpaceKpisPageNS.KpiAnnotation) => void;
+  onOpenEditEntry: (entry: SpaceKpisPageNS.KpiEntry) => void;
+  onOpenDeleteEntry: (entry: SpaceKpisPageNS.KpiEntry) => void;
 }
 
 function KpisContent(props: KpisContentProps) {
+  const { t } = useTranslation();
   const { selectedKpi, openKpi } = props;
 
   if (props.loading) {
@@ -240,7 +274,7 @@ function KpisContent(props: KpisContentProps) {
   }
 
   if (props.error) {
-    return <ErrorCallout message="Couldn't load KPIs" description={props.error} testId="kpis-error" />;
+    return <ErrorCallout message={t("Couldn't load KPIs")} description={props.error} testId="kpis-error" />;
   }
 
   if (selectedKpi && openKpi) {
@@ -252,8 +286,11 @@ function KpisContent(props: KpisContentProps) {
         canComment={props.canComment}
         championSearch={props.championSearch}
         onDescriptionChange={props.onDescriptionChange}
+        onLogUpdate={props.onLogUpdate}
         onOpenNewAnnotation={props.onOpenNewAnnotation}
         onOpenAnnotation={props.onOpenAnnotation}
+        onEditEntry={props.onOpenEditEntry}
+        onDeleteEntry={props.onOpenDeleteEntry}
         onDelete={props.onOpenDelete}
         richTextHandlers={props.richTextHandlers}
         renderEntryComments={props.renderEntryComments}

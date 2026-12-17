@@ -18,6 +18,11 @@ defmodule OperatelyWeb.Api.Goals.GetTest do
     test "it requires authentication", ctx do
       assert {401, _} = query(ctx.conn, [:goals, :get], %{})
     end
+
+    test "returns 400 for extra query keys that are not existing atoms", ctx do
+      assert {400, result} = query(ctx.conn, [:goals, :get], %{"zzq_unknown_input_field" => "1", id: "1"})
+      assert result.message == "Unknown input field: zzq_unknown_input_field"
+    end
   end
 
   describe "permissions" do
@@ -621,6 +626,8 @@ defmodule OperatelyWeb.Api.Goals.GetTest do
   defp normalize_serialized_project(project) when is_map(project) do
     Map.update(project, :tasks_kanban_state, %{}, &normalize_tasks_kanban_state/1)
   end
+
+  defp normalize_tasks_kanban_state(nil), do: nil
 
   defp normalize_tasks_kanban_state(state) when is_map(state) do
     Enum.into(state, %{}, fn {key, ids} ->

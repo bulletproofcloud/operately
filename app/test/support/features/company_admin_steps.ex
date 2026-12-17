@@ -239,6 +239,39 @@ defmodule Operately.Support.Features.CompanyAdminSteps do
     |> UI.click(testid: "submit")
   end
 
+  step :assert_invite_field_error, ctx, {field, text} do
+    testid = if field == :full_name, do: "fullname-error", else: "email-error"
+
+    ctx
+    |> UI.assert_has(testid: testid)
+    |> UI.assert_text(text, testid: testid)
+  end
+
+  step :assert_invite_field_values, ctx, {full_name, email, title} do
+    ctx
+    |> UI.assert_has(testid: "fullname", value: full_name)
+    |> UI.assert_has(testid: "email", value: email)
+    |> UI.assert_has(testid: "title", value: title)
+  end
+
+  step :correct_invite_fields, ctx, {full_name, email} do
+    ctx
+    |> UI.fill(testid: "fullname", with: full_name)
+    |> UI.fill(testid: "email", with: email)
+    |> UI.click(testid: "submit")
+  end
+
+  step :assert_invite_success, ctx do
+    ctx
+    |> UI.assert_has(testid: "invite-another-button")
+    |> UI.refute_has(testid: "fullname-error")
+    |> UI.refute_has(testid: "email-error")
+  end
+
+  step :capture_invite_screenshot, ctx do
+    UI.take_screenshot(ctx)
+  end
+
   step :invite_outside_collaborator, ctx, params do
     ctx
     |> UI.click(testid: "add-person")
@@ -707,8 +740,7 @@ defmodule Operately.Support.Features.CompanyAdminSteps do
 
   step :add_second_company_with_resources, ctx do
     ctx
-    |> UI.visit("/")
-    |> UI.click(testid: "add-company-card")
+    |> UI.visit("/new")
     |> UI.fill(testid: "companyname", with: "Company B")
     |> UI.fill(testid: "title", with: "Founder")
     |> UI.click(testid: "submit")
@@ -734,8 +766,10 @@ defmodule Operately.Support.Features.CompanyAdminSteps do
     |> UI.click(testid: "confirm-delete-button")
   end
 
-  step :assert_redirected_to_lobby, ctx do
-    ctx |> UI.assert_page("/")
+  step :assert_redirected_to_remaining_company, ctx do
+    remaining_company = Operately.Companies.get_company_by_name("Company B")
+
+    ctx |> UI.assert_page(Paths.home_path(remaining_company))
   end
 
   step :assert_company_is_deleted, ctx do
@@ -751,7 +785,6 @@ defmodule Operately.Support.Features.CompanyAdminSteps do
     goal = Operately.Goals.list_goals() |> hd()
 
     ctx
-    |> UI.click_text("Company B")
     |> UI.find(UI.query(testid: "your-operately-spaces-section"), fn el ->
       UI.click_text(el, "General")
     end)

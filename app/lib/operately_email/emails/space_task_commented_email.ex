@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.SpaceTaskCommentedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias OperatelyWeb.Paths
@@ -18,7 +19,7 @@ defmodule OperatelyEmail.Emails.SpaceTaskCommentedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: task.space.name, who: author, action: "commented on: #{task.name}")
+    |> subject(gettext("(%{location}) %{author} commented on: %{task_name}", location: task.space.name, author: Operately.People.Person.short_name(author), task_name: task.name))
     |> assign(:author, author)
     |> assign(:comment, comment)
     |> assign(:name, task.name)
@@ -27,7 +28,13 @@ defmodule OperatelyEmail.Emails.SpaceTaskCommentedEmail do
   end
 
   def buffered_item(_person, activity) do
-    task = Operately.Tasks.get_task!(activity.content["task_id"]) |> Operately.Repo.preload(:space)
+    case Task.get(:system, id: activity.content["task_id"], opts: [preload: [:project, :space]]) do
+      {:ok, task} -> build_buffered_item(activity, task)
+      {:error, :not_found} -> :skip
+    end
+  end
+
+  defp build_buffered_item(activity, task) do
     comment = Operately.Updates.get_comment!(activity.content["comment_id"])
     content = comment.content
     author = Operately.Repo.preload(activity, :author).author
@@ -39,7 +46,7 @@ defmodule OperatelyEmail.Emails.SpaceTaskCommentedEmail do
       parent_id: parent.id,
       parent_type: parent.type,
       parent_name: parent.name,
-      headline: "commented on the task \"#{task.name}\"",
+      headline: gettext("commented on the task \"%{task_name}\"", task_name: task.name),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: Paths.task_path(company, task, comment) |> Paths.to_url(),

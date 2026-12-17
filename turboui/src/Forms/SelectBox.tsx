@@ -1,11 +1,12 @@
+import { useSelectLocalization } from "../SelectLocalization";
 import * as React from "react";
-import Select from "react-select";
+import Select, { type StylesConfig } from "react-select";
 
 import { createTestId } from "../TestableElement";
 import classNames from "../utils/classnames";
 import { useFieldError, useFieldValue } from "./context";
 import { InputField } from "./FieldGroup";
-import type { SelectBoxProps } from "./types";
+import type { SelectBoxOption, SelectBoxProps } from "./types";
 
 export function SelectBox(props: SelectBoxProps) {
   const { field, label, labelIcon, hidden, required } = props;
@@ -19,19 +20,28 @@ export function SelectBox(props: SelectBoxProps) {
 }
 
 function SelectBoxInput({ field, placeholder, options }: SelectBoxProps) {
+  const localization = useSelectLocalization<SelectBoxOption>();
   const [value, setValue] = useFieldValue(field);
   const error = useFieldError(field);
 
   return (
-    <div data-test-id={createTestId(field)} className="flex-1">
+    <div data-test-id={createTestId(field)} className="min-w-0 flex-1">
       <Select
+        {...localization}
         unstyled={true}
-        className="flex-1"
-        placeholder={placeholder}
+        className="min-w-0 flex-1"
+        placeholder={placeholder ?? localization.placeholder}
         classNames={selectBoxClassNames(!!error)}
         value={options.find(({ value: optionValue }) => optionValue === value)}
         onChange={(option) => setValue(option?.value)}
         options={options}
+        formatOptionLabel={(option, { context }) =>
+          context === "menu" ? (
+            <span data-test-id={createTestId(field, "option", String(option.value))}>{option.label}</span>
+          ) : (
+            option.label
+          )
+        }
         styles={selectBoxStyles()}
       />
     </div>
@@ -65,9 +75,18 @@ function selectBoxOptionStyles({ isFocused }: { isFocused: boolean }) {
   });
 }
 
-function selectBoxStyles() {
+function selectBoxStyles(): StylesConfig<SelectBoxOption, false> {
   return {
-    input: (provided: Record<string, unknown>) => ({
+    valueContainer: (provided) => ({ ...provided, minWidth: 0 }),
+    singleValue: (provided) => ({
+      ...provided,
+      whiteSpace: "normal",
+      overflowWrap: "anywhere",
+      overflow: "visible",
+      textOverflow: "clip",
+    }),
+    option: (provided) => ({ ...provided, whiteSpace: "normal", overflowWrap: "anywhere" }),
+    input: (provided) => ({
       ...provided,
       "input:focus": {
         boxShadow: "none",

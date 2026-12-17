@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.GoalChampionUpdatingEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.{Repo, Goals}
@@ -12,7 +13,7 @@ defmodule OperatelyEmail.Emails.GoalChampionUpdatingEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: goal.name, who: author, action: "assigned you as the champion")
+    |> subject(gettext("(%{goal_name}) %{author} assigned you as the champion", goal_name: goal.name, author: Operately.People.Person.short_name(author)))
     |> assign(:author, author)
     |> assign(:goal, goal)
     |> assign(:link, OperatelyWeb.Paths.goal_path(company, goal) |> OperatelyWeb.Paths.to_url())
@@ -42,6 +43,6 @@ defmodule OperatelyEmail.Emails.GoalChampionUpdatingEmail do
   defp get_champion(nil), do: nil
   defp get_champion(id), do: Operately.People.Person.get!(:system, id: id)
 
-  defp buffered_headline(nil), do: "removed the goal champion"
-  defp buffered_headline(champion), do: "assigned #{champion.full_name} as the goal champion"
+  defp buffered_headline(nil), do: gettext("removed the goal champion")
+  defp buffered_headline(champion), do: gettext("assigned %{champion_full_name} as the goal champion", champion_full_name: champion.full_name)
 end

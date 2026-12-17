@@ -1,4 +1,5 @@
 import { RichEditorHandlers, MentionedPersonLookupFn, UploadFileFn } from "../../RichEditor/useEditor";
+import type { RichTextHandlers } from "../../RichContent/types";
 import { SearchFn } from "../../RichEditor/extensions/MentionPeople";
 import { genPeople, searchPeopleFn } from "./genPeople";
 
@@ -35,8 +36,17 @@ const mockUploadFile: UploadFileFn = async (file: File, onProgress: (progress: n
  */
 export function createMockRichEditorHandlers(): RichEditorHandlers {
   return {
+    resolveResourceLinks: null,
     mentionedPersonLookup: mockMentionedPersonLookup,
     peopleSearch: mockPeopleSearch,
     uploadFile: mockUploadFile,
+  };
+}
+
+export function createMockRichTextHandlers(): RichTextHandlers {
+  return {
+    ...createMockRichEditorHandlers(),
+    taskList: { canEdit: false },
+    onCommentTaskItemChange: null,
   };
 }

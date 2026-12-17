@@ -1,8 +1,10 @@
 import { Activity, ActivityContentSpaceMemberRemoved } from "@/api";
 import { shortName } from "@/models/people";
 
-import { feedTitle, spaceLink } from "../feedItemLinks";
-import { ActivityHandler } from "../interfaces";
+import React from "react";
+import { Trans } from "../i18n";
+import { activityAuthorName, spaceLink } from "../feedItemLinks";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
 const SpaceMemberRemoved: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
@@ -25,14 +27,29 @@ const SpaceMemberRemoved: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const person = shortName(content(activity).member!);
-    const space = spaceLink(content(activity).space!);
+    const space = spaceLink(paths, content(activity).space!);
 
     if (page === "space") {
-      return feedTitle(activity, "removed", person, "from the space");
+      return (
+        <Trans
+          i18nKey="{{author}} removed {{personName}} from the space"
+          values={{ author: activityAuthorName(activity), personName: person }}
+        />
+      );
     } else {
-      return feedTitle(activity, "removed", person, "from the", space, "space");
+      return (
+        <Trans
+          i18nKey="{{author}} removed {{personName}} from the <space>{{spaceName}}</space> space"
+          values={{
+            author: activityAuthorName(activity),
+            personName: person,
+            spaceName: content(activity).space?.name,
+          }}
+          components={{ space }}
+        />
+      );
     }
   },
 

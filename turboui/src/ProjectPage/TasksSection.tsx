@@ -3,9 +3,25 @@ import React from "react";
 import { TaskBoard, TasksBoardView, useMilestoneFilter, useTaskDisplayMode } from "../TaskBoard";
 import * as TaskBoardTypes from "../TaskBoard/types";
 
+import { ContentListState } from "../ContentListState";
+
 import type { ProjectPage } from "./index";
 
 export function TasksSection({ state }: { state: ProjectPage.State }) {
+  return (
+    <ContentListState
+      className="flex flex-1 flex-col min-h-0"
+      name="tasks"
+      loading={state.tasksLoading}
+      error={state.tasksError}
+      onRetry={state.onRetryTasks}
+    >
+      {(!state.tasksError || state.tasks.length > 0) && <LoadedTasksSection state={state} />}
+    </ContentListState>
+  );
+}
+
+function LoadedTasksSection({ state }: { state: ProjectPage.State }) {
   const { selectedMilestone, tasks, onMilestoneFilterChange } = useMilestoneFilter({
     milestones: state.milestones,
     tasks: state.tasks,
@@ -22,10 +38,10 @@ export function TasksSection({ state }: { state: ProjectPage.State }) {
   const onKanbanTaskCreate = React.useCallback(
     (task: TaskBoardTypes.NewTaskPayload) => {
       if (!selectedMilestone) {
-        return state.onTaskCreate(task);
+        return state.onTaskCreate?.(task);
       }
 
-      return state.onTaskCreate({
+      return state.onTaskCreate?.({
         ...task,
         milestone: selectedMilestone,
       });
@@ -67,16 +83,18 @@ export function TasksSection({ state }: { state: ProjectPage.State }) {
         onCreateMilestone={state.onMilestoneCreate}
         canManageStatuses={canEdit}
         tasks={tasks}
+        statusUsageTasks={state.tasks}
         statuses={state.statuses}
         kanbanState={state.kanbanState}
         onTaskKanbanChange={state.onTaskKanbanChange}
-        onTaskCreate={onKanbanTaskCreate}
+        onTaskCreate={canEdit && state.onTaskCreate ? onKanbanTaskCreate : undefined}
         onTaskNameChange={state.onTaskNameChange}
         onTaskAssigneeChange={state.onTaskAssigneeChange}
         onTaskDueDateChange={state.onTaskDueDateChange}
         onTaskRemindersChange={state.onTaskRemindersChange}
         onTaskStatusChange={state.onTaskStatusChange}
-        onTaskMilestoneChange={handleTaskMilestoneChange}
+        onTaskMilestoneChange={canEdit && state.onTaskMilestoneChange ? handleTaskMilestoneChange : undefined}
+        onTaskArchiveChange={state.onTaskArchiveChange}
         onTaskDelete={state.onTaskDelete}
         milestones={state.milestones}
         onMilestoneSearch={state.onMilestoneSearch}
@@ -93,21 +111,21 @@ export function TasksSection({ state }: { state: ProjectPage.State }) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden pt-1">
       <TaskBoard
-        tasks={tasks}
+        tasks={tasks.filter((task) => !task.archivedAt)}
         milestones={state.milestones}
         searchableMilestones={state.searchableMilestones}
-        showMilestoneKanbanLink={state.showMilestoneKanbanLink}
-        onTaskCreate={state.onTaskCreate}
-        onMilestoneCreate={state.onMilestoneCreate}
-        onTaskAssigneeChange={state.onTaskAssigneeChange}
-        onTaskDueDateChange={state.onTaskDueDateChange}
-        onTaskRemindersChange={state.onTaskRemindersChange}
-        onTaskStatusChange={state.onTaskStatusChange}
-        onTaskMilestoneChange={state.onTaskMilestoneChange}
-        onTaskNameChange={state.onTaskNameChange}
-        onTaskDescriptionChange={state.onTaskDescriptionChange}
-        onTaskDelete={state.onTaskDelete}
-        onMilestoneUpdate={state.onMilestoneUpdate}
+        onTaskCreate={canEdit ? state.onTaskCreate : undefined}
+        onMilestoneCreate={canEdit ? state.onMilestoneCreate : undefined}
+        onTaskAssigneeChange={canEdit ? state.onTaskAssigneeChange : undefined}
+        onTaskDueDateChange={canEdit ? state.onTaskDueDateChange : undefined}
+        onTaskRemindersChange={canEdit ? state.onTaskRemindersChange : undefined}
+        onTaskStatusChange={canEdit ? state.onTaskStatusChange : undefined}
+        onTaskMilestoneChange={canEdit ? state.onTaskMilestoneChange : undefined}
+        onTaskNameChange={canEdit ? state.onTaskNameChange : undefined}
+        onTaskDescriptionChange={canEdit ? state.onTaskDescriptionChange : undefined}
+        onTaskDelete={canEdit ? state.onTaskDelete : undefined}
+        onMilestoneUpdate={canEdit ? state.onMilestoneUpdate : undefined}
+        onMilestoneComplete={canEdit ? state.onMilestoneComplete : undefined}
         onMilestoneSearch={state.onMilestoneSearch}
         assigneePersonSearch={state.assigneePersonSearch}
         richTextHandlers={state.richTextHandlers}
@@ -118,7 +136,7 @@ export function TasksSection({ state }: { state: ProjectPage.State }) {
         canManageStatuses={canEdit}
         canCreateMilestone={canEdit}
         canCreateTask={canEdit}
-        onSaveCustomStatuses={state.onSaveCustomStatuses}
+        onSaveCustomStatuses={canEdit ? state.onSaveCustomStatuses : undefined}
         displayMode={taskDisplayMode}
         onDisplayModeChange={handleDisplayModeChange}
         formattedTimePreferences={state.formattedTimePreferences}

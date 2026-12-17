@@ -25,6 +25,7 @@ export function isUploadInProgress(doc: any) {
 interface BlobOptions {
   uploadFile?: UploadFileFn;
   editable?: boolean;
+  thumbnail?: boolean;
 }
 
 const BlobExtension = Node.create<BlobOptions>({
@@ -65,7 +66,7 @@ const BlobExtension = Node.create<BlobOptions>({
       "div",
       { class: "blob-container" },
       ["img", HTMLAttributes],
-      ["div", { class: "footer" }, ["span", { class: "title" }, HTMLAttributes.alt]],
+      ["div", { class: "footer" }, ["span", { class: "title" }, HTMLAttributes.alt ?? HTMLAttributes.title ?? ""]],
     ];
   },
 

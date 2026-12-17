@@ -1,4 +1,4 @@
-import Api, * as api from "@/api";
+import * as api from "@/api";
 import { Paths } from "@/routes/paths";
 
 export type Goal = api.Goal;
@@ -6,17 +6,36 @@ export type Target = api.Target;
 export type Timeframe = api.Timeframe;
 export type Check = api.GoalCheck;
 
-export { filterPossibleParentGoals } from "./filterPossibleParentGoals";
 export { useGoalTargets } from "./useGoalTargets";
+export { useAcknowledgeGoalRetrospective, useCreateGoal, useCloseGoal, useReopenGoal } from "./goalLifecycle";
 
-export const createGoalDiscussion = Api.goals.createDiscussion;
-export const useEditGoalDiscussion = Api.goals.useUpdateDiscussion;
+export { useCreateGoalDiscussion, useEditGoalDiscussion } from "./goalDiscussionLifecycle";
 
-export const getGoal = Api.goals.get;
-export const getGoals = Api.goals.list;
-export const useCloseGoal = Api.goals.useClose;
-export const useReopenGoal = Api.goals.useReopen;
-export const useAcknowledgeGoalRetrospective = Api.goals.useAcknowledgeRetrospective;
+export {
+  useCreateGoalAccessMembers,
+  useUpdateGoalAccessMember,
+  useDeleteGoalAccessMember,
+  useUpdateGoalAccessLevels,
+} from "./goalAccessLifecycle";
+
+export {
+  useUpdateGoalName,
+  useUpdateGoalDescription,
+  useUpdateGoalStartDate,
+  useUpdateGoalDueDate,
+  useUpdateGoalSpace,
+  useUpdateGoalChampion,
+  useUpdateGoalReviewer,
+  useUpdateGoalParentGoal,
+  useDeleteGoal,
+} from "./goalDetailsLifecycle";
+export {
+  useCreateGoalCheck,
+  useDeleteGoalCheck,
+  useUpdateGoalCheck,
+  useToggleGoalCheck,
+  useUpdateGoalCheckIndex,
+} from "./goalItemLifecycle";
 
 export function targetProgressPercentage(
   target: Pick<Target, "from" | "to" | "value">,

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import * as People from "@/models/people";
 import * as ProjectCheckIns from "@/models/projectCheckIns";
 import * as React from "react";
@@ -6,7 +7,7 @@ import { PrimaryButton } from "turboui";
 
 import { useMe } from "@/contexts/CurrentCompanyContext";
 import { compareIds } from "@/routes/paths";
-import { useLoadedData, useRefresh } from "./loader";
+import { useLoadedData } from "./loader";
 
 //
 // There are two ways in which the AckCTA component is used:
@@ -28,6 +29,7 @@ import { useLoadedData, useRefresh } from "./loader";
 //
 
 export function AckCTA() {
+  const { t } = useTranslation();
   const me = useMe();
   const { checkIn } = useLoadedData();
 
@@ -40,7 +42,7 @@ export function AckCTA() {
   return (
     <div className="flex flex-row items-center justify-center mt-4 mb-4">
       <PrimaryButton size="lg" testId="acknowledge-check-in" onClick={ackHandler}>
-        Acknowledge this Check-In
+        {t("Acknowledge this Check-In")}
       </PrimaryButton>
     </div>
   );
@@ -66,15 +68,12 @@ function showAcknowledgeButton(checkIn: ProjectCheckIns.ProjectCheckIn, me: Peop
 
 function useAcknowledgeHandler(checkIn: ProjectCheckIns.ProjectCheckIn, ackOnLoad: boolean) {
   const me = useMe();
-  const refresh = useRefresh();
-  const [ack] = ProjectCheckIns.useAcknowledgeProjectCheckIn();
+  const ack = ProjectCheckIns.useAcknowledgeProjectCheckIn();
 
   const handleAck = async () => {
     if (!showAcknowledgeButton(checkIn, me!)) return;
 
-    await ack({ id: checkIn.id });
-
-    refresh();
+    await ack.mutateAsync({ id: checkIn.id });
   };
 
   //

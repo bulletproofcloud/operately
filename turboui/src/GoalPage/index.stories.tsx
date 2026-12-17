@@ -17,7 +17,7 @@ import { getNodeName } from "../ResourceHub/selectors";
 import { genPeople, genPerson } from "../utils/storybook/genPeople";
 import { usePersonFieldSearch } from "../utils/storybook/usePersonFieldSearch";
 import { parentGoalSearchFn } from "../utils/storybook/parentGoalSearchFn";
-import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
+import { createMockRichTextHandlers } from "../utils/storybook/richEditor";
 import { defaultFormattedTimePreferences } from "../utils/storybook/formattedTime";
 import { asRichText } from "../utils/storybook/richContent";
 import { spaceSearchFn } from "../utils/storybook/spaceSearchFn";
@@ -193,7 +193,7 @@ function Component(props: GoalPageStoryArgs) {
       updateTargetIndex={async (_id, _index) => true}
       {...checklistHandlers}
       deleteGoal={deleteGoal}
-      richTextHandlers={createMockRichEditorHandlers()}
+      richTextHandlers={createMockRichTextHandlers()}
       formattedTimePreferences={defaultFormattedTimePreferences}
       currentUser={currentUser}
     />
@@ -469,8 +469,8 @@ const contributors: GoalPage.Contributor[] = genPeople(10).map((p, i) => {
     i < contributions.length
       ? contributions[i]
       : contributions.length > 0
-      ? contributions[contributions.length - 1]
-      : [];
+        ? contributions[contributions.length - 1]
+        : [];
 
   return {
     person,
@@ -524,8 +524,7 @@ const description: any = {
 
 function GoalPageDocsAndFilesStory({ includeDrafts = true }: { includeDrafts?: boolean }) {
   const docsAndFiles = useMockGoalDocsAndFiles("goal-1", "Launch AI Platform", { includeDrafts });
-  const docsAndFilesCount =
-    docsAndFiles.previewNodes.length + (docsAndFiles.drafts?.nodes.length ?? 0);
+  const docsAndFilesCount = docsAndFiles.previewNodes.length + (docsAndFiles.drafts?.nodes.length ?? 0);
 
   return (
     <Component
@@ -659,7 +658,6 @@ function useMockGoalDocsAndFiles(
     drafts: {
       nodes: draftNodes,
       draftsPath: `/resource-hubs/${resourceHub.id}/drafts`,
-      getDraftEditPath: (node) => (node.document?.id ? `/resource-hub/documents/${node.document.id}/edit` : undefined),
     },
     newFileModals: sharedListProps.newFileModals,
     addFileWidgetProps: sharedListProps.addFileWidgetProps,
@@ -762,8 +760,8 @@ export const Mobile: Story = {
   globals: {
     viewport: {
       value: "mobile2",
-      isRotated: false
-    }
+      isRotated: false,
+    },
   },
 };
 
@@ -871,4 +869,79 @@ export const WithDocsAndFilesNoOpenDrafts: Story = {
     },
   },
   render: () => <GoalPageDocsAndFilesStory includeDrafts={false} />,
+};
+
+export const DocsAndFilesLoading: Story = {
+  parameters: WithDocsAndFiles.parameters,
+  args: { docsAndFilesAvailable: true, docsAndFilesLoading: true },
+};
+
+export const DocsAndFilesError: Story = {
+  parameters: WithDocsAndFiles.parameters,
+  render: () => {
+    const [error, setError] = React.useState(true);
+    const docsAndFiles = useMockGoalDocsAndFiles("goal-1", "Launch AI Platform");
+
+    return (
+      <Component
+        docsAndFilesAvailable
+        docsAndFilesError={error}
+        docsAndFiles={error ? undefined : docsAndFiles}
+        onRetryDocsAndFiles={() => setError(false)}
+      />
+    );
+  },
+};
+
+const contentTabParameters = (tab: string) => ({
+  reactRouter: { path: `/goals/goal-1?tab=${tab}`, routePath: "/goals/:id" },
+});
+
+export const CheckInsLoading: Story = {
+  parameters: contentTabParameters("check-ins"),
+  args: { checkInsLoading: true },
+};
+export const DiscussionsLoading: Story = {
+  parameters: contentTabParameters("discussions"),
+  args: { discussionsLoading: true },
+};
+export const RelatedWorkLoading: Story = {
+  parameters: contentTabParameters("overview"),
+  args: { relatedWorkLoading: true },
+};
+
+export const CheckInsError: Story = {
+  parameters: contentTabParameters("check-ins"),
+  render: () => {
+    const [error, setError] = React.useState(true);
+    return (
+      <Component checkInsError={error} checkIns={error ? [] : mockCheckIns} onRetryCheckIns={() => setError(false)} />
+    );
+  },
+};
+export const DiscussionsError: Story = {
+  parameters: contentTabParameters("discussions"),
+  render: () => {
+    const [error, setError] = React.useState(true);
+    return (
+      <Component
+        discussionsError={error}
+        discussions={error ? [] : mockDiscussions}
+        onRetryDiscussions={() => setError(false)}
+      />
+    );
+  },
+};
+export const RelatedWorkError: Story = {
+  parameters: contentTabParameters("overview"),
+  render: () => {
+    const [error, setError] = React.useState(true);
+    return (
+      <Component
+        relatedWorkError={error}
+        relatedWorkItems={error ? [] : mockRelatedWorkItems}
+        onRetryRelatedWork={() => setError(false)}
+      />
+    );
+  },
 };

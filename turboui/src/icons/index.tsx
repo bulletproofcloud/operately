@@ -57,6 +57,7 @@ import IconCopy from "@tabler/icons-react/dist/esm/icons/IconCopy.mjs";
 import IconDeviceLaptop from "@tabler/icons-react/dist/esm/icons/IconDeviceLaptop.mjs";
 import IconDoorExit from "@tabler/icons-react/dist/esm/icons/IconDoorExit.mjs";
 import IconDots from "@tabler/icons-react/dist/esm/icons/IconDots.mjs";
+import IconDotsVertical from "@tabler/icons-react/dist/esm/icons/IconDotsVertical.mjs";
 import IconDownload from "@tabler/icons-react/dist/esm/icons/IconDownload.mjs";
 import IconEdit from "@tabler/icons-react/dist/esm/icons/IconEdit.mjs";
 import IconExchange from "@tabler/icons-react/dist/esm/icons/IconExchange.mjs";
@@ -79,6 +80,8 @@ import IconGripVertical from "@tabler/icons-react/dist/esm/icons/IconGripVertica
 import IconGrowth from "@tabler/icons-react/dist/esm/icons/IconGrowth.mjs";
 import IconH1 from "@tabler/icons-react/dist/esm/icons/IconH1.mjs";
 import IconH2 from "@tabler/icons-react/dist/esm/icons/IconH2.mjs";
+import IconH3 from "@tabler/icons-react/dist/esm/icons/IconH3.mjs";
+import IconH4 from "@tabler/icons-react/dist/esm/icons/IconH4.mjs";
 import IconHash from "@tabler/icons-react/dist/esm/icons/IconHash.mjs";
 import IconHeart from "@tabler/icons-react/dist/esm/icons/IconHeart.mjs";
 import IconHexagons from "@tabler/icons-react/dist/esm/icons/IconHexagons.mjs";
@@ -90,6 +93,7 @@ import IconInfoCircle from "@tabler/icons-react/dist/esm/icons/IconInfoCircle.mj
 import IconInfoCircleFilled from "@tabler/icons-react/dist/esm/icons/IconInfoCircleFilled.mjs";
 import IconInfinity from "@tabler/icons-react/dist/esm/icons/IconInfinity.mjs";
 import IconItalic from "@tabler/icons-react/dist/esm/icons/IconItalic.mjs";
+import IconKeyboard from "@tabler/icons-react/dist/esm/icons/IconKeyboard.mjs";
 import IconLayoutGrid from "@tabler/icons-react/dist/esm/icons/IconLayoutGrid.mjs";
 import IconLetterCase from "@tabler/icons-react/dist/esm/icons/IconLetterCase.mjs";
 import IconLifebuoy from "@tabler/icons-react/dist/esm/icons/IconLifebuoy.mjs";
@@ -106,6 +110,7 @@ import IconMailFast from "@tabler/icons-react/dist/esm/icons/IconMailFast.mjs";
 import IconMap2 from "@tabler/icons-react/dist/esm/icons/IconMap2.mjs";
 import IconMenu2 from "@tabler/icons-react/dist/esm/icons/IconMenu2.mjs";
 import IconMessage from "@tabler/icons-react/dist/esm/icons/IconMessage.mjs";
+import IconMessagePlus from "@tabler/icons-react/dist/esm/icons/IconMessagePlus.mjs";
 import IconMessageCircle from "@tabler/icons-react/dist/esm/icons/IconMessageCircle.mjs";
 import IconMessages from "@tabler/icons-react/dist/esm/icons/IconMessages.mjs";
 import IconMinus from "@tabler/icons-react/dist/esm/icons/IconMinus.mjs";
@@ -221,6 +226,7 @@ export {
   IconDeviceLaptop,
   IconDoorExit,
   IconDots,
+  IconDotsVertical,
   IconDownload,
   IconEdit,
   IconExchange,
@@ -243,6 +249,8 @@ export {
   IconGrowth,
   IconH1,
   IconH2,
+  IconH3,
+  IconH4,
   IconHash,
   IconHeart,
   IconHexagons,
@@ -254,6 +262,7 @@ export {
   IconInfoCircleFilled,
   IconInfinity,
   IconItalic,
+  IconKeyboard,
   IconLayoutGrid,
   IconLetterCase,
   IconLifebuoy,
@@ -270,6 +279,7 @@ export {
   IconMap2,
   IconMenu2,
   IconMessage,
+  IconMessagePlus,
   IconMessageCircle,
   IconMessages,
   IconMinus,

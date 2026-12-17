@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.ProjectDiscussionSubmittedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.Comments.CommentThread
@@ -21,7 +22,7 @@ defmodule OperatelyEmail.Emails.ProjectDiscussionSubmittedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: project.name, who: author, action: "posted: #{title}")
+    |> subject(gettext("(%{location}) %{author} posted: %{title}", location: project.name, author: Operately.People.Person.short_name(author), title: title))
     |> assign(:author, author)
     |> assign(:project, project)
     |> assign(:title, title)
@@ -41,7 +42,7 @@ defmodule OperatelyEmail.Emails.ProjectDiscussionSubmittedEmail do
       parent_id: project.id,
       parent_type: :project,
       parent_name: project.name,
-      headline: "started the project discussion \"#{discussion.title}\"",
+      headline: gettext("started the project discussion \"%{discussion_title}\"", discussion_title: discussion.title),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: Paths.project_discussion_path(company, discussion) |> Paths.to_url(),

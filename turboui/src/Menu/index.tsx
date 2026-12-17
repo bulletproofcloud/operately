@@ -1,7 +1,10 @@
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useEmbedding, portalPosition } from "../Embedding";
+import * as DropdownMenu from "../Embedding/DropdownMenu";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { IconChevronRight, IconDots } from "../icons";
+import { DivLink } from "../Link";
+import { IconCheck, IconChevronDown, IconChevronRight, IconDots } from "../icons";
 
 import { TestableElement, createTestId } from "../TestableElement";
 import classNames from "../utils/classnames";
@@ -10,11 +13,18 @@ import { useWindowSizeBreakpoints } from "../utils/useWindowSizeBreakpoint";
 type Size = "tiny" | "small" | "medium" | "large" | "xlarge" | "xxlarge" | "xxxlarge";
 
 interface MenuProps extends TestableElement {
+  triggerIcon?: React.ComponentType<{ size: number }>;
+  triggerLabel?: string;
+  ariaLabel?: string;
   children: React.ReactNode;
   customTrigger?: React.ReactNode;
   headerContent?: React.ReactNode;
   size?: Size;
   onOpenChange?: (open: boolean) => void;
+  open?: boolean;
+  anchorPosition?: { x: number; y: number };
+  contentProps?: Omit<DropdownMenu.DropdownMenuContentProps, "children">;
+  onCloseAutoFocus?: DropdownMenu.DropdownMenuContentProps["onCloseAutoFocus"];
   showArrow?: boolean;
   align?: "start" | "center" | "end";
   readonly?: boolean;
@@ -29,15 +39,23 @@ interface MenuItemProps extends TestableElement {
 
 interface MenuLinkItemProps extends MenuItemProps {
   to: string;
+  target?: string;
 }
 
 interface MenuActionItemProps extends MenuItemProps {
+  onPointerEnter?: React.PointerEventHandler<HTMLDivElement>;
+  onPointerLeave?: React.PointerEventHandler<HTMLDivElement>;
+  onFocus?: React.FocusEventHandler<HTMLDivElement>;
+  onBlur?: React.FocusEventHandler<HTMLDivElement>;
   onClick: () => void;
   keepOpen?: boolean;
+  disabled?: boolean;
+  className?: string;
 }
 
 interface SubMenuProps {
   label: string;
+  valueLabel?: string;
   icon?: React.ComponentType<{ size: any }>;
   children: React.ReactNode;
   hidden?: boolean;
@@ -51,12 +69,18 @@ export function Menu(props: MenuProps) {
   }
 
   return (
-    <DropdownMenu.Root onOpenChange={props.onOpenChange} modal={false} open={props.readonly ? false : undefined}>
+    <DropdownMenu.Root onOpenChange={props.onOpenChange} modal={false} open={props.readonly ? false : props.open}>
       <Trigger {...props} />
 
       {!props.readonly && (
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className={menuContentClass} style={menuContentStyle(props.size)} align={props.align}>
+          <DropdownMenu.Content
+            {...props.contentProps}
+            className={menuContentClass}
+            style={menuContentStyle(props.size)}
+            align={props.align}
+            onCloseAutoFocus={props.onCloseAutoFocus}
+          >
             {props.showArrow && <DropdownMenu.Arrow className="fill-surface-base" />}
             {props.headerContent && (
               <div className="px-3 py-2 border-b border-surface-outline">{props.headerContent}</div>
@@ -70,6 +94,29 @@ export function Menu(props: MenuProps) {
 }
 
 function Trigger(props: MenuProps) {
+  const embedding = useEmbedding();
+  const TriggerIcon = props.triggerIcon ?? IconDots;
+  if (props.anchorPosition) {
+    // A noninteractive anchor positions a controlled menu at a context-click location.
+    const trigger = (
+      <DropdownMenu.Trigger asChild>
+        <span
+          aria-hidden="true"
+          tabIndex={-1}
+          style={{
+            ...portalPosition(
+              { left: props.anchorPosition.x, top: props.anchorPosition.y },
+              embedding?.portalContainer,
+            ),
+            width: 1,
+            height: 1,
+            pointerEvents: "none",
+          }}
+        />
+      </DropdownMenu.Trigger>
+    );
+    return embedding ? createPortal(trigger, embedding.portalContainer) : trigger;
+  }
   if (props.customTrigger) {
     return (
       <DropdownMenu.Trigger
@@ -84,18 +131,26 @@ function Trigger(props: MenuProps) {
   } else {
     return (
       <DropdownMenu.Trigger
-        className={menuTriggerClass}
+        className={classNames(menuTriggerClass, props.triggerLabel && "flex items-center gap-2 text-sm font-medium")}
+        aria-label={props.ariaLabel}
         data-test-id={props.testId}
         disabled={props.readonly}
         aria-readonly={props.readonly || undefined}
       >
-        <IconDots size={20} />
+        {props.triggerLabel ? (
+          <>
+            {props.triggerLabel}
+            <IconChevronDown size={16} />
+          </>
+        ) : (
+          <TriggerIcon size={20} />
+        )}
       </DropdownMenu.Trigger>
     );
   }
 }
 
-export function SubMenu({ label, icon, children, hidden }: SubMenuProps) {
+export function SubMenu({ label, valueLabel, icon, children, hidden }: SubMenuProps) {
   const isXsScreen = useWindowSizeBreakpoints() === "xs";
 
   if (hidden) return null;
@@ -105,6 +160,7 @@ export function SubMenu({ label, icon, children, hidden }: SubMenuProps) {
       <DropdownMenu.SubTrigger asChild>
         <div className={menuItemClass} data-test-id={createTestId(label)}>
           <MenuItemIconAndTitle icon={icon}>{label}</MenuItemIconAndTitle>
+          {valueLabel && <span className="text-content-subtle">{valueLabel}</span>}
           <IconChevronRight size={16} />
         </div>
       </DropdownMenu.SubTrigger>
@@ -135,6 +191,16 @@ export function MenuLinkItem(props: MenuLinkItemProps) {
 
   if (props.hidden) return null;
 
+  if (props.target) {
+    return (
+      <DropdownMenu.Item asChild className={menuItemClassNames(props)}>
+        <DivLink to={props.to} target={props.target} testId={props.testId}>
+          <MenuItemIconAndTitle icon={props.icon}>{props.children}</MenuItemIconAndTitle>
+        </DivLink>
+      </DropdownMenu.Item>
+    );
+  }
+
   const handleClick = () => {
     navigate(props.to);
   };
@@ -151,7 +217,12 @@ export function MenuActionItem(props: MenuActionItemProps) {
 
   return (
     <DropdownMenu.Item
-      className={menuItemClassNames(props)}
+      className={classNames(menuItemClassNames(props), props.className)}
+      disabled={props.disabled}
+      onPointerEnter={props.onPointerEnter}
+      onPointerLeave={props.onPointerLeave}
+      onFocus={props.onFocus}
+      onBlur={props.onBlur}
       data-test-id={props.testId}
       onSelect={(event) => {
         if (props.keepOpen) event.preventDefault();
@@ -165,6 +236,21 @@ export function MenuActionItem(props: MenuActionItemProps) {
 
 export function MenuSeparator() {
   return <DropdownMenu.Separator className="my-2 h-px bg-surface-outline" />;
+}
+
+export function MenuRadioItem({
+  value,
+  children,
+  testId,
+}: React.PropsWithChildren<TestableElement & { value: string }>) {
+  return (
+    <DropdownMenu.RadioItem value={value} className={menuItemClass} data-test-id={testId}>
+      <span className="flex-1">{children}</span>
+      <DropdownMenu.ItemIndicator>
+        <IconCheck size={16} aria-hidden />
+      </DropdownMenu.ItemIndicator>
+    </DropdownMenu.RadioItem>
+  );
 }
 
 function useHasVisibleChildren(children: React.ReactNode): boolean {
@@ -203,6 +289,7 @@ const menuContentClass = classNames(
   "focus:outline-none",
   "bg-surface-base",
   "animateMenuSlideDown",
+  "max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto",
 );
 
 const menuTriggerClass = classNames(
@@ -216,6 +303,7 @@ const menuItemClass = classNames(
   "text-content-dimmed hover:bg-surface-highlight",
   "min-w-[150px]",
   "font-medium",
+  "outline-none data-[highlighted]:bg-surface-highlight data-[disabled]:opacity-50 data-[disabled]:pointer-events-none",
 );
 
 function MenuItemIconAndTitle({ icon, children }: any) {

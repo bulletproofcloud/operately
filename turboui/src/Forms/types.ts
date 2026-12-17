@@ -37,7 +37,7 @@ export interface FormState<T extends FormValues = FormValues> {
 export interface UseFormOptions<T extends FormValues> {
   fields: T;
   validate?: (addError: AddErrorFn) => void;
-  submit: (attrs?: unknown) => Promise<void> | void;
+  submit: (attrs?: unknown) => Promise<void | boolean> | void | boolean;
   cancel?: () => Promise<void> | void;
   onChange?: (args: { newValues: T; field: string | null }) => void;
   onError?: (error: any) => void;
@@ -77,6 +77,7 @@ export interface InputFieldProps {
   field: string;
   children: React.ReactNode;
   label?: string | React.ReactNode;
+  labelAction?: React.ReactNode;
   labelIcon?: React.ReactNode;
   required?: boolean;
   hidden?: boolean;
@@ -93,6 +94,8 @@ export interface TextInputProps {
   minLength?: number;
   maxLength?: number;
   placeholder?: string;
+  onBlur?: React.FocusEventHandler<HTMLInputElement>;
+  onChange?: React.ChangeEventHandler<HTMLInputElement>;
   onEnter?: (event: React.KeyboardEvent) => void;
   okSign?: boolean;
 }
@@ -107,6 +110,8 @@ export interface DateInputProps {
 }
 
 export interface SubmitProps {
+  disabled?: boolean;
+  cancelDisabled?: boolean;
   saveText?: string;
   cancelText?: string;
   layout?: "left" | "centered";
@@ -208,11 +213,13 @@ export interface RichTextAreaProps {
   showToolbarTopBorder?: boolean;
   readonly?: boolean;
   hideToolbar?: boolean;
+  localDraftKey?: string | null;
 }
 
 export interface PasswordInputProps {
   field: string;
   label?: string | React.ReactNode;
+  labelAction?: React.ReactNode;
   required?: boolean;
   placeholder?: string;
   minLength?: number;
@@ -224,6 +231,7 @@ export interface PasswordInputProps {
 
 export interface NumberInputProps {
   field: string;
+  step?: number | "any";
   label?: string;
   autoFocus?: boolean;
   placeholder?: string;
@@ -250,8 +258,9 @@ export interface RadioButtonsProps {
   field: string;
   label?: string;
   hidden?: boolean;
-  options: FormOption[];
+  options: (FormOption & { icon?: React.ReactNode })[];
   containerClass?: string;
+  variant?: "default" | "cards";
 }
 
 export interface TitleInputProps {

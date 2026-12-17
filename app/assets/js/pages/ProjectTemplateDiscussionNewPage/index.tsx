@@ -1,5 +1,8 @@
-import Api, { type ProjectTemplate } from "@/api";
-import * as Pages from "@/components/Pages";
+import { useTranslation } from "react-i18next";
+import i18n from "@/i18n";
+import { type ProjectTemplate } from "@/api";
+import { useCreateTemplateDiscussion } from "@/models/projectTemplates/projectTemplateEditorLifecycle";
+import { loader, useLoadedData } from "./loader";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { Paths, usePaths } from "@/routes/paths";
 import type { PageModule } from "@/routes/types";
@@ -9,24 +12,17 @@ import React from "react";
 
 export default { name: "ProjectTemplateDiscussionNewPage", loader, Page } as PageModule;
 
-interface LoadedData {
-  template: ProjectTemplate;
-}
-
-async function loader({ params }): Promise<LoadedData> {
-
-  return Api.project_templates.get({ id: params.templateId });
-}
-
 function Page() {
-  const { template } = Pages.useLoadedData<LoadedData>();
+  const { t } = useTranslation();
+  const { template } = useLoadedData();
+  const createDiscussionMutation = useCreateTemplateDiscussion({ templateId: template.id, spaceId: template.space.id });
   const paths = usePaths();
   const navigate = useNavigate();
   const richTextHandlers = useRichEditorHandlers({ scope: { type: "space", id: template.space.id } });
 
   async function createDiscussion(values: TemplateDiscussionForm.Values) {
     try {
-      const result = await Api.project_templates.createDiscussion({
+      const result = await createDiscussionMutation.mutateAsync({
         templateId: template.id,
         title: values.title,
         body: JSON.stringify(values.body),
@@ -34,18 +30,18 @@ function Page() {
       navigate(paths.projectTemplateDiscussionPath(template.id, result.discussion.id));
       return true;
     } catch {
-      showErrorToast("Discussion not created", "Check the form and try again.");
+      showErrorToast(i18n.t("Discussion not created"), i18n.t("Check the form and try again."));
       return false;
     }
   }
 
   return (
     <TemplateDiscussionForm
-      pageTitle={["New Discussion", template.name]}
+      pageTitle={[t("New Discussion"), template.name]}
       navigation={navigation(template, paths)}
       richTextHandlers={richTextHandlers}
       cancelLink={paths.projectTemplatePath(template.id, { tab: "discussions" })}
-      submitLabel="Post Discussion"
+      submitLabel={t("Post Discussion")}
       onSubmit={createDiscussion}
     />
   );
@@ -54,8 +50,8 @@ function Page() {
 function navigation(template: ProjectTemplate, paths: Paths) {
   return [
     { to: paths.spacePath(template.space.id), label: template.space.name },
-    { to: paths.spaceProjectTemplatesPath(template.space.id), label: "Project Templates" },
+    { to: paths.spaceProjectTemplatesPath(template.space.id), label: i18n.t("Project Templates") },
     { to: paths.projectTemplatePath(template.id), label: template.name },
-    { to: paths.projectTemplatePath(template.id, { tab: "discussions" }), label: "Discussions" },
+    { to: paths.projectTemplatePath(template.id, { tab: "discussions" }), label: i18n.t("Discussions") },
   ];
 }

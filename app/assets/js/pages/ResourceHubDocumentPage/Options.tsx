@@ -1,7 +1,8 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import type { Page } from "turboui";
-import { IconCopy, IconEdit, IconFileExport, IconHistory, IconTrash } from "turboui";
+import { IconCopy, IconEdit, IconFileExport, IconHistory, IconTrash, IconLink } from "turboui";
 
 import { usePaths } from "@/routes/paths";
 import { assertPresent } from "@/utils/assertions";
@@ -12,9 +13,15 @@ import { useLoadedData } from "./loader";
 interface Props {
   showCopyModal: () => void;
   showDeleteModal: () => void;
+  showPublicSharingModal: () => void;
 }
 
-export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props): Page.Option[] {
+export function useDocumentPageOptions({
+  showCopyModal,
+  showDeleteModal,
+  showPublicSharingModal,
+}: Props): Page.Option[] {
+  const { t } = useTranslation();
   const paths = usePaths();
   const { document } = useLoadedData();
 
@@ -23,9 +30,17 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
   return React.useMemo(() => {
     const options: Page.Option[] = [
       {
+        type: "action",
+        icon: IconLink,
+        label: document.publicUrl ? t("Manage public sharing") : t("Share publicly"),
+        onClick: showPublicSharingModal,
+        hidden: document.state !== "published" || !document.permissions?.canEditDocument,
+        testId: "share-document-publicly",
+      },
+      {
         type: "link",
         icon: IconEdit,
-        label: "Edit",
+        label: t("Edit"),
         link: paths.resourceHubEditDocumentPath(document.id!),
         hidden: !document.permissions?.canEditDocument,
         keepOutsideOnBigScreen: true,
@@ -34,7 +49,7 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
       {
         type: "action",
         icon: IconCopy,
-        label: "Copy",
+        label: t("Copy"),
         onClick: showCopyModal,
         hidden: !document.permissions?.canCreateDocument,
         testId: "copy-document-link",
@@ -42,7 +57,7 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
       {
         type: "link",
         icon: IconHistory,
-        label: "History of changes",
+        label: t("History of changes"),
         link: paths.resourceHubDocumentVersionsPath(document.id!),
         hidden: !document.permissions?.canView,
         testId: "version-history-link",
@@ -50,7 +65,7 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
       {
         type: "action",
         icon: IconFileExport,
-        label: "Export as Markdown",
+        label: t("Export as Markdown"),
         onClick: () => {
           const content = JSON.parse(document.content!);
           const markdown = exportToMarkdown(content, { removeEmbeds: true });
@@ -62,7 +77,7 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
       {
         type: "action",
         icon: IconTrash,
-        label: "Delete",
+        label: t("Delete"),
         onClick: showDeleteModal,
         hidden: !document.permissions?.canDeleteDocument,
         testId: "delete-resource-link",
@@ -71,7 +86,10 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
 
     return options;
   }, [
+    t,
     document.content,
+    document.state,
+    document.publicUrl,
     document.id,
     document.name,
     document.permissions?.canCreateDocument,
@@ -81,5 +99,6 @@ export function useDocumentPageOptions({ showCopyModal, showDeleteModal }: Props
     paths,
     showCopyModal,
     showDeleteModal,
+    showPublicSharingModal,
   ]);
 }

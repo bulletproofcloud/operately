@@ -1,19 +1,22 @@
-import * as Api from "@/api";
+import { internalReturnPath, Paths } from "@/routes/paths";
+import * as Accounts from "@/models/accounts";
 import * as Billing from "@/models/billing";
 import * as Pages from "@/components/Pages";
 import * as Paper from "@/components/PaperContainer";
 import * as React from "react";
+import { Trans, useTranslation } from "react-i18next";
 
 import { OperatelyLogo } from "@/components/OperatelyLogo";
 import { TosAndPrivacyPolicy } from "@/features/auth/AgreeToTosAndPp";
 import { PasswordStrength } from "@/features/auth/PasswordStrength";
+import { validateEmail } from "@/features/auth/validateEmail";
 import { validatePassword } from "@/features/auth/validatePassword";
 
+import { translationText } from "@/i18n";
 import { logIn } from "@/routes/auth";
-import { Paths } from "@/routes/paths";
 import { PageModule } from "@/routes/types";
 import { match } from "ts-pattern";
-import { Forms } from "turboui";
+import { Forms, SignupCodeResend } from "turboui";
 
 export default { name: "SignUpWithEmailPage", loader: Pages.emptyLoader, Page } as PageModule;
 
@@ -32,10 +35,32 @@ type PageState = "form" | "code-verification";
 //
 
 function Page() {
+  const { t } = useTranslation();
   const inviteToken = new URLSearchParams(window.location.search).get("invite_token");
-  const redirectToParam = new URLSearchParams(window.location.search).get("redirect_to");
+  const redirectToParam = internalReturnPath(new URLSearchParams(window.location.search).get("redirect_to"));
   const [pageState, setPageState] = React.useState<PageState>("form");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const createEmailActivationCode = Accounts.useCreateEmailActivationCode();
+  const createAccount = Accounts.useCreateAccount();
+  const requestPending = React.useRef(false);
+  const [resendState, setResendState] = React.useState<SignupCodeResend.Props["state"]>("idle");
+  const [codeInputVersion, setCodeInputVersion] = React.useState(0);
+  const [retryAt, setRetryAt] = React.useState(0);
+  const [clock, setClock] = React.useState(Date.now);
+  const retrySeconds = Math.max(0, Math.ceil((retryAt - clock) / 1000));
+  const isCoolingDown = retrySeconds > 0;
+
+  React.useEffect(() => {
+    if (!isCoolingDown) return;
+    const interval = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [retryAt, isCoolingDown]);
+
+  const startCooldown = () => {
+    const now = Date.now();
+    setClock(now);
+    setRetryAt(now + 60_000);
+  };
 
   const form = Forms.useForm({
     fields: {
@@ -46,69 +71,125 @@ function Page() {
       confirmPassword: "",
       code: "",
     },
+    onChange: ({ field }) => {
+      if (field && ["email", "name", "password", "confirmPassword", "code"].includes(field)) {
+        setSubmitError(null);
+      }
+    },
     validate: (addError) => {
+      if (pageState === "form" && form.values.email !== "" && !validateEmail(form.values.email)) {
+        addError("email", t("Enter a valid email address."));
+      }
+
       if (form.values.password !== form.values.confirmPassword) {
-        addError("confirmPassword", "Passwords do not match");
+        addError("confirmPassword", t("Passwords do not match"));
       }
     },
     submit: async () => {
-      if (pageState === "form") {
-        setSubmitError(null);
+      if (requestPending.current) return false;
+      requestPending.current = true;
 
-        await Api.createEmailActivationCode({ email: form.values.email });
-        setPageState("code-verification");
-      } else {
-        const result = await Api.createAccount({
-          inviteToken: form.values.inviteToken,
-          code: form.values.code,
-          email: form.values.email,
-          fullName: form.values.name,
-          password: form.values.password,
-        });
+      try {
+        if (pageState === "form") {
+          setSubmitError(null);
 
-        const redirectTo = buildPostSignupRedirect({
-          inviteToken: form.values.inviteToken,
-          companyId: result.company?.id,
-          joinErrorDetails: result.joinErrorDetails,
-          redirectToParam,
-        });
+          await createEmailActivationCode.mutateAsync({ email: form.values.email });
+          startCooldown();
+          setPageState("code-verification");
+        } else {
+          setSubmitError(null);
 
-        if (result.error) {
-          console.warn("createAccount invite join warning", result.error);
+          const result = await createAccount.mutateAsync({
+            inviteToken: form.values.inviteToken,
+            code: form.values.code,
+            email: form.values.email,
+            fullName: form.values.name,
+            password: form.values.password,
+          });
+
+          const redirectTo = buildPostSignupRedirect({
+            inviteToken: form.values.inviteToken,
+            companyId: result.company?.id,
+            joinErrorDetails: result.joinErrorDetails,
+            redirectToParam,
+          });
+
+          if (result.error) {
+            console.warn("createAccount invite join warning", result.error);
+          }
+
+          await logIn(form.values.email, form.values.password, { redirectTo });
         }
-
-        await logIn(form.values.email, form.values.password, { redirectTo });
+        return true;
+      } finally {
+        requestPending.current = false;
       }
     },
     onError: (error) => {
-      const data = error.response?.data as { error?: string; message?: string } | undefined;
-      const message = data?.message;
+      const data = error?.response?.data as { message?: unknown; details?: { field?: unknown } } | undefined;
+      const message = typeof data?.message === "string" && data.message.trim() ? data.message : null;
 
-      if (message) {
-        setSubmitError(message);
-      } else {
-        setSubmitError("There was an unexpected error. Please try again later.");
+      if (pageState === "form" && data?.details?.field === "email" && message) {
+        form.actions.addErrors({ email: message });
+        return;
       }
+
+      setSubmitError(message ?? t("There was an unexpected error. Please try again later."));
     },
   });
 
+  const resendCode = async () => {
+    if (requestPending.current || form.state !== "idle" || Date.now() < retryAt) return;
+    requestPending.current = true;
+    startCooldown();
+    setResendState("sending");
+
+    try {
+      await createEmailActivationCode.mutateAsync({ email: form.values.email });
+      form.actions.setValue("code", "");
+      form.actions.clearErrors();
+      setSubmitError(null);
+      setResendState("success");
+      // Remount to focus the input and reset any rejected edit held by its validator.
+      setCodeInputVersion((version) => version + 1);
+    } catch {
+      setResendState("error");
+    } finally {
+      requestPending.current = false;
+    }
+  };
+
   return match(pageState)
     .with("form", () => <Form form={form} submitError={submitError} />)
-    .with("code-verification", () => <CodeVerification form={form} />)
+    .with("code-verification", () => (
+      <CodeVerification
+        form={form}
+        submitError={submitError}
+        codeInputVersion={codeInputVersion}
+        resend={{
+          email: form.values.email,
+          state: resendState,
+          retrySeconds,
+          disabled: form.state !== "idle",
+          onResend: () => void resendCode(),
+        }}
+      />
+    ))
     .exhaustive();
 }
 
 function Form({ form, submitError }: { form: ReturnType<typeof Forms.useForm>; submitError: string | null }) {
+  const { t } = useTranslation();
   const validation = validateForm(form);
 
   return (
-    <Pages.Page title={["Sign Up"]} testId="sign-up-page">
+    <Pages.Page title={translationText(t("Sign Up"))} testId="sign-up-page">
       <Paper.Root size="tiny">
         <Paper.Body className="h-dvh sm:h-auto">
           <div className="py-8 sm:px-4 sm:py-4">
             <OperatelyLogo width="40px" height="40px" />
-            <h1 className="text-2xl font-bold mt-4">Sign up for Operately</h1>
-            <p className="text-content-dimmed mb-8">Use your work email — keep work and life separate.</p>
+            <h1 className="text-2xl font-bold mt-4">{t("Sign up for Operately")}</h1>
+            <p className="text-content-dimmed mb-8">{t("Use your work email — keep work and life separate.")}</p>
 
             <Forms.Form form={form}>
               {submitError && (
@@ -120,25 +201,26 @@ function Form({ form, submitError }: { form: ReturnType<typeof Forms.useForm>; s
               <Forms.FieldGroup>
                 <Forms.TextInput
                   field={"email"}
-                  label="Work Email"
-                  placeholder="name@company.com"
+                  label={translationText(t("Work Email"))}
+                  placeholder={translationText(t("name@company.com"))}
                   required
                   okSign={validation.email}
+                  onChange={() => form.actions.removeErrors(["email"])}
                 />
 
                 <Forms.TextInput
                   field={"name"}
-                  label="Full Name"
-                  placeholder="Enter your full name"
+                  label={translationText(t("Full Name"))}
+                  placeholder={translationText(t("Enter your full name"))}
                   required
                   okSign={validation.name}
                 />
 
                 <Forms.PasswordInput
                   field={"password"}
-                  label="Password"
+                  label={t("Password")}
                   minLength={12}
-                  placeholder="At least 12 characters"
+                  placeholder={translationText(t("At least 12 characters"))}
                   required
                   noAutofill
                   okSign={validation.password}
@@ -148,9 +230,9 @@ function Form({ form, submitError }: { form: ReturnType<typeof Forms.useForm>; s
 
                 <Forms.PasswordInput
                   field={"confirmPassword"}
-                  label="Confirm Password"
+                  label={t("Confirm Password")}
                   minLength={12}
-                  placeholder="At least 12 characters"
+                  placeholder={translationText(t("At least 12 characters"))}
                   required
                   noAutofill
                   okSign={validation.confirmPassword}
@@ -159,7 +241,11 @@ function Form({ form, submitError }: { form: ReturnType<typeof Forms.useForm>; s
 
               <div className="my-6">
                 <Forms.Submit
-                  saveText={!validation.isValid ? "Please fill in all fields" : "Continue ->"}
+                  saveText={
+                    !validation.isValid
+                      ? translationText(t("Please fill in all fields"))
+                      : translationText(t("Continue ->"))
+                  }
                   className="w-full py-2 px-4"
                 />
               </div>
@@ -177,28 +263,63 @@ function Form({ form, submitError }: { form: ReturnType<typeof Forms.useForm>; s
 function WhatHappensNext() {
   return (
     <div className="my-8 text-center px-20">
-      <span className="font-bold">What happens next?</span> Operately will send you a code to verify your email address.
+      <Trans
+        i18nKey="<bold>What happens next?</bold> Operately will send you a code to verify your email address."
+        components={{ bold: <span className="font-bold" /> }}
+      />
     </div>
   );
 }
 
-function CodeVerification({ form }: { form: ReturnType<typeof Forms.useForm> }) {
+function CodeVerification({
+  form,
+  submitError,
+  codeInputVersion,
+  resend,
+}: {
+  form: ReturnType<typeof Forms.useForm>;
+  submitError: string | null;
+  codeInputVersion: number;
+  resend: SignupCodeResend.Props;
+}) {
+  const { t } = useTranslation();
+
   return (
-    <Pages.Page title={["Sign Up"]} testId="sign-up-page">
+    <Pages.Page title={translationText(t("Sign Up"))} testId="sign-up-page">
       <Paper.Root size="tiny">
         <Paper.Body className="h-dvh sm:h-auto">
           <Forms.Form form={form}>
             <div className="py-8 sm:px-4 sm:py-4 flex flex-col items-center text-center">
               <OperatelyLogo width="32px" height="32px" />
-              <h1 className="text-3xl font-bold mt-4 mb-4">Check your email for a code</h1>
+              <h1 className="text-3xl font-bold mt-4 mb-4">{t("Check your email for a code")}</h1>
               <CodeMessage />
 
+              {submitError && (
+                <div className="mb-4 w-60" role="alert">
+                  <Forms.ErrorMessage error={submitError} />
+                </div>
+              )}
+
               <div className="flex flex-col items-center">
-                <CodeInput field={"code"} />
-                <Forms.Submit saveText="Continue ->" className="w-60" />
+                <div className="w-60">
+                  <Forms.FieldGroup>
+                    <Forms.VerificationCodeInput
+                      key={codeInputVersion}
+                      field="code"
+                      autoFocus
+                      testId="code"
+                      className="text-4xl text-center text-content-base"
+                    />
+                  </Forms.FieldGroup>
+                </div>
+                <Forms.Submit
+                  saveText={translationText(t("Continue ->"))}
+                  className="w-60"
+                  disabled={resend.state === "sending"}
+                />
               </div>
 
-              <div className="mt-8 text-center text-sm">Can’t find your code? Check your spam folder.</div>
+              <SignupCodeResend {...resend} />
             </div>
           </Forms.Form>
         </Paper.Body>
@@ -212,27 +333,12 @@ function CodeMessage() {
 
   return (
     <p className="text-content-dimmed mb-8">
-      We've sent you a 6-character code to <span className="font-bold">{email}</span>. The code expires in 5 minutes, so
-      please enter it soon.
+      <Trans
+        i18nKey="We've sent you a 6-character code to <email>{{email}}</email>. The code expires in 5 minutes, so please enter it soon."
+        values={{ email }}
+        components={{ email: <span className="font-bold" /> }}
+      />
     </p>
-  );
-}
-
-function CodeInput({ field }: { field: string }) {
-  const [value, setValue] = Forms.useFieldValue<string>(field);
-
-  return (
-    <input
-      name="code"
-      autoFocus
-      data-test-id="code"
-      className={
-        "text-4xl border border-surface-outline rounded-lg px-3 py-1.5 text-center placeholder-content-subtle w-60 bg-surface-base text-content-base"
-      }
-      type="text"
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-    />
   );
 }
 
@@ -245,7 +351,7 @@ interface FormValidation {
 }
 
 function validateForm(form: any): FormValidation {
-  const email = form.values.email.trim() !== "" && form.values.email.match(/.+@.+\..+/);
+  const email = validateEmail(form.values.email);
   const name = form.values.name.trim() !== "";
   const password = validatePassword(form.values.password).isValid;
   const confirmPassword = password && form.values.password === form.values.confirmPassword;
@@ -276,5 +382,5 @@ function buildPostSignupRedirect({
     return `/${companyId}`;
   }
 
-  return redirectToParam || "/";
+  return internalReturnPath(redirectToParam) || "/";
 }

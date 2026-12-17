@@ -1,10 +1,13 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react";
 import * as GoalCheckIns from "@/models/goalCheckIns";
 import * as Pages from "@/components/Pages";
 
 import { PrimaryButton } from "turboui";
 
-import { useLoadedData, useRefresh } from "./loader";
+import { useLoadedData } from "./loader";
+import { useMe } from "@/contexts/CurrentCompanyContext";
+import { compareIds } from "@/routes/paths";
 
 //
 // There are two ways in which the AckCTA component is used:
@@ -20,47 +23,45 @@ import { useLoadedData, useRefresh } from "./loader";
 //
 // - The check-in has not been acknowledged already.
 // - The user has permission to acknowledge (edit access, and not the author).
+// - The user is the current goal champion or reviewer.
 // - The acknowledgement is not automatic via the URL parameter.
 //
 
 export function AckCTA() {
-  const { update } = useLoadedData();
+  const { t } = useTranslation();
+  const { update, goal } = useLoadedData();
+  const me = useMe();
+  const isViewMode = Pages.useIsViewMode();
+  const isChampionOrReviewer = compareIds(goal.champion?.id, me?.id) || compareIds(goal.reviewer?.id, me?.id);
+  const canAcknowledge =
+    isViewMode && !update.acknowledgedAt && !!update.permissions?.canAcknowledge && isChampionOrReviewer;
 
   const ackOnLoad = shouldAcknowledgeOnLoad();
-  const showButton = showAcknowledgeButton(update);
-  const ackHandler = useAcknowledgeHandler(update, ackOnLoad);
+  const ackHandler = useAcknowledgeHandler(goal.id, update, ackOnLoad, canAcknowledge);
 
-  if (ackOnLoad || !showButton) return null;
+  if (ackOnLoad || !canAcknowledge) return null;
 
   return (
     <div className="flex flex-row items-center justify-center mt-8 mb-4">
       <PrimaryButton testId="acknowledge-check-in" onClick={ackHandler}>
-        Acknowledge this Check-In
+        {t("Acknowledge this Check-In")}
       </PrimaryButton>
     </div>
   );
 }
 
-function showAcknowledgeButton(update: GoalCheckIns.Update) {
-  const isViewMode = Pages.useIsViewMode();
-
-  if (!isViewMode) return false;
-  if (update.acknowledgedAt) return false;
-
-  return update.permissions!.canAcknowledge;
-}
-
-function useAcknowledgeHandler(update: GoalCheckIns.Update, ackOnLoad: boolean) {
-  const refresh = useRefresh();
-  const [ack] = GoalCheckIns.useAcknowledgeGoalProgressUpdate();
+function useAcknowledgeHandler(
+  goalId: string,
+  update: GoalCheckIns.Update,
+  ackOnLoad: boolean,
+  canAcknowledge: boolean,
+) {
+  const ack = GoalCheckIns.useAcknowledgeGoalProgressUpdate(goalId);
 
   const handleAck = async () => {
-    if (update.acknowledgedAt) return;
-    if (!update.permissions!.canAcknowledge) return;
+    if (!canAcknowledge) return;
 
-    await ack({ id: update.id });
-
-    refresh();
+    await ack.mutateAsync({ id: update.id });
   };
 
   //

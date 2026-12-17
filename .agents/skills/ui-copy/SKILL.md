@@ -16,6 +16,16 @@ Write interface copy as part of the design, not as decoration after the layout i
 5. Check that buttons, links, errors, and helper text set accurate expectations.
 6. If changing existing copy, scan adjacent screens or components for terms that should stay consistent.
 
+## Translation requirement
+
+Use the [internationalization skill](../internationalization/SKILL.md) for the copy-change and new-language workflows.
+
+Hardcoded system-authored, user-visible text is forbidden. Follow the [internationalization guide](../../../docs/internationalization.md) and its language glossaries for every copy change, including accessibility text, errors, notifications, activity feeds, exports, server-rendered pages, and email subjects and both body formats.
+
+Use translation wrappers with literal message identifiers, complete sentences, named placeholders, language-aware plurals, and safe rich-text interpolation. Include translations for every supported language and run `make gen.i18n` in the same PR; never edit generated JSON manually or treat English fallback as completion. AI drafts must follow the glossary. Native-speaker review is recommended when available, but is optional; missing approval or review metadata is not itself a review finding or a blocker for translation, merge, or release.
+
+User-authored content, machine identifiers/protocol fields, developer-only diagnostics/logs, and proper names needing no translation are exceptions. Diagnostics shown to users require translated presentation. The wording examples below illustrate copy choices; they must still use translation wrappers when implemented.
+
 ## Principles
 
 - Treat words as UI. Real copy belongs in early designs, prototypes, and implementation; do not rely on placeholder text when the wording affects comprehension, trust, or layout.
@@ -31,9 +41,9 @@ Write interface copy as part of the design, not as decoration after the layout i
 
 ## Product Vocabulary
 
-Some names exist only in code, schemas, and internal discussion. Never put them in UI copy — placeholders, labels, empty states, errors, confirmations, notifications, or help text.
+Use these terms consistently in labels, placeholders, empty states, errors, confirmations, notifications, and help text.
 
-- **Resource Hub** is an internal name. Users do not know what a resource hub is. Never use `resource hub`, `Resource Hub`, or similar phrasing in UI copy. Prefer the user-facing terms already in the product, such as `Documents & Files`, `documents and files`, or the specific item types (`document`, `folder`, `link`, `file`) when that is clearer.
+- **Due date** is the planned completion date for a goal, project, milestone, or task. Use `Due date` for labels and `due date` in sentences; avoid `deadline` or `end date` for this concept. Keep natural phrases such as `Due today` and `Overdue`, and distinguish actual completion dates and billing period end dates. Follow each language’s glossary for translations.
 
 ## Buttons
 
@@ -91,6 +101,7 @@ For success messages, confirm the completed action without hype:
 - Is any word internal, technical, vague, promotional, or trying too hard?
 - Is the tone appropriate for the situation's risk, friction, or emotion?
 - Are terms, casing, and point of view consistent with nearby UI?
+- Does implemented copy use translation wrappers and the glossary, with translations for all supported languages and regenerated resources?
 - Is detail progressively disclosed instead of shown all at once?
 - Does the copy still fit small screens and common localization expansion?
 

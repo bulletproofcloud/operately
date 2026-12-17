@@ -1,34 +1,44 @@
+import { KpiDate, useKpiFormatting } from "./formatting";
+import * as Popover from "../Embedding/Popover";
 import React from "react";
+import { useTranslation } from "react-i18next";
+import { Trans } from "../Translate";
 
 import { ActionList } from "../ActionList";
 import { Avatar } from "../Avatar";
-import { SecondaryButton } from "../Button";
+import { PrimaryButton, SecondaryButton } from "../Button";
 import { Menu, MenuActionItem } from "../Menu";
 import { PageDescription } from "../PageDescription";
 import { PersonField } from "../PersonField";
-import type { RichEditorHandlers } from "../RichEditor/useEditor";
+import type { RichTextHandlers } from "../RichContent/types";
 import { SidebarNotificationSection, SidebarSection } from "../SidebarSection";
 import { TextField } from "../TextField";
 import { SlideIn } from "../SlideIn";
 import { showErrorToast, showSuccessToast } from "../Toasts";
-import { IconFlag, IconLink, IconMessage, IconTrash } from "../icons";
+import { tn } from "../i18n";
+import { IconDotsVertical, IconFlag, IconLink, IconMessage, IconPencil, IconTrash } from "../icons";
 import { KpiLineChart } from "./KpiLineChart";
 import { TrendIndicator } from "./TrendIndicator";
 import type { SpaceKpisPage } from "./types";
 import type { KpiFields } from "./useKpiFields";
-import { CADENCE_OPTIONS, formatCadence, formatShortDate, formatValue, latestEntry, latestTrend } from "./utils";
+import { CADENCE_OPTIONS, formatCadence, latestEntry, latestTrend } from "./utils";
+
+type DetailFields = Omit<KpiFields, "cadence"> & { cadence: SpaceKpisPage.Cadence | null };
 
 interface KpiDetailProps {
   kpi: SpaceKpisPage.Kpi;
-  fields: KpiFields;
+  fields: DetailFields;
   canManage: boolean;
   canComment?: boolean;
   championSearch: (query: string) => Promise<SpaceKpisPage.Person[]>;
   onDescriptionChange: (kpiId: string, description: Record<string, unknown>) => Promise<boolean>;
+  onLogUpdate: () => void;
   onOpenNewAnnotation: () => void;
   onOpenAnnotation: (annotation: SpaceKpisPage.KpiAnnotation) => void;
+  onEditEntry: (entry: SpaceKpisPage.KpiEntry) => void;
+  onDeleteEntry: (entry: SpaceKpisPage.KpiEntry) => void;
   onDelete: () => void;
-  richTextHandlers: RichEditorHandlers;
+  richTextHandlers: RichTextHandlers;
   renderEntryComments?: SpaceKpisPage.Props["renderEntryComments"];
   subscriptions?: SpaceKpisPage.Props["subscriptions"];
 }
@@ -36,7 +46,7 @@ interface KpiDetailProps {
 // The KPI's name leads its page, with the current reading beside it, so the two
 // questions a KPI answers — which metric is this, and where does it stand — are
 // answered before the description, chart and recorded-updates log below.
-// Back navigation and the "Log update" action live in the page header (index.tsx).
+// Back navigation lives in the page header (index.tsx).
 export function KpiDetail({
   kpi,
   fields,
@@ -44,13 +54,17 @@ export function KpiDetail({
   canComment = false,
   championSearch,
   onDescriptionChange,
+  onLogUpdate,
   onOpenNewAnnotation,
   onOpenAnnotation,
+  onEditEntry,
+  onDeleteEntry,
   onDelete,
   richTextHandlers,
   renderEntryComments,
   subscriptions,
 }: KpiDetailProps) {
+  const { t } = useTranslation();
   const [description, setDescription] = React.useState(kpi.description);
 
   React.useEffect(() => {
@@ -73,9 +87,9 @@ export function KpiDetail({
             description={description}
             onDescriptionChange={saveDescription}
             richTextHandlers={richTextHandlers}
-            label="Description"
-            placeholder="Describe this KPI..."
-            zeroStatePlaceholder="Add a description..."
+            label={t("Description")}
+            placeholder={t("Describe this KPI...")}
+            zeroStatePlaceholder={t("Add a description...")}
             testId="kpi-description"
             emptyTestId="kpi-description-empty"
             localDraftKey={`kpi:${kpi.id}:description`}
@@ -89,10 +103,19 @@ export function KpiDetail({
         >
           <div className="flex items-start justify-between gap-4">
             <CurrentValue kpi={kpi} unit={fields.unit} />
+
             {canManage && (
-              <SecondaryButton size="xxs" icon={IconFlag} onClick={onOpenNewAnnotation} testId="add-kpi-annotation">
-                Add annotation
-              </SecondaryButton>
+              // Keep the chart's actions against its right edge even when there is
+              // no reading yet to sit opposite them.
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <SecondaryButton size="xxs" icon={IconFlag} onClick={onOpenNewAnnotation} testId="add-kpi-annotation">
+                  {t("Add annotation")}
+                </SecondaryButton>
+
+                <PrimaryButton size="xxs" onClick={onLogUpdate} testId="chart-log-update">
+                  {t("Log update")}
+                </PrimaryButton>
+              </div>
             )}
           </div>
           <KpiLineChart
@@ -107,7 +130,10 @@ export function KpiDetail({
           entries={kpi.entries}
           unit={fields.unit}
           kpiName={fields.name}
+          canManage={canManage}
           canComment={canComment}
+          onEditEntry={onEditEntry}
+          onDeleteEntry={onDeleteEntry}
           renderEntryComments={renderEntryComments}
         />
       </div>
@@ -137,7 +163,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 // A KPI is renamed where its name is read, the way a task is renamed on its own
 // page. The editable field cannot live inside a heading element, so the role is
 // set on its container to keep the page's heading.
-function Heading({ fields, canManage }: { fields: KpiFields; canManage: boolean }) {
+function Heading({ fields, canManage }: { fields: DetailFields; canManage: boolean }) {
   return (
     <div role="heading" aria-level={1} className="min-w-0" data-test-id="kpi-heading">
       <TextField
@@ -157,6 +183,7 @@ function Heading({ fields, canManage }: { fields: KpiFields; canManage: boolean 
 // recorded it is in the recorded-updates log. With no entries there is no
 // reading to show and the chart says so instead.
 function CurrentValue({ kpi, unit }: { kpi: SpaceKpisPage.Kpi; unit: string }) {
+  const { formatValue } = useKpiFormatting();
   const latest = latestEntry(kpi);
   if (!latest) return null;
 
@@ -167,7 +194,9 @@ function CurrentValue({ kpi, unit }: { kpi: SpaceKpisPage.Kpi; unit: string }) {
         <TrendIndicator delta={latestTrend(kpi)} variant="badge" />
       </div>
 
-      <div className="mt-1.5 text-xs leading-none text-content-dimmed">as of {formatShortDate(latest.recordedAt)}</div>
+      <div className="mt-1.5 text-xs leading-none text-content-dimmed">
+        <Trans i18nKey="as of <date/>" components={{ date: <KpiDate time={latest.recordedAt} /> }} />
+      </div>
     </div>
   );
 }
@@ -179,37 +208,38 @@ function KpiSidebar({
   onDelete,
   subscriptions,
 }: {
-  fields: KpiFields;
+  fields: DetailFields;
   canManage: boolean;
   championSearch: (query: string) => Promise<SpaceKpisPage.Person[]>;
   onDelete: () => void;
   subscriptions?: SpaceKpisPage.Props["subscriptions"];
 }) {
+  const { t } = useTranslation();
   const searchData = useChampionSearch(championSearch);
 
   return (
     <aside className="mt-8 space-y-6 sm:col-span-4 sm:mt-0 sm:pl-8" data-test-id="kpi-sidebar">
-      <SidebarSection title="Champion">
+      <SidebarSection title={t("Champion")}>
         {canManage ? (
           <PersonField
             person={fields.champion}
             setPerson={(champion) => fields.update({ champion })}
             searchData={searchData}
-            emptyStateMessage="Set champion"
-            emptyStateReadOnlyMessage="No champion"
+            emptyStateMessage={t("Set champion")}
+            emptyStateReadOnlyMessage={t("No champion")}
             testId="kpi-champion"
           />
         ) : (
           <PersonField
             person={fields.champion}
             readonly
-            emptyStateReadOnlyMessage="No champion"
+            emptyStateReadOnlyMessage={t("No champion")}
             testId="kpi-champion"
           />
         )}
       </SidebarSection>
 
-      <SidebarSection title="Cadence">
+      <SidebarSection title={t("Cadence")}>
         <CadenceField
           cadence={fields.cadence}
           readonly={!canManage}
@@ -217,7 +247,7 @@ function KpiSidebar({
         />
       </SidebarSection>
 
-      <SidebarSection title="Unit">
+      <SidebarSection title={t("Unit")}>
         <TextField
           className="text-sm text-content-base"
           text={fields.unit}
@@ -238,26 +268,27 @@ function KpiSidebar({
 // The KPI's whole-page actions, listed in the sidebar the way a task page lists
 // its own, rather than hidden behind an overflow menu.
 function Actions({ canManage, onDelete }: { canManage: boolean; onDelete: () => void }) {
+  const { t } = useTranslation();
   const copyUrl = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      showSuccessToast("Success", "KPI URL copied to clipboard");
+      showSuccessToast(t("Success"), t("KPI URL copied to clipboard"));
     } catch {
-      showErrorToast("Copy failed", "Unable to copy URL to clipboard");
+      showErrorToast(t("Copy failed"), t("Unable to copy URL to clipboard"));
     }
   };
 
   const actions = [
     {
       type: "action" as const,
-      label: "Copy URL",
+      label: t("Copy URL"),
       onClick: copyUrl,
       icon: IconLink,
       testId: "copy-kpi-url",
     },
     {
       type: "action" as const,
-      label: "Delete",
+      label: t("Delete"),
       onClick: onDelete,
       icon: IconTrash,
       hidden: !canManage,
@@ -267,7 +298,7 @@ function Actions({ canManage, onDelete }: { canManage: boolean; onDelete: () => 
   ];
 
   return (
-    <SidebarSection title="Actions">
+    <SidebarSection title={t("Actions")}>
       <ActionList actions={actions} />
     </SidebarSection>
   );
@@ -305,11 +336,12 @@ function CadenceField({
   readonly,
   onChange,
 }: {
-  cadence: SpaceKpisPage.Cadence;
+  cadence: SpaceKpisPage.Cadence | null;
   readonly: boolean;
   onChange: (cadence: SpaceKpisPage.Cadence) => void;
 }) {
-  const label = formatCadence(cadence);
+  const { t } = useTranslation();
+  const label = cadence ? formatCadence(cadence) : t("Not set");
 
   if (readonly) {
     return (
@@ -340,7 +372,7 @@ function CadenceField({
           }}
           testId={`kpi-cadence-${option.value}`}
         >
-          {option.label}
+          {formatCadence(option.value)}
         </MenuActionItem>
       ))}
     </Menu>
@@ -356,15 +388,23 @@ function EntriesTable({
   entries,
   unit,
   kpiName,
+  canManage,
   canComment,
+  onEditEntry,
+  onDeleteEntry,
   renderEntryComments,
 }: {
   entries: SpaceKpisPage.KpiEntry[];
   unit: string;
   kpiName: string;
+  canManage: boolean;
   canComment: boolean;
+  onEditEntry: (entry: SpaceKpisPage.KpiEntry) => void;
+  onDeleteEntry: (entry: SpaceKpisPage.KpiEntry) => void;
   renderEntryComments?: SpaceKpisPage.Props["renderEntryComments"];
 }) {
+  const { formatValue } = useKpiFormatting();
+  const { t } = useTranslation();
   const [openEntryId, setOpenEntryId] = React.useState<string | null>(null);
   const openEntry = entries.find((entry) => entry.id === openEntryId) ?? null;
 
@@ -374,15 +414,18 @@ function EntriesTable({
   const rows = [...entries].reverse();
 
   return (
-    <Section title="Recorded updates">
+    <Section title={t("Recorded updates")}>
       <div className="overflow-hidden rounded-lg border border-stroke-base">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-stroke-base bg-surface-dimmed text-left text-xs uppercase tracking-wide text-content-dimmed">
-              <th className="px-4 py-2 font-medium">Date</th>
-              <th className="px-4 py-2 font-medium">Recorded by</th>
-              <th className="px-4 py-2 text-right font-medium">Value</th>
-              <th className="px-4 py-2 text-right font-medium">Comments</th>
+              <th className="px-4 py-2 font-medium">{t("Date")}</th>
+              <th className="px-4 py-2 font-medium">{t("Recorded by")}</th>
+              <th className="px-4 py-2 text-right font-medium">{t("Value")}</th>
+              <th className="px-4 py-2 text-right font-medium">{t("Comments")}</th>
+              <th className="w-10 px-2 py-2">
+                <span className="sr-only">{t("Actions")}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -398,7 +441,12 @@ function EntriesTable({
                   data-test-id={`entry-row-${entry.id}`}
                 >
                   <td className="whitespace-nowrap px-4 py-2.5 text-content-base">
-                    {formatShortDate(entry.recordedAt)}
+                    <div className="flex items-center gap-1.5">
+                      <span>
+                        <KpiDate time={entry.recordedAt} />
+                      </span>
+                      <EntryEditedHistory entry={entry} unit={unit} />
+                    </div>
                   </td>
                   <td className="px-4 py-2.5">
                     {entry.recordedBy ? (
@@ -407,7 +455,7 @@ function EntriesTable({
                         <span className="text-content-base">{entry.recordedBy.fullName}</span>
                       </div>
                     ) : (
-                      <span className="text-content-subtle">Unknown</span>
+                      <span className="text-content-subtle">{t("Unknown")}</span>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium text-content-accent">
@@ -421,7 +469,11 @@ function EntriesTable({
                         onClick={() => setOpenEntryId(isOpen ? null : entry.id)}
                         data-test-id={`entry-comments-toggle-${entry.id}`}
                         aria-expanded={isOpen}
-                        aria-label={commentsCount > 0 ? `${commentsCount} comments` : "Comment on this update"}
+                        aria-label={
+                          commentsCount > 0
+                            ? tn("1 comment", "{{count}} comments", commentsCount)
+                            : t("Comment on this update")
+                        }
                       >
                         <IconMessage size={14} />
                         {commentsCount > 0 ? commentsCount : null}
@@ -432,6 +484,40 @@ function EntriesTable({
                         {commentsCount}
                       </span>
                     ) : null}
+                  </td>
+                  <td className="px-2 py-2.5 text-right">
+                    {canManage && (
+                      <Menu
+                        size="tiny"
+                        align="end"
+                        testId={`entry-menu-${entry.id}`}
+                        customTrigger={
+                          <button
+                            type="button"
+                            className="rounded p-1 text-content-dimmed hover:bg-surface-dimmed hover:text-content-base focus:outline-none focus:ring-2 focus:ring-primary-base"
+                            aria-label={t("Update options")}
+                          >
+                            <IconDotsVertical size={16} />
+                          </button>
+                        }
+                      >
+                        <MenuActionItem
+                          icon={IconPencil}
+                          onClick={() => onEditEntry(entry)}
+                          testId={`edit-entry-${entry.id}`}
+                        >
+                          {t("Edit")}
+                        </MenuActionItem>
+                        <MenuActionItem
+                          icon={IconTrash}
+                          onClick={() => onDeleteEntry(entry)}
+                          testId={`delete-entry-${entry.id}`}
+                          danger
+                        >
+                          {t("Delete")}
+                        </MenuActionItem>
+                      </Menu>
+                    )}
                   </td>
                 </tr>
               );
@@ -457,6 +543,62 @@ function EntriesTable({
   );
 }
 
+function EntryEditedHistory({ entry, unit }: { entry: SpaceKpisPage.KpiEntry; unit: string }) {
+  const { formatValue } = useKpiFormatting();
+  const { t } = useTranslation();
+  if (entry.edits.length === 0) return null;
+
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          className="rounded px-1 py-0.5 text-xs font-medium text-content-dimmed hover:bg-surface-dimmed hover:text-content-base"
+          data-test-id={`entry-edited-${entry.id}`}
+        >
+          {t("Edited")}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={6}
+          className="z-[100] w-80 rounded-lg border border-stroke-base bg-surface-base p-3 shadow-xl"
+        >
+          <div className="text-xs font-medium uppercase tracking-wide text-content-dimmed">{t("Previous values")}</div>
+          <ol className="mt-2 space-y-2" data-test-id={`entry-edit-history-${entry.id}`}>
+            {entry.edits.map((edit) => (
+              <li key={edit.id} className="text-sm text-content-base" data-test-id={`entry-edit-${edit.id}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium text-content-accent">{formatValue(edit.previousValue, unit)}</span>
+                  <span className="whitespace-nowrap text-xs text-content-dimmed">
+                    <KpiDate time={edit.previousPeriod} />
+                  </span>
+                </div>
+                <div className="mt-0.5 text-xs text-content-dimmed">
+                  {edit.editedBy ? (
+                    <Trans
+                      i18nKey="Replaced by {{name}} on <date/>"
+                      values={{ name: edit.editedBy.fullName }}
+                      components={{ date: <KpiDate className="whitespace-nowrap" time={edit.editedAt} timestamp /> }}
+                    />
+                  ) : (
+                    <Trans
+                      i18nKey="Replaced on <date/>"
+                      components={{ date: <KpiDate className="whitespace-nowrap" time={edit.editedAt} timestamp /> }}
+                    />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          <Popover.Arrow className="fill-surface-outline" />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 // The update under discussion leads the panel: the value it recorded, then who
 // logged it and when. The KPI name sits above as context, since the panel covers
 // the page that would otherwise carry it.
@@ -469,6 +611,7 @@ function EntryCommentsHeader({
   unit: string;
   kpiName: string;
 }) {
+  const { formatValue } = useKpiFormatting();
   return (
     <div className="border-b border-stroke-base px-6 py-4 pr-12" data-test-id="entry-comments-header">
       <div className="text-xs text-content-dimmed">{kpiName}</div>
@@ -477,16 +620,21 @@ function EntryCommentsHeader({
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-content-dimmed">
         {entry.recordedBy ? (
-          <>
-            <span>Logged by</span>
-            <Avatar person={entry.recordedBy} size={16} />
-            <span>
-              <span className="font-medium text-content-base">{entry.recordedBy.fullName}</span> on{" "}
-              {formatShortDate(entry.recordedAt)}
-            </span>
-          </>
+          <Trans
+            i18nKey="<label>Logged by</label> <avatar/> <details><name>{{name}}</name> on <date/></details>"
+            values={{ name: entry.recordedBy.fullName }}
+            components={{
+              label: <span />,
+              avatar: <Avatar person={entry.recordedBy} size={16} />,
+              details: <span />,
+              date: <KpiDate time={entry.recordedAt} />,
+              name: <span className="font-medium text-content-base" />,
+            }}
+          />
         ) : (
-          <span>Logged on {formatShortDate(entry.recordedAt)}</span>
+          <span>
+            <Trans i18nKey="Logged on <date/>" components={{ date: <KpiDate time={entry.recordedAt} /> }} />
+          </span>
         )}
       </div>
     </div>

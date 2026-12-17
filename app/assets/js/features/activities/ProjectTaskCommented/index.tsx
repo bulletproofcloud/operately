@@ -2,11 +2,12 @@ import * as React from "react";
 
 import type { ActivityContentProjectTaskCommented } from "@/api";
 import type { Activity } from "@/models/activities";
-import type { ActivityHandler } from "../interfaces";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
-import { usePaths } from "@/routes/paths";
 import { Link, Summary } from "turboui";
-import { commentPath, commentedLink, feedTitle, projectLink } from "./../feedItemLinks";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { taskActivityPath, activityAuthorName, commentPath, commentedLink, projectLink } from "./../feedItemLinks";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { parseCommentContent } from "@/models/comments";
 
@@ -18,7 +19,7 @@ const ProjectTaskCommented: ActivityHandler = {
   pagePath(paths, activity: Activity): string {
     const { comment, task, project } = content(activity);
 
-    return task ? commentPath(paths.taskPath(task.id), comment) : paths.projectPath(project.id);
+    return task ? commentPath(taskActivityPath(paths, task), comment) : paths.projectPath(project.id);
   },
 
   PageTitle(_props: { activity: any }) {
@@ -33,18 +34,43 @@ const ProjectTaskCommented: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
-    const paths = usePaths();
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const { comment, project, task } = content(activity);
 
-    const taskPath = task ? paths.taskPath(task.id) : null;
+    const taskPath = task ? taskActivityPath(paths, task) : null;
     const action = taskPath ? commentedLink(taskPath, comment) : "commented";
-    const taskLink = taskPath && task ? <Link to={taskPath}>{task.name}</Link> : "a task";
+    const taskLink = taskPath && task ? <Link to={taskPath}>{null}</Link> : <React.Fragment />;
+    const components = {
+      action: typeof action === "string" ? <React.Fragment /> : action,
+      task: taskLink,
+      project: projectLink(paths, project),
+    };
+    const values = { author: activityAuthorName(activity), taskName: task?.name, projectName: project.name };
 
     if (page === "project") {
-      return feedTitle(activity, action, "on", taskLink);
+      return task ? (
+        <Trans
+          i18nKey="{{author}} <action>commented</action> on <task>{{taskName}}</task>"
+          values={values}
+          components={components}
+        />
+      ) : (
+        <Trans i18nKey="{{author}} commented on a task" values={values} />
+      );
     } else {
-      return feedTitle(activity, action, "on", taskLink, "in the", projectLink(project), "project");
+      return task ? (
+        <Trans
+          i18nKey="{{author}} <action>commented</action> on <task>{{taskName}}</task> in the <project>{{projectName}}</project> project"
+          values={values}
+          components={components}
+        />
+      ) : (
+        <Trans
+          i18nKey="{{author}} commented on a task in the <project>{{projectName}}</project> project"
+          values={values}
+          components={components}
+        />
+      );
     }
   },
 
@@ -79,8 +105,7 @@ const ProjectTaskCommented: ActivityHandler = {
 
   NotificationTitle({ activity }: { activity: Activity }) {
     const { task } = content(activity);
-    const taskName = task ? task.name : "a task";
-    return "Re: " + taskName;
+    return task ? i18n.t("Re: {{title}}", { title: task.name }) : i18n.t("Re: a task");
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {

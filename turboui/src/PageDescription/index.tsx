@@ -1,15 +1,20 @@
+import i18n from "../i18n";
+import { useTranslation } from "react-i18next";
 import React, { useMemo, useState, useCallback } from "react";
 import { PrimaryButton, SecondaryButton } from "../Button";
-import RichContent, { countCharacters, isContentEmpty, shortenContent } from "../RichContent";
+import { DimmedActionLink } from "../Link";
+import RichContent, { countCharacters, hasTable, isContentEmpty, shortenContent } from "../RichContent";
 import { Editor, MentionedPersonLookupFn, useEditor } from "../RichEditor";
+import type { RichTextHandlers } from "../RichContent/types";
 import { RichEditorHandlers } from "../RichEditor/useEditor";
+import { hasTaskList, type TaskListInteraction } from "../RichEditor/taskLists";
 
 const PREVIEW_CHARACTER_LIMIT = 450;
 
 interface Props {
   description: any;
   onDescriptionChange: (newDescription: any) => Promise<boolean>;
-  richTextHandlers: RichEditorHandlers;
+  richTextHandlers: RichTextHandlers;
   label: string;
   canEdit?: boolean;
   placeholder?: string;
@@ -25,12 +30,13 @@ export function PageDescription({
   richTextHandlers,
   canEdit,
   label,
-  placeholder = "Describe...",
-  zeroStatePlaceholder = "Add notes...",
+  placeholder = i18n.t("Describe..."),
+  zeroStatePlaceholder = i18n.t("Add notes..."),
   testId,
   emptyTestId,
   localDraftKey,
 }: Props) {
+  useTranslation();
   const descriptionIsEmpty = isContentEmpty(description);
   const initialMode = descriptionIsEmpty ? "zero" : "view";
   const [mode, setMode] = useState<"view" | "edit" | "zero">(initialMode);
@@ -58,7 +64,11 @@ export function PageDescription({
       <SectionHeader title={label} startEdit={startEdit} showButtons={canEdit && mode !== "edit"} />
 
       {mode === "view" && (
-        <ViewMode rawDescription={description} mentionedPersonLookup={richTextHandlers.mentionedPersonLookup} />
+        <ViewMode
+          rawDescription={description}
+          mentionedPersonLookup={richTextHandlers.mentionedPersonLookup}
+          taskList={richTextHandlers.taskList}
+        />
       )}
       {mode === "edit" && (
         <EditMode
@@ -81,12 +91,13 @@ interface SectionHeaderProps {
 }
 
 function SectionHeader({ title, startEdit, showButtons }: SectionHeaderProps) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2">
       <h2 className="font-bold">{title}</h2>
       {showButtons && (
         <SecondaryButton size="xxs" onClick={startEdit} testId="edit-description">
-          Edit
+          {t("Edit")}
         </SecondaryButton>
       )}
     </div>
@@ -96,19 +107,34 @@ function SectionHeader({ title, startEdit, showButtons }: SectionHeaderProps) {
 interface ViewModeProps {
   rawDescription: any;
   mentionedPersonLookup: MentionedPersonLookupFn;
+  taskList: TaskListInteraction;
 }
 
-function ViewMode({ rawDescription, mentionedPersonLookup }: ViewModeProps) {
-  const { description, length, isExpanded, toggleExpand } = useExpandDescription(rawDescription);
+function ViewMode({ rawDescription, mentionedPersonLookup, taskList }: ViewModeProps) {
+  const { t } = useTranslation();
+  const { transformContent, length, isExpanded, toggleExpand } = useExpandDescription(rawDescription);
+  const canCollapse = length > PREVIEW_CHARACTER_LIMIT && !hasTaskList(rawDescription);
 
   return (
     <div className="mt-2">
-      <RichContent content={description} mentionedPersonLookup={mentionedPersonLookup} />
+      <RichContent
+        content={rawDescription}
+        transformContent={transformContent}
+        mentionedPersonLookup={mentionedPersonLookup}
+        taskList={taskList}
+        className={canCollapse && !isExpanded && hasTable(rawDescription) ? "max-h-96 overflow-hidden" : undefined}
+      />
 
-      {length > PREVIEW_CHARACTER_LIMIT && (
-        <button onClick={toggleExpand} className="text-content-dimmed hover:underline text-sm mt-1 font-medium">
-          {isExpanded ? "Collapse" : "Expand"}
-        </button>
+      {canCollapse && (
+        <DimmedActionLink
+          aria-expanded={isExpanded}
+          onClick={toggleExpand}
+          className="text-sm mt-1 font-medium"
+          underline="hover"
+          disableColorHoverEffect
+        >
+          {isExpanded ? t("Collapse") : t("Expand")}
+        </DimmedActionLink>
       )}
     </div>
   );
@@ -123,7 +149,15 @@ interface EditModeProps {
   localDraftKey?: string;
 }
 
-function EditMode({ description, richTextHandlers, onDescriptionChange, setMode, placeholder, localDraftKey }: EditModeProps) {
+function EditMode({
+  description,
+  richTextHandlers,
+  onDescriptionChange,
+  setMode,
+  placeholder,
+  localDraftKey,
+}: EditModeProps) {
+  const { t } = useTranslation();
   const editor = useEditor({
     content: description,
     editable: true,
@@ -158,10 +192,10 @@ function EditMode({ description, richTextHandlers, onDescriptionChange, setMode,
       <Editor editor={editor} />
       <div className="flex gap-2 mt-2">
         <PrimaryButton size="xs" onClick={save}>
-          Save
+          {t("Save")}
         </PrimaryButton>
         <SecondaryButton size="xs" onClick={cancel}>
-          Cancel
+          {t("Cancel")}
         </SecondaryButton>
       </div>
     </div>
@@ -198,18 +232,18 @@ function useExpandDescription(rawDescription: any) {
     return rawDescription ? countCharacters(rawDescription, { skipParse: true }) : 0;
   }, [rawDescription]);
 
-  const description = useMemo(() => {
-    if (length <= PREVIEW_CHARACTER_LIMIT || isExpanded) {
-      return rawDescription;
-    } else {
-      return shortenContent(rawDescription, PREVIEW_CHARACTER_LIMIT, { suffix: "...", skipParse: true });
-    }
-  }, [rawDescription, length, isExpanded]);
+  const transformContent = useCallback(
+    (content: any) => {
+      if (length <= PREVIEW_CHARACTER_LIMIT || isExpanded || hasTaskList(content) || hasTable(content)) return content;
+      return shortenContent(content, PREVIEW_CHARACTER_LIMIT, { suffix: "...", skipParse: true });
+    },
+    [length, isExpanded],
+  );
 
   const toggleExpand = useCallback(() => setIsExpanded((prev) => !prev), [setIsExpanded]);
 
   return {
-    description,
+    transformContent,
     length,
     isExpanded,
     toggleExpand,

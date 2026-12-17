@@ -1,58 +1,23 @@
+import { useDeleteFeedActivity } from "@/models/activities/activityLifecycle";
 import React from "react";
+import { useTranslation } from "react-i18next";
 
-import Api, { Activity } from "@/api";
+import { Activity } from "@/api";
 import { PageModule } from "@/routes/types";
 
-import * as Pages from "@/components/Pages";
-import * as Companies from "@/models/companies";
+import { loader, useLoadedData } from "./loader";
 import * as People from "@/models/people";
-import * as Spaces from "@/models/spaces";
-import { getWorkMap } from "@/models/workMap";
 
 export default { name: "HomePage", loader, Page } as PageModule;
 
 import { useMe } from "@/contexts/CurrentCompanyContext";
-import { Feed, useItemsQuery } from "@/features/Feed";
+import { Feed, useFeedItemsQuery } from "@/features/Feed";
 import { includesId, usePaths } from "@/routes/paths";
 import { HomePage, showErrorToast } from "turboui";
 import { Navigate } from "react-router";
 import { canDeleteFeedItems } from "./feedPermissions";
 import { shouldOpenCompanyWorkMap } from "./firstRun";
-
-interface LoaderData {
-  company: Companies.Company;
-  spaces: Spaces.Space[];
-  adminIds: string[];
-  ownerIds: string[];
-  hasWorkItems: boolean;
-}
-
-async function loader(): Promise<LoaderData> {
-  const company = await Companies.getCompany({
-    includeOwners: true,
-    includeAdmins: true,
-    includePermissions: true,
-  }).then((d) => d.company);
-
-  const [spaces, hasWorkItems] = await Promise.all([
-    Spaces.getSpaces({ includeAccessLevels: true }),
-    company.setupCompleted ? Promise.resolve(false) : getWorkMap({}).then((data) => data.workMap.length > 0),
-  ]);
-  const adminIds = company.admins?.map((a) => a.id);
-  const ownerIds = company.owners?.map((o) => o.id);
-
-  return {
-    company,
-    spaces,
-    adminIds: adminIds || [],
-    ownerIds: ownerIds || [],
-    hasWorkItems,
-  };
-}
-
-function useLoadedData(): LoaderData {
-  return Pages.useLoadedData() as LoaderData;
-}
+import { useHomePagePreloading } from "./useHomePagePreloading";
 
 function Page() {
   const paths = usePaths();
@@ -60,13 +25,10 @@ function Page() {
   const { company, spaces, hasWorkItems } = useLoadedData();
   const isOwner = useIsOwner();
 
-  if (
-    shouldOpenCompanyWorkMap({
-      isOwner,
-      setupCompleted: company.setupCompleted,
-      hasWorkItems,
-    })
-  ) {
+  const openWorkMap = shouldOpenCompanyWorkMap({ isOwner, setupCompleted: company.setupCompleted, hasWorkItems });
+  useHomePagePreloading({ spaces, personId: me.id, enabled: !openWorkMap });
+
+  if (openWorkMap) {
     return <Navigate to={paths.workMapPath()} replace />;
   }
 
@@ -92,33 +54,29 @@ function Page() {
 }
 
 function ActivityFeed() {
+  const { t } = useTranslation();
   const { company } = useLoadedData();
-  const { data, loading, error } = useItemsQuery("company", company.id!);
+  const { data, loading, error, pagination } = useFeedItemsQuery("company", company.id!);
   const canDeleteFeedItems = useCanDeleteFeedItems();
-  const [deleteActivity] = Api.companies.useDeleteActivity();
-  const [activities, setActivities] = React.useState(data?.activities || []);
-
-  React.useEffect(() => {
-    setActivities(data?.activities || []);
-  }, [data?.activities]);
+  const { mutateAsync: deleteActivity } = useDeleteFeedActivity();
 
   const handleDeleteActivity = async (activity: Activity) => {
     if (!activity.id) return;
 
     try {
       await deleteActivity({ activityId: activity.id });
-      setActivities((activities) => activities.filter((item) => item.id !== activity.id));
     } catch {
-      showErrorToast("Could not delete feed item", "Please try again.");
+      showErrorToast(t("Could not delete feed item"), t("Please try again."));
     }
   };
 
   if (loading) return <ActivityFeedSkeleton />;
-  if (error) return <div>Error</div>;
+  if (error) return <div>{t("Error")}</div>;
 
   return (
     <Feed
-      items={activities}
+      pagination={pagination}
+      items={data?.activities ?? []}
       testId="company-feed"
       page="company"
       hideTopBorder

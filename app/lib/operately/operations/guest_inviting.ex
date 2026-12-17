@@ -47,6 +47,12 @@ defmodule Operately.Operations.GuestInviting do
             full_name: attrs.full_name
           })
           |> repo.insert()
+          |> case do
+            {:ok, account} ->
+              Operately.Analytics.provision_account(account)
+              {:ok, account}
+            error -> error
+          end
 
         existing_account ->
           {:ok, existing_account}
@@ -115,10 +121,11 @@ defmodule Operately.Operations.GuestInviting do
 
   defp format_errors(changeset) do
     changeset.errors
-    |> Enum.map(fn {field, {message, _opts}} ->
+    |> Enum.map(fn {field, {message, opts}} ->
       %{
         field: field,
         message: message,
+        opts: opts,
       }
     end)
   end

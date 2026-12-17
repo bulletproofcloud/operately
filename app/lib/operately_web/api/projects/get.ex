@@ -3,6 +3,7 @@ defmodule OperatelyWeb.Api.Projects.Get do
   Retrieves a project by ID with optional includes for related data.
   """
 
+  use Gettext, backend: OperatelyWeb.Gettext
   use TurboConnect.Query
   use OperatelyWeb.Api.Helpers
 
@@ -40,7 +41,8 @@ defmodule OperatelyWeb.Api.Projects.Get do
 
   def call(conn, inputs) do
     with :ok <- check_inputs(inputs),
-         {:ok, project} <- load(me(conn), inputs.id, inputs, company_read_only(conn)) do
+         {:ok, person} <- find_me(conn),
+         {:ok, project} <- load(person, inputs.id, inputs, company_read_only(conn)) do
       serialize(project, inputs[:include_markdown])
     end
   end
@@ -71,6 +73,7 @@ defmodule OperatelyWeb.Api.Projects.Get do
 
   def preload(inputs) do
     Inputs.parse_includes(inputs,
+      always_include: :task_board,
       include_contributors: [contributors: [:person]],
       include_champion: [:champion],
       include_reviewer: [:reviewer],
@@ -103,13 +106,13 @@ defmodule OperatelyWeb.Api.Projects.Get do
   defp check_inputs(inputs) do
     cond do
       inputs[:id] == nil ->
-        {:error, :bad_request, "id is required"}
+        {:error, :bad_request, gettext("id is required")}
 
       inputs[:include_contributors_access_levels] ->
         if inputs[:include_contributors] do
           :ok
         else
-          {:error, :bad_request, "include_contributors_access_levels requires include_contributors"}
+          {:error, :bad_request, gettext("include_contributors_access_levels requires include_contributors")}
         end
 
       true ->

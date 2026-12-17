@@ -15,7 +15,6 @@ defmodule OperatelyWeb.Api.ProjectTemplates.CreateProjectTest do
   setup ctx do
     ctx
     |> Factory.setup()
-    |> Factory.enable_feature("project_templates")
     |> Factory.add_space(:space)
     |> Factory.add_project_template(:template, :space, duration_days: 10)
     |> Factory.add_project_template_milestone(:milestone, :template, due_offset_days: 5)
@@ -42,6 +41,15 @@ defmodule OperatelyWeb.Api.ProjectTemplates.CreateProjectTest do
 
   test "requires a start date", ctx do
     assert {400, _} = request(ctx, start_date: nil)
+  end
+
+  test "rejects an oversized project name without creating project records", ctx do
+    schemas = [Operately.Projects.Project, Operately.Activities.Activity, Operately.Notifications.SubscriptionList]
+    counts_before = Enum.map(schemas, &Repo.aggregate(&1, :count))
+
+    assert {400, response} = request(ctx, name: String.duplicate("a", 256))
+    assert response.message =~ "255"
+    assert Enum.map(schemas, &Repo.aggregate(&1, :count)) == counts_before
   end
 
 

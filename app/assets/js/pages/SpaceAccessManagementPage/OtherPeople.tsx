@@ -1,10 +1,11 @@
 import * as React from "react";
 import * as People from "@/models/people";
+import { useTranslation } from "react-i18next";
+import { tn, translationText } from "@/i18n";
 
 import { PermissionLevels } from "@/features/Permissions";
 import { ActionLink, Avatar, PageSection } from "turboui";
 
-import { match } from "ts-pattern";
 import { SpaceAccessLevelBadge } from "@/components/Badges/AccessLevelBadges";
 import { useBindedPeopleList } from "./loader";
 
@@ -14,22 +15,23 @@ export function OtherPeople() {
   const { people, loading } = useBindedPeopleList();
 
   if (loading) return null;
-  if (people!.length === 0) return null;
+  if (!people || people.length === 0) return null;
 
   if (show) {
-    return <Expanded people={people!} />;
+    return <Expanded people={people} />;
   } else {
-    return <Condensed people={people!} onShowAllClick={() => setShow(true)} />;
+    return <Condensed people={people} onShowAllClick={() => setShow(true)} />;
   }
 }
 
 function Expanded({ people }: { people: People.Person[] }) {
-  const groups = groupPeopleByAccessLevel(people!);
+  const { t } = useTranslation();
+  const groups = groupPeopleByAccessLevel(people);
 
   return (
     <PageSection
-      title="Other People with Access"
-      subtitle="People who have access to the space via their company membeship."
+      title={t("Other People with Access")}
+      subtitle={translationText(t("People who have access to the space via their company membeship."))}
       testId="other-people-list"
     >
       {groups.map((group) => (
@@ -40,14 +42,13 @@ function Expanded({ people }: { people: People.Person[] }) {
 }
 
 function Condensed({ people, onShowAllClick }: { people: People.Person[]; onShowAllClick: () => void }) {
-  const message = match(people.length)
-    .with(1, () => "1 other person has access to this space")
-    .otherwise(() => `${people.length} other people have access to this space`);
+  const { t } = useTranslation();
+  const message = tn("1 other person has access to this space", "{{count}} other people have access to this space", people.length);
 
   const testId = "show-all-other-people";
   const showAll = (
     <ActionLink onClick={onShowAllClick} testId={testId}>
-      show all
+        {t("show all")}
     </ActionLink>
   );
 
@@ -81,7 +82,7 @@ function OtherPeopleAvatarList({ people }: { people: People.Person[] }) {
   return people.map((person) => (
     <div className="flex items-center gap-2" key={person.id}>
       <Avatar person={person} size={20} />
-      <div className="font-medium flex items-center gap-2">{person!.fullName}</div>
+      <div className="font-medium flex items-center gap-2">{person.fullName}</div>
     </div>
   ));
 }

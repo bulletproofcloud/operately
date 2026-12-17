@@ -9,7 +9,9 @@ defmodule Operately.CompanyTransfers.Schema.PolicyRegistry do
   1. **Excluded tables** - System tables not exported:
      - `schema_migrations`, `oban_*` - System/infrastructure
      - `company_export_runs`, `company_import_runs` - Transfer metadata
+     - `curated_templates` - Global catalog, not company-owned
      - `accounts_tokens`, `api_tokens`, `cli_auth_sessions`, `email_activation_codes`, `invite_links` - Authentication/invitation tokens
+     - `email_change_requests` - Account-level email verification requests
      - `mcp_*` - OAuth grants, tokens, and transport sessions for remote MCP clients
      - `notification_email_batches`, `system_settings` - Transient
 
@@ -62,6 +64,9 @@ defmodule Operately.CompanyTransfers.Schema.PolicyRegistry do
   """
 
   @excluded_tables [
+    "analytics_accounts",
+    "analytics_companies",
+    "analytics_activations",
     "schema_migrations",
     "oban_jobs",
     "oban_peers",
@@ -76,7 +81,9 @@ defmodule Operately.CompanyTransfers.Schema.PolicyRegistry do
     "billing_webhook_events",
     "cli_auth_sessions",
     "company_billing_accounts",
+    "curated_templates",
     "email_activation_codes",
+    "email_change_requests",
     "invite_links",
     "mcp_access_tokens",
     "mcp_authorization_codes",
@@ -100,6 +107,7 @@ defmodule Operately.CompanyTransfers.Schema.PolicyRegistry do
       table_map: %{
         "comment_thread" => "comment_threads",
         "goal_update" => "goal_updates",
+        "inline_thread" => "inline_threads",
         "message" => "messages",
         "project_check_in" => "project_check_ins",
         "project_milestone" => "project_milestones",
@@ -165,8 +173,10 @@ defmodule Operately.CompanyTransfers.Schema.PolicyRegistry do
     "goal_updates",
     "goals",
     "groups",
+    "inline_threads",
     "kpi_annotations",
     "kpi_entries",
+    "kpi_entry_edits",
     "kpis",
     "members",
     "messages",
@@ -201,6 +211,7 @@ defmodule Operately.CompanyTransfers.Schema.PolicyRegistry do
     "resource_nodes",
     "targets",
     "task_assignees",
+    "task_boards",
     "tasks"
   ]
 

@@ -57,7 +57,12 @@ describe("CommentSection", () => {
           onAddComment={jest.fn()}
           onEditComment={jest.fn()}
           onDeleteComment={jest.fn()}
-          richTextHandlers={{ mentionedPersonLookup: async () => null }}
+          richTextHandlers={{
+            resolveResourceLinks: null,
+            mentionedPersonLookup: async () => null,
+            taskList: { canEdit: false },
+            onCommentTaskItemChange: null,
+          }}
           formattedTimePreferences={defaultFormattedTimePreferences}
           ackLabel="Check-In"
         />
@@ -79,7 +84,12 @@ describe("CommentSection", () => {
           canComment={false}
           onAddComment={jest.fn()}
           onEditComment={jest.fn()}
-          richTextHandlers={{ mentionedPersonLookup: async () => null }}
+          richTextHandlers={{
+            resolveResourceLinks: null,
+            mentionedPersonLookup: async () => null,
+            taskList: { canEdit: false },
+            onCommentTaskItemChange: null,
+          }}
           formattedTimePreferences={defaultFormattedTimePreferences}
         />
       </MemoryRouter>,

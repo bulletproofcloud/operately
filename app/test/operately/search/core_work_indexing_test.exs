@@ -33,25 +33,30 @@ defmodule Operately.Search.CoreWorkIndexingTest do
     ctx
   end
 
-  test "project edits and archives refresh the indexed title and state", ctx do
+  test "project edits refresh the indexed title", ctx do
     sync("project", ctx.project.id)
-    sync("milestone", ctx.milestone.id)
-    sync("task", ctx.task.id)
 
     Oban.Testing.with_testing_mode(:manual, fn ->
       assert {:ok, project} = Operately.Projects.rename_project(ctx.creator, ctx.project, "Renamed project")
       assert_entry(:project, project.id, title: ctx.project.name)
       run_refresh_jobs()
       assert_entry(:project, project.id, title: "Renamed project")
-
-      assert {:ok, archived} = Operately.Projects.archive_project(ctx.creator, project)
-      assert_entry(:project, project.id, state: nil)
-      run_refresh_jobs()
-      assert archived.deleted_at
-      assert_entry(:project, project.id, state: :archived)
-      refute_entry(:milestone, ctx.milestone.id)
-      refute_entry(:task, ctx.task.id)
     end)
+  end
+
+  test "reindexing historically archived projects preserves their state and excludes children", ctx do
+    sync("project", ctx.project.id)
+    sync("milestone", ctx.milestone.id)
+    sync("task", ctx.task.id)
+
+    Repo.soft_delete!(ctx.project)
+    sync("project", ctx.project.id)
+    sync("milestone", ctx.milestone.id)
+    sync("task", ctx.task.id)
+
+    assert_entry(:project, ctx.project.id, state: :archived)
+    refute_entry(:milestone, ctx.milestone.id)
+    refute_entry(:task, ctx.task.id)
   end
 
   test "goal close and reopen operations refresh indexed state", ctx do
@@ -164,6 +169,7 @@ defmodule Operately.Search.CoreWorkIndexingTest do
       assert {:ok, %{updated_task: updated_task}} =
                Ecto.Multi.new()
                |> Ecto.Multi.put(:task, ctx.task)
+               |> OperatelyWeb.Api.Tasks.SharedMultiSteps.lock_task()
                |> OperatelyWeb.Api.Tasks.SharedMultiSteps.update_task_name("Renamed task")
                |> Repo.transaction()
 
@@ -173,6 +179,7 @@ defmodule Operately.Search.CoreWorkIndexingTest do
       assert {:ok, _changes} =
                Ecto.Multi.new()
                |> Ecto.Multi.put(:task, updated_task)
+               |> OperatelyWeb.Api.Tasks.SharedMultiSteps.lock_task()
                |> OperatelyWeb.Api.Tasks.SharedMultiSteps.delete_task()
                |> Repo.transaction()
 
@@ -202,7 +209,7 @@ defmodule Operately.Search.CoreWorkIndexingTest do
       run_refresh_jobs()
       assert_entry(:person, person.id, body: "Strategy lead")
 
-      assert {:ok, _person} = Operately.Operations.CompanyMemberRemoving.run(ctx.creator, person.id)
+      assert {:ok, _person} = Operately.Operations.CompanyMemberRemoving.run(ctx.creator, person)
       refute_entry(:person, person.id)
     end)
   end

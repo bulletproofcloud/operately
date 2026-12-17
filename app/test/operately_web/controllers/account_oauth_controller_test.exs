@@ -16,6 +16,49 @@ defmodule OperatelyWeb.AccountOauthControllerTest do
   end
 
   describe "callback/2" do
+    test "resumes template creation after Google authentication", ctx do
+      account = account_fixture()
+      path = "/templates/example/use"
+
+      conn = ctx.conn
+      |> init_test_session(%{oauth_redirect_to: path})
+      |> assign(:ueberauth_auth, %{info: %{email: account.email, name: account.full_name, image: "http://example.com/image.png"}})
+      |> get("/accounts/auth/google/callback", %{"provider" => "google"})
+
+      assert redirected_to(conn) == path
+      refute get_session(conn, :oauth_redirect_to)
+      assert get_session(conn, :account_token)
+    end
+
+    test "invitation signup uses saved OAuth attribution during browser login", ctx do
+      account = account_fixture()
+      previous = Application.get_env(:operately, :conversion_analytics)
+      Application.put_env(:operately, :conversion_analytics, enabled: true, token: "test")
+      on_exit(fn -> Application.put_env(:operately, :conversion_analytics, previous) end)
+
+      Oban.Testing.with_testing_mode(:manual, fn ->
+        Operately.Analytics.provision_account(account)
+
+        conn =
+          ctx.conn
+          |> init_test_session(%{analytics_context: %{attribution: %{"utm_source" => "before-google"}}})
+          |> assign(:ueberauth_auth, %{info: %{email: account.email, name: account.full_name, image: "http://example.com/image.png"}})
+          |> get("/accounts/auth/google/callback", %{"provider" => "google"})
+
+        assert conn.status == 302
+        assert get_session(conn, :account_token)
+        refute get_session(conn, :analytics_context)
+        state = Operately.Repo.get!(Operately.Analytics.AccountState, account.id)
+        assert state.completed_at
+        assert state.attribution == %{"utm_source" => "before-google"}
+
+        jobs = Operately.Repo.all(Oban.Job) |> Enum.filter(&(&1.worker == "Operately.Analytics.Delivery"))
+        assert [job] = jobs
+        assert job.args["event"]["event"] == "signup_completed"
+        assert job.args["event"]["properties"]["acquisition"] == state.attribution
+      end)
+    end
+
     test "creating a new account while attempting log in", ctx do
       conn = Plug.Conn.assign(ctx.conn, :ueberauth_auth, %{
         info: %{
@@ -54,7 +97,7 @@ defmodule OperatelyWeb.AccountOauthControllerTest do
       assert saved_person.email == "i.exist@text.com"
       assert saved_person.id == person.id
       assert saved_person.avatar_url == "http://example.com/image.png"
-      
+
       saved_account = Operately.Repo.preload(saved_person, :account).account
       assert saved_account.email == "i.exist@text.com"
     end
@@ -63,7 +106,7 @@ defmodule OperatelyWeb.AccountOauthControllerTest do
       assert Operately.Repo.aggregate(Operately.People.Person, :count, :id) == 1 # company creator
 
       person = person_fixture_with_account(%{
-        company_id: ctx.company.id, 
+        company_id: ctx.company.id,
         email: "exist@text.com",
         avatar_url: "http://example.com/old-image.png"
       })
@@ -150,6 +193,14 @@ defmodule OperatelyWeb.AccountOauthControllerTest do
 
       assert conn.status == 302
       assert redirected_to(conn) == Paths.invite_join_full_path(invite_link.token)
+    end
+
+    test "when Google authentication fails, redirects home with an error flash", ctx do
+      conn = get(ctx.conn, "/accounts/auth/google/callback")
+
+      assert conn.status == 302
+      assert redirected_to(conn) == "/"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Authentication failed"
     end
   end
 

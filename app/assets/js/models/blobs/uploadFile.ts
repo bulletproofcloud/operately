@@ -1,10 +1,11 @@
 import { AxiosRequestConfig } from "axios";
+import i18n from "@/i18n";
 import csrftoken from "@/utils/csrf_token";
 import { createSentryAxiosClient } from "@/utils/axiosErrorReporting";
-import { showErrorToast } from "turboui";
-import { formatStorageBytes } from "turboui/CompanyBilling";
+import { showErrorToast, formatStorageBytes } from "turboui";
 
-import Api, { BlobCreationInput, BlobCreationOutput, createBlob, createAvatarBlob, markBlobUploaded } from "@/api";
+import type { BlobCreationInput, BlobCreationOutput } from "@/api";
+import { createFileBlobs, createAvatarBlobs, createImportArtifactBlobs, confirmBlobUpload } from "./blobLifecycle";
 import { extractLimitError } from "@/models/billing/limitError";
 import { findImageDimensions, findVideoDimensions } from "./utils";
 
@@ -12,15 +13,15 @@ type ProgressCallback = (number: number) => any;
 type UploadResult = { id: string; url: string };
 
 export async function uploadFile(file: File, progressCallback: ProgressCallback): Promise<UploadResult> {
-  return uploadWithCreator(file, progressCallback, createBlob);
+  return uploadWithCreator(file, progressCallback, createFileBlobs);
 }
 
 export async function uploadAvatarFile(file: File, progressCallback: ProgressCallback): Promise<UploadResult> {
-  return uploadWithCreator(file, progressCallback, createAvatarBlob);
+  return uploadWithCreator(file, progressCallback, createAvatarBlobs);
 }
 
 export async function uploadImportArtifactFile(file: File, progressCallback: ProgressCallback): Promise<UploadResult> {
-  return uploadWithCreator(file, progressCallback, Api.company_transfers.createImportArtifactBlobs);
+  return uploadWithCreator(file, progressCallback, createImportArtifactBlobs);
 }
 
 async function uploadWithCreator(
@@ -51,21 +52,23 @@ async function uploadWithCreator(
 
     if (limitError?.code === "storage_limit_exceeded") {
       showErrorToast(
-        "Storage limit reached",
+        i18n.t("Storage limit reached"),
         message ||
-          `This company has reached its storage limit: ${formatStorageBytes(limitError.currentUsage)} of ${formatStorageBytes(limitError.limit)} used. Uploading files is blocked until this company is back within its plan limits.`,
+          i18n.t(
+            "This company has reached its storage limit: {{used}} of {{limit}} used. Uploading files is blocked until this company is back within its plan limits.",
+            { used: formatStorageBytes(limitError.currentUsage), limit: formatStorageBytes(limitError.limit) },
+          ),
       );
     }
 
     throw error;
   }
 
-  if (!res.blobs || res.blobs!.length === 0) {
-    throw Error("Failed to create blobs");
+  const blob = res.blobs?.[0];
+  if (!blob?.id || !blob.signedUploadUrl || !blob.url) {
+    throw new Error("Created blob is missing its id or upload URLs");
   }
-
-  const blob = res.blobs[0]!;
-  const url = blob.signedUploadUrl!;
+  const url = blob.signedUploadUrl;
 
   if (blob.uploadStrategy === "direct") {
     await directUpload(file, url, progressCallback);
@@ -73,9 +76,10 @@ async function uploadWithCreator(
     await multipartUpload(file, url, progressCallback);
   }
 
-  await markBlobUploaded({ blobId: blob.id! });
+  const confirmation = await confirmBlobUpload({ blobId: blob.id });
+  if (!confirmation.blob?.id) throw new Error("Failed to confirm blob upload");
 
-  return { id: blob.id!, url: blob.url! };
+  return { id: blob.id, url: blob.url };
 }
 
 async function directUpload(file: File, url: string, progressCallback: ProgressCallback) {

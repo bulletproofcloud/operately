@@ -1,10 +1,12 @@
+import { Trans } from "react-i18next";
+import i18n from "@/i18n";
 import React from "react";
 
 import type { ActivityContentTaskNameUpdating } from "@/api";
 import type { Activity } from "@/models/activities";
 import { Paths } from "@/routes/paths";
-import { feedTitle, projectLink, spaceLink, taskLink } from "../feedItemLinks";
-import type { ActivityHandler } from "../interfaces";
+import { activityAuthorName, projectLink, spaceLink, taskLink, taskActivityPath } from "../feedItemLinks";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 import { hasAggregatedTasks, UpdatedTaskList } from "../taskUpdatedResources";
 
 const TaskNameUpdating: ActivityHandler = {
@@ -16,18 +18,14 @@ const TaskNameUpdating: ActivityHandler = {
     const { project, space, task } = content(activity);
 
     if (project && task) {
-      return paths.taskPath(task.id);
+      return taskActivityPath(paths, task);
     }
 
     if (project) {
       return paths.projectPath(project.id);
     }
 
-    if (task) {
-      return paths.spaceKanbanPath(space.id, { taskId: task.id });
-    }
-
-    return paths.spaceKanbanPath(space.id);
+    return taskActivityPath(paths, task, space.id);
   },
 
   PageTitle(_props: { activity: any }) {
@@ -42,31 +40,53 @@ const TaskNameUpdating: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: string }) {
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const { project, space, newName, task } = content(activity);
 
-    const location = project ? projectLink(project) : spaceLink(space);
+    const location = project ? projectLink(paths, project) : spaceLink(paths, space);
 
     if (hasAggregatedTasks(activity)) {
-      const tasks = <UpdatedTaskList activity={activity} />;
+      const tasks = <UpdatedTaskList activity={activity} paths={paths} />;
 
-      if (page === "project") {
-        return feedTitle(activity, "renamed", tasks);
-      } else if (page === "space" && !project) {
-        return feedTitle(activity, "renamed", tasks);
+      if (page === "project" || (page === "space" && !project)) {
+        return (
+          <Trans
+            i18nKey="{{author}} renamed <tasks/>"
+            values={{ author: activityAuthorName(activity) }}
+            components={{ tasks }}
+          />
+        );
       } else {
-        return feedTitle(activity, "renamed", tasks, "in", location);
+        return (
+          <Trans
+            i18nKey="{{author}} renamed <tasks/> in <location>{{locationName}}</location>"
+            values={{ author: activityAuthorName(activity), locationName: project?.name ?? space.name }}
+            components={{ tasks, location }}
+          />
+        );
       }
     }
 
-    const name = task ? taskLink(task, { taskName: newName, spaceId: !project ? space.id : undefined }) : newName;
+    const name = task
+      ? taskLink(paths, task, { taskName: newName, spaceId: !project ? space.id : undefined })
+      : newName;
 
-    if (page === "project") {
-      return feedTitle(activity, "renamed task to", name);
-    } else if (page === "space" && !project) {
-      return feedTitle(activity, "renamed task to", name);
+    if (page === "project" || (page === "space" && !project)) {
+      return (
+        <Trans
+          i18nKey="{{author}} renamed task to <task>{{newName}}</task>"
+          values={{ author: activityAuthorName(activity), newName }}
+          components={{ task: typeof name === "string" ? <></> : name }}
+        />
+      );
     } else {
-      return feedTitle(activity, "renamed task to", name, "in", location);
+      return (
+        <Trans
+          i18nKey="{{author}} renamed task to <task>{{newName}}</task> in <location>{{locationName}}</location>"
+          values={{ author: activityAuthorName(activity), newName, locationName: project?.name ?? space.name }}
+          components={{ task: typeof name === "string" ? <></> : name, location }}
+        />
+      );
     }
   },
 
@@ -75,7 +95,7 @@ const TaskNameUpdating: ActivityHandler = {
 
     const { oldName } = content(activity);
 
-    return <>Previously, the task was named "{oldName}".</>;
+    return <Trans i18nKey={'Previously, the task was named "{{oldName}}".'} values={{ oldName }} />;
   },
 
   feedItemAlignment(_activity: Activity): "items-start" | "items-center" {
@@ -92,7 +112,7 @@ const TaskNameUpdating: ActivityHandler = {
 
   NotificationTitle(props: { activity: Activity }) {
     const { newName, oldName } = content(props.activity);
-    return `Task "${oldName}" was renamed to "${newName}"`;
+    return i18n.t('Task "{{oldName}}" was renamed to "{{newName}}"', { oldName, newName });
   },
 
   NotificationLocation(props: { activity: Activity }) {

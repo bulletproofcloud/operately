@@ -1,39 +1,56 @@
+import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
+import i18n from "@/i18n";
 import * as React from "react";
-import { Navigate, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { showErrorToast, SpaceKpisPage } from "turboui";
-import type { SpaceKpisPage as SpaceKpisPageTypes } from "turboui/SpaceKpisPage/types";
+import { showErrorToast, SpaceKpisPage, type SpaceKpisPageTypes } from "turboui";
 
+import Api from "@/api";
+import { useMe } from "@/contexts/CurrentCompanyContext";
 import * as Comments from "@/models/comments";
-import * as Companies from "@/models/companies";
 import * as People from "@/models/people";
 import * as Kpis from "@/models/kpis";
+import { invalidateKpiQueries } from "@/models/kpis/kpiLifecycle";
 import { useSubscription } from "@/models/subscriptions";
 
-import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
+import { useRichTextHandlers } from "@/hooks/useRichTextHandlers";
 import { usePaths } from "@/routes/paths";
-import { useCompanyLoaderData } from "@/routes/useCompanyLoaderData";
 import { useLoadedData, useRefresh } from "./loader";
 import { KpiEntryComments } from "./KpiEntryComments";
 
 export function Page() {
+  const formattedTimePreferences = useFormattedTimePreferences();
   const paths = usePaths();
+  const me = useMe();
   const navigate = useNavigate();
   const refresh = useRefresh();
-  const { company } = useCompanyLoaderData();
+  const queryClient = useQueryClient();
   const { space, kpis, kpi } = useLoadedData();
 
   const peopleSearch = People.usePeopleSearch({ type: "space", id: space.id! });
-  const richTextHandlers = useRichEditorHandlers({ scope: { type: "space", id: space.id! } });
+  const richTextHandlers = useRichTextHandlers({
+    scope: { type: "space", id: space.id! },
+    taskList: kpi
+      ? { resourceType: "kpi", resourceId: kpi.id, field: "description", canEdit: space.permissions?.canEdit ?? false }
+      : null,
+  });
 
-  const [createKpi] = Kpis.useCreateKpi();
-  const [editKpi] = Kpis.useEditKpi();
-  const [deleteKpi] = Kpis.useDeleteKpi();
-  const [logKpiEntry] = Kpis.useLogKpiEntry();
-  const [addKpiAnnotation] = Kpis.useAddKpiAnnotation();
-  const [editKpiAnnotation] = Kpis.useEditKpiAnnotation();
-  const [deleteKpiAnnotation] = Kpis.useDeleteKpiAnnotation();
-  const [createComment] = Comments.useCreateComment();
+  const createKpi = Kpis.useCreateKpi();
+  const editKpi = Kpis.useEditKpi();
+  const deleteKpi = Kpis.useDeleteKpi();
+  const logKpiEntry = Kpis.useLogKpiEntry();
+  const editKpiEntry = Kpis.useEditKpiEntry();
+  const deleteKpiEntry = Kpis.useDeleteKpiEntry();
+  const addKpiAnnotation = Kpis.useAddKpiAnnotation();
+  const editKpiAnnotation = Kpis.useEditKpiAnnotation();
+  const deleteKpiAnnotation = Kpis.useDeleteKpiAnnotation();
+  const createComment = useMutation({
+    ...Api.comments.createMutationOptions(),
+    onSuccess: () => {
+      void invalidateKpiQueries(queryClient);
+    },
+  });
 
   const kpisLink = paths.spaceKpisPath(space.id!);
   const parsedKpis = React.useMemo(() => kpis.map((k) => Kpis.parseKpiForTurboUi(paths, k)), [kpis, paths]);
@@ -42,7 +59,6 @@ export function Page() {
     subscriptionList: kpi?.subscriptionList,
     entityId: kpi?.id ?? "",
     entityType: "kpi",
-    cacheKey: `v1-SpaceKpisPage-${space.id}-${kpi?.id ?? "list"}`,
     onRefresh: refresh,
   });
 
@@ -51,48 +67,41 @@ export function Page() {
     [paths, peopleSearch],
   );
 
-  // The KPIs tool is gated behind the company experimental feature. If it is
-  // off the route is not linked anywhere; a direct visit falls back to the
-  // space page rather than rendering an unsupported tool.
-  if (!Companies.hasFeature(company, "space_kpis")) {
-    return <Navigate to={paths.spacePath(space.id!)} replace />;
-  }
-
   const onCreateKpi = async (input: SpaceKpisPageTypes.NewKpiInput) =>
     run(async () => {
-      const res = await createKpi({
+      const res = await createKpi.mutateAsync({
         spaceId: space.id!,
         name: input.name,
         unit: input.unit,
         cadence: input.cadence,
         championId: input.championId,
       });
-      refresh();
+      await refresh();
       return res.kpi.id;
     });
 
   const onEditKpi = async (input: SpaceKpisPageTypes.EditKpiInput) =>
     run(async () => {
-      await editKpi({
+      await editKpi.mutateAsync({
         kpiId: input.id,
         name: input.name,
         unit: input.unit,
         cadence: input.cadence,
         championId: input.championId,
       });
-      refresh();
+      await refresh();
       return input.id;
     });
 
   const onDescriptionChange = async (kpiId: string, description: Record<string, unknown>) => {
     const result = await run(async () => {
-      await editKpi({ kpiId, description: JSON.stringify(description) });
-      refresh();
+      await editKpi.mutateAsync({ kpiId, description: JSON.stringify(description) });
+      await refresh();
       return kpiId;
     });
 
     if (!result.success) {
-      showErrorToast("Error", "Failed to update KPI description.");
+      showErrorToast(i18n.t("Error"), i18n.t("Failed to update KPI description."));
     }
 
     return result.success;
@@ -102,9 +111,9 @@ export function Page() {
   // to the list instead of refreshing into a missing KPI.
   const onDeleteKpi = async (kpiId: string) =>
     run(async () => {
-      await deleteKpi({ kpiId });
+      await deleteKpi.mutateAsync({ kpiId });
       if (kpiId === selectedKpi?.id) navigate(kpisLink);
-      else refresh();
+      else await refresh();
     });
 
   // The value is recorded first and the note is a comment on it, so a failed
@@ -112,57 +121,76 @@ export function Page() {
   // same value twice.
   const onRecordEntry = async (input: SpaceKpisPageTypes.RecordEntryInput) =>
     run(async () => {
-      const res = await logKpiEntry({ kpiId: input.kpiId, value: input.value, period: input.period });
+      const res = await logKpiEntry.mutateAsync({ kpiId: input.kpiId, value: input.value, period: input.period });
 
       if (input.comment) {
         try {
-          await createComment({
+          await createComment.mutateAsync({
             entityId: res.entry.id,
             entityType: "kpi_entry",
             content: Comments.stringifyCommentContent(input.comment),
           });
         } catch {
-          showErrorToast("Note not posted", "The value was recorded, but the note wasn't saved.");
+          showErrorToast(i18n.t("Note not posted"), i18n.t("The value was recorded, but the note wasn't saved."));
         }
       }
 
-      refresh();
+      await refresh();
+    });
+
+  const onEditEntry = async (input: SpaceKpisPageTypes.EditEntryInput) =>
+    run(async () => {
+      await editKpiEntry.mutateAsync({
+        entryId: input.entryId,
+        value: input.value,
+        period: input.period,
+      });
+      await refresh();
+      return input.entryId;
+    });
+
+  const onDeleteEntry = async (entryId: string) =>
+    run(async () => {
+      await deleteKpiEntry.mutateAsync({ entryId });
+      await refresh();
+      return entryId;
     });
 
   const onAddAnnotation = async (input: SpaceKpisPageTypes.AnnotationInput) =>
     run(async () => {
-      await addKpiAnnotation({
+      await addKpiAnnotation.mutateAsync({
         kpiId: input.kpiId,
         date: input.date,
         title: input.title,
       });
-      refresh();
+      await refresh();
     });
 
   const onEditAnnotation = async (input: SpaceKpisPageTypes.EditAnnotationInput) =>
     run(async () => {
-      await editKpiAnnotation({
+      await editKpiAnnotation.mutateAsync({
         annotationId: input.id,
         date: input.date,
         title: input.title,
       });
-      refresh();
+      await refresh();
     });
 
   const onDeleteAnnotation = async (annotationId: string) =>
     run(async () => {
-      await deleteKpiAnnotation({ annotationId });
-      refresh();
+      await deleteKpiAnnotation.mutateAsync({ annotationId });
+      await refresh();
     });
 
   return (
     <SpaceKpisPage
+      formattedTimePreferences={formattedTimePreferences}
       space={{ id: space.id!, name: space.name!, link: paths.spacePath(space.id!) }}
       navigation={[{ to: paths.spacePath(space.id!), label: space.name! }]}
       kpisLink={kpisLink}
       kpis={parsedKpis}
       selectedKpi={selectedKpi}
-      currentUser={null}
+      currentUser={People.parsePersonForTurboUi(paths, me)}
       canManage={space.permissions?.canEdit ?? false}
       subscriptions={subscriptions}
       championSearch={championSearch}
@@ -172,6 +200,8 @@ export function Page() {
       onDescriptionChange={onDescriptionChange}
       onDeleteKpi={onDeleteKpi}
       onRecordEntry={onRecordEntry}
+      onEditEntry={onEditEntry}
+      onDeleteEntry={onDeleteEntry}
       onAddAnnotation={onAddAnnotation}
       onEditAnnotation={onEditAnnotation}
       onDeleteAnnotation={onDeleteAnnotation}
@@ -181,9 +211,9 @@ export function Page() {
           ? (entry) => (
               <KpiEntryComments
                 entryId={entry.id}
+                kpiId={selectedKpi.id}
                 spaceId={space.id!}
                 canComment={space.permissions?.canComment ?? false}
-                onCommentsChanged={refresh}
               />
             )
           : undefined
@@ -199,6 +229,6 @@ async function run(fn: () => Promise<string | void>): Promise<SpaceKpisPageTypes
     const id = await fn();
     return { success: true, id: id ?? undefined };
   } catch (error: any) {
-    return { success: false, error: error?.message ?? "Something went wrong. Please try again." };
+    return { success: false, error: error?.message ?? i18n.t("Something went wrong. Please try again.") };
   }
 }

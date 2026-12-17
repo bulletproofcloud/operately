@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { useEmbedding, useEmbeddedOverlay } from "../Embedding";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -6,6 +8,7 @@ import { IconX } from "../icons";
 export { ActionConfirmation } from "./ActionConfirmation";
 
 export interface SlideInProps {
+  trapFocus?: boolean;
   isOpen: boolean;
   onClose: () => void;
   title?: string;
@@ -28,10 +31,18 @@ export function SlideIn({
   header,
   testId,
   showCloseButton = true,
+  trapFocus = false,
+  title,
 }: SlideInProps) {
+  const { t } = useTranslation();
   const [shouldRender, setShouldRender] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
   const slideInRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(slideInRef, trapFocus && isOpen && shouldRender);
+
+  const embedding = useEmbedding();
+  useEmbeddedOverlay(isOpen && shouldRender, onClose, slideInRef);
 
   // Handle mounting and animation
   useEffect(() => {
@@ -43,6 +54,8 @@ export function SlideIn({
       const timer = setTimeout(() => {
         setIsAnimating(true);
       }, 10);
+
+      if (embedding) return () => clearTimeout(timer);
 
       // Disable body scroll when slide-in is open
       document.body.style.overflow = "hidden";
@@ -72,7 +85,7 @@ export function SlideIn({
 
       return () => clearTimeout(timer);
     }
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, embedding]);
 
   // Handle clicks outside the slide-in
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -92,6 +105,7 @@ export function SlideIn({
       } transition-colors duration-300 ease-in-out`}
       onClick={handleBackdropClick}
       aria-modal="true"
+      aria-label={title}
       role="dialog"
       data-test-id={testId}
     >
@@ -100,7 +114,7 @@ export function SlideIn({
         className={`relative bg-surface-base shadow-2xl h-full overflow-auto flex flex-col ${
           isAnimating ? "translate-x-0" : "translate-x-full"
         } transition-transform duration-300 ease-in-out ${contentClassName}`}
-        style={{ width }}
+        style={{ width, maxWidth: embedding ? "100%" : undefined }}
         onClick={(e) => e.stopPropagation()}
       >
         {header && header}
@@ -109,9 +123,9 @@ export function SlideIn({
           <button
             onClick={onClose}
             className="absolute top-3 right-3 z-10 cursor-pointer text-content-dimmed hover:text-content-base rounded-full hover:bg-surface-highlight transition-colors"
-            aria-label="Close"
+            aria-label={t("Close")}
             data-test-id="slide-in-close-button"
-            title="Close"
+            title={t("Close")}
           >
             <IconX size={18} />
           </button>
@@ -123,7 +137,46 @@ export function SlideIn({
   );
 
   // Use a portal to render the slide-in at the end of the document body
-  return createPortal(slideInContent, document.body);
+  return createPortal(slideInContent, embedding?.portalContainer ?? document.body);
+}
+
+// When enabled, keep keyboard focus inside the open panel and restore the previous focus on close.
+function useFocusTrap(panelRef: React.RefObject<HTMLDivElement>, enabled: boolean) {
+  React.useEffect(() => {
+    if (!enabled) return;
+
+    const panel = panelRef.current;
+    if (!panel) return;
+
+    const previous = document.activeElement;
+    const controls = () =>
+      Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [tabindex="0"], [contenteditable="true"]',
+        ),
+      ).filter((element) => !element.closest("[hidden]"));
+
+    if (!panel.contains(document.activeElement)) controls()[0]?.focus();
+
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.defaultPrevented) return;
+
+      const elements = controls();
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+    panel.addEventListener("keydown", trap);
+
+    return () => {
+      panel.removeEventListener("keydown", trap);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [enabled, panelRef]);
 }
 
 export default SlideIn;

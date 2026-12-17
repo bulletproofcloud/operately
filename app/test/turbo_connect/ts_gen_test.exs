@@ -113,7 +113,9 @@ defmodule TurboConnect.TsGenTest do
   @ts_imports """
   import React from "react";
   import axios from "axios";
+  import { mutationOptions, queryOptions } from "@tanstack/react-query";
   import { handleStaleClientError } from "./staleClient";
+  import { queryClient } from "./queryClient";
   """
 
   @ts_shared_types """
@@ -238,18 +240,19 @@ defmodule TurboConnect.TsGenTest do
     }
 
     // @ts-ignore
-    async get(path: string, params: any) {
+    async get(path: string, params: any, basePath = this.getBasePath(), headers = this.getHeaders()) {
       try {
-        const response = await axios.get(this.getBasePath() + path, { params: toSnake(params), headers: this.getHeaders() });
-        return toCamel(response.data);
+        return await this.queryRequest(path, params, basePath, headers);
       } catch (error) {
         handleStaleClientError(error);
         throw error;
       }
     }
 
-    getUser(input: GetUserInput): Promise<GetUserResult> {
-      return this.apiNamespaceRoot.getUser(input);
+    // Cached queries report errors at their caller boundaries, never during speculation.
+    async queryRequest(path: string, params: any, basePath: string, headers: any) {
+      const response = await axios.get(basePath + path, { params: toSnake(params), headers });
+      return toCamel(response.data);
     }
 
     createUser(input: CreateUserInput): Promise<CreateUserResult> {
@@ -264,10 +267,6 @@ defmodule TurboConnect.TsGenTest do
   class ApiNamespaceUsers {
     constructor(private client: ApiClient) {}
 
-    async getUser(input: UsersGetUserInput): Promise<UsersGetUserResult> {
-      return this.client.get("/users/get_user", input);
-    }
-
     async createUser(input: UsersCreateUserInput): Promise<UsersCreateUserResult> {
       return this.client.post("/users/create_user", input);
     }
@@ -277,10 +276,6 @@ defmodule TurboConnect.TsGenTest do
   class ApiNamespaceRoot {
     constructor(private client: ApiClient) {}
 
-    async getUser(input: GetUserInput): Promise<GetUserResult> {
-      return this.client.get("/get_user", input);
-    }
-
     async createUser(input: CreateUserInput): Promise<CreateUserResult> {
       return this.client.post("/create_user", input);
     }
@@ -288,18 +283,55 @@ defmodule TurboConnect.TsGenTest do
   };
   """
 
+  @ts_tanstack_helpers """
+  function buildApiQueryKeyPrefix(client: ApiClient, path: string) {
+    return ["operately-api", client.getBasePath(), { ...client.getHeaders() }, path] as const;
+  }
+
+  function buildApiQueryKey<InputT>(client: ApiClient, path: string, input: InputT) {
+    return [...buildApiQueryKeyPrefix(client, path), input] as const;
+  }
+
+  function buildApiQueryOptions<InputT, ResultT>(client: ApiClient, path: string, input: InputT) {
+    return queryOptions({
+      queryKey: buildApiQueryKey(client, path, input),
+      // Read the effective key so layout scope overrides also apply to the request.
+      queryFn: ({ queryKey: [, basePath, headers, queryPath, queryInput] }): Promise<ResultT> =>
+        client.queryRequest(queryPath, queryInput, basePath, headers),
+    });
+  }
+  """
+
   @ts_default """
   const defaultApiClient = new ApiClient();
 
-  export async function getUser(input: GetUserInput) : Promise<GetUserResult> {
-    return defaultApiClient.getUser(input);
-  }
   export async function createUser(input: CreateUserInput) : Promise<CreateUserResult> {
     return defaultApiClient.createUser(input);
   }
 
-  export function useGetUser(input: GetUserInput) : UseQueryHookResult<GetUserResult> {
-    return useQuery<GetUserResult>(() => defaultApiClient.getUser(input));
+  export function getUserQueryKeyPrefix() {
+    return buildApiQueryKeyPrefix(defaultApiClient, "/get_user");
+  }
+
+  export function getUserQueryKey(input: GetUserInput) {
+    return buildApiQueryKey(defaultApiClient, "/get_user", input);
+  }
+
+  export function getUserQueryOptions(input: GetUserInput) {
+    return buildApiQueryOptions<GetUserInput, GetUserResult>(defaultApiClient, "/get_user", input);
+  }
+
+  export function getUserQuery(input: GetUserInput) {
+    return queryClient.query({
+      ...getUserQueryOptions(input),
+      staleTime: Infinity,
+    });
+  }
+
+  export function createUserMutationOptions() {
+    return mutationOptions({
+      mutationFn: (input: CreateUserInput) => defaultApiClient.createUser(input),
+    });
   }
 
   export function useCreateUser() : UseMutationHookResult<CreateUserInput, CreateUserResult> {
@@ -309,17 +341,29 @@ defmodule TurboConnect.TsGenTest do
   export default {
     default: defaultApiClient,
 
-    getUser,
-    useGetUser,
+    getUserQueryKeyPrefix,
+    getUserQueryKey,
+    getUserQueryOptions,
+    getUserQuery,
     createUser,
     useCreateUser,
+    createUserMutationOptions,
 
     users: {
-      getUser: (input: UsersGetUserInput) => defaultApiClient.apiNamespaceUsers.getUser(input),
-      useGetUser: (input: UsersGetUserInput) => useQuery<UsersGetUserResult>(() => defaultApiClient.apiNamespaceUsers.getUser(input)),
+      getUserQueryKeyPrefix: () => buildApiQueryKeyPrefix(defaultApiClient, "/users/get_user"),
+      getUserQueryKey: (input: UsersGetUserInput) => buildApiQueryKey(defaultApiClient, "/users/get_user", input),
+      getUserQueryOptions: (input: UsersGetUserInput) =>
+        buildApiQueryOptions<UsersGetUserInput, UsersGetUserResult>(defaultApiClient, "/users/get_user", input),
+      getUserQuery: (input: UsersGetUserInput) => queryClient.query({
+        ...buildApiQueryOptions<UsersGetUserInput, UsersGetUserResult>(defaultApiClient, "/users/get_user", input),
+        staleTime: Infinity,
+      }),
 
       createUser: (input: UsersCreateUserInput) => defaultApiClient.apiNamespaceUsers.createUser(input),
       useCreateUser: () => useMutation<UsersCreateUserInput, UsersCreateUserResult>((input) => defaultApiClient.apiNamespaceUsers.createUser(input)),
+      createUserMutationOptions: () => mutationOptions({
+        mutationFn: (input: UsersCreateUserInput) => defaultApiClient.apiNamespaceUsers.createUser(input),
+      }),
 
     },
 
@@ -403,6 +447,10 @@ defmodule TurboConnect.TsGenTest do
     assert_same(TurboConnect.TsGen.generate_api_client_class(ExampleApi), @ts_api_client)
   end
 
+  test "generating TanStack query key helpers" do
+    assert_same(TurboConnect.TsGen.generate_tanstack_helpers(), @ts_tanstack_helpers)
+  end
+
   test "generating TypeScript default exports" do
     assert_same(TurboConnect.TsGen.generate_default_exports(ExampleApi), @ts_default)
   end
@@ -414,11 +462,11 @@ defmodule TurboConnect.TsGenTest do
       #{@ts_imports}
       #{TurboConnect.TsGen.to_camel_case()}
       #{TurboConnect.TsGen.to_snake_case()}
-      #{TurboConnect.TsGen.Queries.define_generic_use_query_hook()}
       #{TurboConnect.TsGen.Mutations.define_generic_use_mutation_hook()}
       #{@ts_types}
       #{@ts_namespaces}
       #{@ts_api_client}
+      #{@ts_tanstack_helpers}
       #{@ts_default}
       """
     )

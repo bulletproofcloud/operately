@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.GoalReparentEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
   alias Operately.{Repo, Goals}
 
@@ -12,7 +13,7 @@ defmodule OperatelyEmail.Emails.GoalReparentEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: goal.name, who: author, action: "changed the goal parent of #{goal.name}")
+    |> subject(gettext("(%{goal_name}) %{author} changed the goal parent of %{goal_name}", goal_name: goal.name, author: Operately.People.Person.short_name(author)))
     |> assign(:author, author)
     |> assign(:goal, goal)
     |> assign(:new_parent_goal, new_parent_goal)
@@ -40,6 +41,6 @@ defmodule OperatelyEmail.Emails.GoalReparentEmail do
     }
   end
 
-  defp buffered_headline(nil), do: "removed the goal's parent"
-  defp buffered_headline(parent_goal), do: "changed the goal's parent to \"#{parent_goal.name}\""
+  defp buffered_headline(nil), do: gettext("removed the goal's parent")
+  defp buffered_headline(parent_goal), do: gettext("changed the goal's parent to \"%{parent_goal_name}\"", parent_goal_name: parent_goal.name)
 end

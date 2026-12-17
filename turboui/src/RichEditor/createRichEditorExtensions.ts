@@ -1,45 +1,33 @@
 import type { Extensions } from "@tiptap/core";
-import { textblockTypeInputRule } from "@tiptap/core";
-import Heading from "@tiptap/extension-heading";
-import Link from "@tiptap/extension-link";
-import { Placeholder } from "@tiptap/extensions";
+import { Placeholder, type PlaceholderOptions } from "@tiptap/extensions";
 import StarterKit from "@tiptap/starter-kit";
+import { TaskList } from "@tiptap/extension-list";
+import { tableExtensions } from "./extensions/Table";
+import { TaskItemExtension } from "./extensions/TaskItem";
+
+import { InlineComments, type InlineCommentsOptions } from "./extensions/InlineComments";
 
 import Blob from "./Blob";
 import FakeTextSelection from "./extensions/FakeTextSelection";
+import { HeadingExtension } from "./extensions/Heading";
 import Highlight from "./extensions/Highlight";
+import { LinkExtension } from "./extensions/Link";
+import { AutoLinkSuppression } from "./extensions/Link/AutoLinkSuppression";
 import { mentionExtensions } from "./mentionExtensions";
+import { MentionResources } from "./extensions/MentionResources";
 import type { RichEditorHandlers } from "./useEditor";
 
 export type CreateRichEditorExtensionsOptions = {
+  inlineComments?: InlineCommentsOptions;
   editable?: boolean;
-  placeholder?: string;
+  placeholder?: PlaceholderOptions["placeholder"];
+  thumbnailBlobs?: boolean;
+  portalContainer?: HTMLElement;
 };
-
-// Levels that get a markdown input rule ("# ", "## "), matching the
-// H1Button/H2Button in the toolbar. No toolbar button exists for H3+.
-const TOOLBAR_HEADING_LEVELS = [1, 2];
-
-// Keep the full heading schema (levels 1–6) so existing H3+ content still
-// renders and round-trips correctly, but only expose H1/H2 markdown input
-// rules. Restricting `StarterKit`'s `heading.levels` instead would change the
-// schema and downcast existing H3+ headings to H1 on render.
-const headingExtension = Heading.extend({
-  addInputRules() {
-    const min = Math.min(...TOOLBAR_HEADING_LEVELS);
-    return TOOLBAR_HEADING_LEVELS.map((level) =>
-      textblockTypeInputRule({
-        find: new RegExp(`^(#{${min},${level}})\\s$`),
-        type: this.type,
-        getAttributes: { level },
-      }),
-    );
-  },
-});
 
 const starterKitExtension = StarterKit.configure({
   link: false,
-  // Provide our own Heading (below) with H1/H2-only input rules.
+  // Provide our own Heading with shortcuts matching the toolbar.
   heading: false,
   bulletList: {
     keepMarks: true,
@@ -52,39 +40,43 @@ const starterKitExtension = StarterKit.configure({
   dropcursor: false,
 });
 
-// `markdownLinks` enables the Discord-style "[label](https://example.com)"
-// input rule. Its companion paste rule is suppressed via the editor's
-// `enablePasteRules` option (see useEditor) so pasted markdown stays literal.
-const linkExtension = Link.extend({ inclusive: false }).configure({
-  openOnClick: false,
-  markdownLinks: true,
-});
-
 /**
  * Pure TipTap extension list shared by editable editors, read-only content,
  * and version diffs. Does not create React state or an editor instance.
  */
 export function createRichEditorExtensions(
-  handlers: Pick<RichEditorHandlers, "peopleSearch" | "uploadFile">,
+  handlers: Pick<RichEditorHandlers, "peopleSearch" | "resourceSearch" | "uploadFile">,
   options: CreateRichEditorExtensionsOptions = {},
 ): Extensions {
   const editable = options.editable ?? true;
 
   const extensions: Extensions = [
     starterKitExtension,
-    headingExtension,
+    ...tableExtensions,
+    TaskList.configure({ HTMLAttributes: { class: "!list-none !pl-0" } }),
+    TaskItemExtension,
+    HeadingExtension,
     Blob.configure({
       uploadFile: handlers.uploadFile,
       editable,
+      thumbnail: options.thumbnailBlobs,
     }),
-    linkExtension,
+    AutoLinkSuppression,
+    LinkExtension,
   ];
 
   if (options.placeholder != null) {
     extensions.push(Placeholder.configure({ placeholder: options.placeholder }));
   }
 
-  extensions.push(...mentionExtensions(handlers, editable), Highlight, FakeTextSelection);
+  extensions.push(...mentionExtensions(handlers, editable, options.portalContainer), Highlight, FakeTextSelection);
+  if (editable && handlers.resourceSearch) {
+    extensions.push(
+      MentionResources.configure({ search: handlers.resourceSearch, container: options.portalContainer }),
+    );
+  }
+
+  if (options.inlineComments) extensions.push(InlineComments.configure(options.inlineComments));
 
   return extensions;
 }

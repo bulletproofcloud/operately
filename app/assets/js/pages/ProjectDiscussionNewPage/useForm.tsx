@@ -1,6 +1,6 @@
 import * as Projects from "@/models/projects";
+import { useTranslation } from "react-i18next";
 
-import Api from "@/api";
 import { useNavigate } from "react-router";
 
 import { Forms } from "turboui";
@@ -15,8 +15,10 @@ interface UseFormProps {
 }
 
 export function useForm({ project, subscriptionsState }: UseFormProps) {
+  const { t } = useTranslation();
   const paths = usePaths();
   const navigate = useNavigate();
+  const createDiscussion = Projects.useCreateProjectDiscussion();
 
   const form = Forms.useForm({
     fields: {
@@ -25,11 +27,11 @@ export function useForm({ project, subscriptionsState }: UseFormProps) {
     },
     validate: (addError) => {
       if (isContentEmpty(form.values.message)) {
-        addError("message", "Body is required");
+        addError("message", t("Body is required"));
       }
     },
     submit: async () => {
-      const res = await Api.projects.createDiscussion({
+      const res = await createDiscussion.mutateAsync({
         projectId: project.id,
         title: form.values.title,
         message: JSON.stringify(form.values.message),

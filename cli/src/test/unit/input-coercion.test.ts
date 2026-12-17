@@ -9,6 +9,42 @@ import { fixtureCatalog } from "./fixture-catalog";
 
 const registry = createRegistry(fixtureCatalog);
 
+test("nested status inputs do not require generated response metadata", () => {
+  const types = structuredClone(fixtureCatalog.types);
+  const statusType = types.objects.task_status;
+  assert.ok(statusType);
+  statusType.fields.push({
+    name: "__typename",
+    type: { kind: "named", name: "string" },
+    optional: false,
+    nullable: false,
+    has_default: false,
+    default: null,
+  });
+
+  for (const status of [
+    { id: "todo", label: "Todo" },
+    { id: "todo", label: "Todo", __typename: "task_status" },
+  ]) {
+    const parsed = parseCommand(
+      [
+        "goals",
+        "update_target_value",
+        "--goal-id",
+        "g1",
+        "--target-value",
+        "1",
+        "--task-statuses",
+        JSON.stringify([status]),
+      ],
+      registry,
+      types,
+    );
+    assert.equal(parsed.kind, "endpoint");
+    if (parsed.kind === "endpoint") assert.deepEqual(parsed.endpointInputs.task_statuses, [status]);
+  }
+});
+
 function withTempFile<T>(contents: string, run: (filePath: string) => T): T {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "operately-cli-input-coercion-"));
   const filePath = path.join(dir, "input.md");
@@ -467,5 +503,21 @@ test("rejects unreadable files for markdown companion flags", () => {
       );
     },
     (err: any) => err instanceof UsageError && err.message.includes("Failed to read file"),
+  );
+});
+
+test("rejects excess table cells through the existing markdown input error", () => {
+  // One header column, but two body cells; marked would silently discard "two":
+  // | A |
+  // | --- |
+  // | one | two |
+  assert.throws(
+    () =>
+      parseCommand(
+        ["projects", "update_description", "--project-id", "p1", "--description", "| A |\n| --- |\n| one | two |"],
+        registry,
+        fixtureCatalog.types,
+      ),
+    /Failed to parse markdown for 'description'.*Table row has more cells/,
   );
 });

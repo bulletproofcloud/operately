@@ -4,6 +4,7 @@ defmodule OperatelyWeb.AccountAuth do
 
   alias Operately.People
   alias Operately.Billing
+  alias Operately.Companies.Company
 
   # Make the remember me cookie valid for 60 days.
   # If you want bump or reduce this value, also change
@@ -18,8 +19,13 @@ defmodule OperatelyWeb.AccountAuth do
   It renews the session ID and clears the whole session
   to avoid fixation attacks. See the renew_session
   function to customize this behaviour.
+
+  OAuth callers can supply the analytics context saved before the redirect.
   """
-  def log_in_account(conn, account, params \\ %{}, extra_session \\ %{}) do
+  def log_in_account(conn, account, params \\ %{}, analytics_context \\ nil, extra_session \\ %{}) do
+    context = analytics_context || OperatelyWeb.Analytics.context(conn)
+    Operately.Analytics.on_login(account, context)
+
     People.mark_account_first_login(account)
 
     token = People.generate_account_session_token(account)
@@ -112,13 +118,14 @@ defmodule OperatelyWeb.AccountAuth do
       [company_id] ->
         id = OperatelyWeb.Api.Helpers.id_without_comments(company_id)
 
-        case Operately.Companies.ShortId.decode(id) do
-          {:ok, id} ->
-            company = Operately.Companies.get_company!(id) |> Billing.attach_access_state()
-            assign(conn, :current_company, company)
-
+        with {:ok, short_id} <- Operately.Companies.ShortId.decode(id),
+             {:ok, company} <- Company.get(:system, short_id: short_id) do
+          assign(conn, :current_company, Billing.attach_access_state(company))
+        else
           {:error, _} ->
             conn
+            |> send_resp(404, "Not Found")
+            |> halt()
         end
 
       _ ->

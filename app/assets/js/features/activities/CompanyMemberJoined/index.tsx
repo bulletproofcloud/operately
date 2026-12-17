@@ -1,12 +1,12 @@
 import type { ActivityContentCompanyMemberJoined } from "@/api";
 import type { Activity } from "@/models/activities";
 import { firstName } from "@/models/people";
-import { usePaths } from "@/routes/paths";
 import * as React from "react";
 import { Link } from "turboui";
 
-import type { ActivityHandler } from "../interfaces";
-import { feedTitle } from "../feedItemLinks";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
+import { Trans } from "../i18n";
+import { activityAuthorName } from "../feedItemLinks";
 
 const CompanyMemberJoined: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
@@ -29,17 +29,24 @@ const CompanyMemberJoined: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity }: { activity: Activity }) {
+  FeedItemTitle({ activity, paths }: FeedItemProps) {
     const { company, person } = content(activity);
 
     if (!person) {
-      return feedTitle(activity, "joined", company.name);
+      return (
+        <Trans
+          i18nKey="{{author}} joined {{companyName}}"
+          values={{ author: activityAuthorName(activity), companyName: company.name }}
+        />
+      );
     }
 
     return (
-      <>
-        <PersonFirstNameLink person={person} /> joined {company.name}
-      </>
+      <Trans
+        i18nKey="<person>{{personName}}</person> joined {{companyName}}"
+        values={{ personName: firstName(person), companyName: company.name }}
+        components={{ person: <Link to={paths.profilePath(person.id)}>{null}</Link> }}
+      />
     );
   },
 
@@ -72,10 +79,4 @@ export default CompanyMemberJoined;
 
 function content(activity: Activity): ActivityContentCompanyMemberJoined {
   return activity.content as ActivityContentCompanyMemberJoined;
-}
-
-function PersonFirstNameLink({ person }: { person: NonNullable<ActivityContentCompanyMemberJoined["person"]> }) {
-  const paths = usePaths();
-
-  return <Link to={paths.profilePath(person.id)}>{firstName(person)}</Link>;
 }

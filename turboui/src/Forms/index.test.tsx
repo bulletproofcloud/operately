@@ -7,6 +7,7 @@ import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
 import {
   AccessSelectors,
   DateInput,
+  FieldGroup,
   Form,
   FormError,
   NumberInput,
@@ -23,11 +24,15 @@ import {
   validateIsNumber,
   validateTextLength,
 } from ".";
+import { InputField } from "./FieldGroup";
+import { DimmedLink } from "../Link";
+import { MemoryRouter } from "react-router";
 
 const richEditorMockState = {
   localDraftRestored: false,
   restoredDraft: null as unknown,
   fallbackContent: null as unknown,
+  lastLocalDraft: undefined as { key?: string; enabled?: boolean } | undefined,
   editor: {
     commands: { setContent: jest.fn() },
     getJSON: () => richEditorMockState.restoredDraft ?? richEditorMockState.fallbackContent ?? null,
@@ -38,8 +43,9 @@ jest.mock("../RichEditor", () => ({
   Editor: (props: { hideBorder?: boolean; className?: string }) => (
     <div data-testid="rich-editor" data-hide-border={props.hideBorder ? "true" : "false"} className={props.className} />
   ),
-  useEditor: (props: { content?: unknown }) => {
+  useEditor: (props: { content?: unknown; localDraft?: { key?: string; enabled?: boolean } }) => {
     richEditorMockState.fallbackContent = props.content ?? null;
+    richEditorMockState.lastLocalDraft = props.localDraft;
 
     return {
       editor: richEditorMockState.editor,
@@ -141,6 +147,47 @@ jest.mock("../Avatar", () => ({
 }));
 
 describe("Forms", () => {
+  test.each(["vertical", "horizontal", "grid"] as const)(
+    "%s fields keep required markers in the label and actions separate",
+    (layout) => {
+      function Harness() {
+        const form = useForm({ fields: { password: "" }, submit: async () => undefined });
+        const passwordProps = {
+          field: "password",
+          label: "Password",
+          required: true,
+          labelAction: <DimmedLink to="/forgot_password">Reset</DimmedLink>,
+        };
+
+        return (
+          <MemoryRouter>
+            <Form form={form}>
+              <FieldGroup layout={layout}>
+                <PasswordInput {...passwordProps} />
+                <InputField field="ordinary" label="Ordinary" labelIcon={<svg data-testid="label-icon" />} required>
+                  <input id="ordinary" />
+                </InputField>
+              </FieldGroup>
+            </Form>
+          </MemoryRouter>
+        );
+      }
+
+      const { container } = render(<Harness />);
+      const action = screen.getByRole("link");
+      const label = container.querySelector('label[for="password"]');
+
+      expect(label).toHaveTextContent(/^Password\*$/);
+      expect(action.closest("label")).toBeNull();
+      expect(action).toHaveAttribute("href", "/forgot_password");
+      expect(screen.getByLabelText("Password*")).toHaveAttribute("type", "password");
+
+      const ordinaryLabel = container.querySelector('label[for="ordinary"]');
+      expect(ordinaryLabel).toHaveTextContent(/^Ordinary\*$/);
+      expect(ordinaryLabel).toContainElement(screen.getByTestId("label-icon"));
+    },
+  );
+
   test("date inputs preserve ISO dates and support custom required copy", async () => {
     const onSubmit = jest.fn();
 
@@ -309,6 +356,27 @@ describe("Forms", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove submit error" }));
     await waitFor(() => expect(screen.queryByText("Save failed")).not.toBeInTheDocument());
   });
+
+  test.each([true, false, undefined])(
+    "records submit success only when the result is not false (%s)",
+    async (result) => {
+      function Harness() {
+        const form = useForm({ fields: {}, submit: async () => result });
+        return (
+          <Form form={form}>
+            <output data-testid="submit-state">{form.state}</output>
+            <output data-testid="submit-succeeded">{String(Boolean(form.lastSubmitSucceededAt))}</output>
+            <Submit />
+          </Form>
+        );
+      }
+
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.getByTestId("submit-state")).toHaveTextContent("idle"));
+      expect(screen.getByTestId("submit-succeeded")).toHaveTextContent(String(result !== false));
+    },
+  );
 
   test("calls onError when submit fails", async () => {
     const onError = jest.fn();
@@ -799,6 +867,48 @@ describe("Forms", () => {
     }
   });
 
+  test("disables local drafts when localDraftKey is null", () => {
+    function Harness() {
+      const form = useForm({
+        fields: { body: emptyContent() },
+        submit: async () => undefined,
+      });
+
+      return (
+        <Form form={form}>
+          <RichTextArea field="body" localDraftKey={null} richTextHandlers={createMockRichEditorHandlers()} />
+        </Form>
+      );
+    }
+
+    render(<Harness />);
+
+    expect(richEditorMockState.lastLocalDraft).toEqual({ enabled: false });
+  });
+
+  test("uses a custom local draft key when provided", () => {
+    function Harness() {
+      const form = useForm({
+        fields: { body: emptyContent() },
+        submit: async () => undefined,
+      });
+
+      return (
+        <Form form={form}>
+          <RichTextArea
+            field="body"
+            localDraftKey="upload:session:description"
+            richTextHandlers={createMockRichEditorHandlers()}
+          />
+        </Form>
+      );
+    }
+
+    render(<Harness />);
+
+    expect(richEditorMockState.lastLocalDraft).toEqual({ key: "upload:session:description" });
+  });
+
   test("shows editor border by default", () => {
     function Harness() {
       const form = useForm({
@@ -1025,6 +1135,13 @@ describe("Forms", () => {
     expect(await screen.findByText("Can't be empty")).toBeInTheDocument();
     expect(await screen.findByText("Must be a valid number")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Password*"), { target: { value: "long-enough" } });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "587" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   test("shows the default form error when the form has validation errors", async () => {
@@ -1234,7 +1351,11 @@ describe("Forms", () => {
 
 function selectCurrentDate(label: string) {
   const date = new Date();
-  const isoDate = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  const isoDate = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
 
   fireEvent.click(screen.getByLabelText(label));
 

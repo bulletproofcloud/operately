@@ -1,30 +1,57 @@
+import { useCallback } from "react";
+import { useQuerySearch } from "@/models/search/useQuerySearch";
 import Api, * as api from "@/api";
 import { assertPresent } from "@/utils/assertions";
 import * as Time from "@/utils/time";
 import { usePaths } from "@/routes/paths";
-import { ProjectField } from "turboui/src/ProjectField";
+import { ProjectField } from "turboui";
 
 export { useProjectMilestoneOrdering } from "./useProjectMilestoneOrdering";
 export { useTaskStatuses } from "./useTaskStatuses";
 export { useProjectContributorActions } from "./useProjectContributorActions";
 export { useProjectOtherPeopleWithAccess } from "./useProjectOtherPeopleWithAccess";
 export { createSaveProjectAsTemplateHandler, mapScheduleIssue } from "./saveProjectAsTemplate";
+export {
+  invalidateClosedProjectQueries,
+  invalidateProjectLifecycleQueries,
+  invalidateProjectRetrospectiveQueries,
+  useAcknowledgeProjectRetrospective,
+  useCloseProject,
+  useCreateProject,
+  useCreateProjectFromTemplate,
+  useEditProjectRetrospective,
+  usePauseProject,
+  useResumeProject,
+  useUpdateProjectName,
+  useUpdateProjectDescription,
+  useUpdateProjectStartDate,
+  useUpdateProjectDueDate,
+  useUpdateProjectParentGoal,
+  useDeleteProject,
+  useUpdateProjectPermissions,
+  useMoveProjectToSpace,
+  useUpdateProjectChampion,
+  useUpdateProjectReviewer,
+  useUpdateProjectTasksView,
+  useUpdateProjectTaskStatuses,
+  useUpdateProjectKanban,
+  useCreateProjectMilestone,
+  useUpdateProjectMilestone,
+  useUpdateProjectMilestoneOrdering,
+  useCreateProjectContributor,
+  useUpdateProjectContributor,
+  useDeleteProjectContributor,
+} from "./projectLifecycle";
+export {
+  invalidateProjectDiscussionQueries,
+  useCreateProjectDiscussion,
+  useUpdateProjectDiscussion,
+} from "./projectDiscussionLifecycle";
 
 export type Project = api.Project;
 export type Milestone = api.Milestone;
 export type ProjectRetrospective = api.ProjectRetrospective;
 export type Discussion = api.CommentThread;
-export type ProjectChildrenCount = api.ProjectChildrenCount;
-
-export const getProject = Api.projects.get;
-export const getProjects = Api.projects.list;
-export const getProjectRetrospective = Api.projects.getRetrospective;
-export const useCreateProject = Api.projects.useCreate;
-export const useEditProjectRetrospective = Api.projects.useUpdateRetrospective;
-export const useAcknowledgeProjectRetrospective = Api.projects.useAcknowledgeRetrospective;
-export const useCloseProject = Api.projects.useClose;
-export const usePauseProject = Api.projects.usePause;
-export const useResumeProject = Api.projects.useResume;
 
 export function isOverdue(project: Pick<Project, "timeframe">) {
   assertPresent(project.timeframe, "project timeline must be defined");
@@ -52,24 +79,33 @@ interface ProjectSearchAttrs {
 export function useProjectSearch(attrs?: ProjectSearchAttrs): ProjectField.SearchProjectFn {
   const paths = usePaths();
 
-  return async ({ query }: { query: string }): Promise<ProjectField.Project[]> => {
-    const data = await Api.projects.search({
-      query,
-      accessLevel: attrs?.accessLevel,
-      ignoredIds: attrs?.ignoredIds || [],
-      activeOnly: attrs?.activeOnly,
-    });
+  const search = useQuerySearch(
+    ({ query }: { query: string }) =>
+      Api.projects.searchQueryOptions({
+        query,
+        accessLevel: attrs?.accessLevel,
+        ignoredIds: attrs?.ignoredIds || [],
+        activeOnly: attrs?.activeOnly,
+      }),
+    { query: "" },
+  );
 
-    return data.projects.flatMap((project) => {
-      if (!project.id || !project.name) return [];
+  return useCallback(
+    async ({ query }: { query: string }) => {
+      const data = await search({ query });
 
-      return [
-        {
-          id: project.id,
-          name: project.name,
-          link: paths.projectPath(project.id),
-        },
-      ];
-    });
-  };
+      return data.projects.flatMap((project) => {
+        if (!project.id || !project.name) return [];
+
+        return [
+          {
+            id: project.id,
+            name: project.name,
+            link: paths.projectPath(project.id),
+          },
+        ];
+      });
+    },
+    [search, paths],
+  );
 }

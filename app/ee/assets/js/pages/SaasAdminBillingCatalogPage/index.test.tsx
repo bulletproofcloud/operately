@@ -1,3 +1,4 @@
+import { setupTestCatalog } from "@/__tests__/i18n";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -79,6 +80,8 @@ let mockLoadedData = {
   ],
 };
 
+setupTestCatalog();
+
 jest.mock("@/components/Pages", () => ({
   Page: ({ children, testId }: { children: React.ReactNode; testId?: string }) => (
     <div data-test-id={testId}>{children}</div>
@@ -102,9 +105,10 @@ jest.mock("./ProductModal", () => ({
 }));
 
 jest.mock("turboui", () => {
-  const { formatStorageBytes } = jest.requireActual("turboui/CompanyBilling");
+  const { formatStorageBytes } = jest.requireActual("turboui");
 
   return {
+    i18nOptions: jest.requireActual("../../../../../../turboui/src/i18nOptions").i18nOptions,
     ConfirmDialog: ({ isOpen, title, message, confirmText }: any) =>
       isOpen ? (
         <div>
@@ -243,3 +247,14 @@ describe("SaasAdminBillingCatalogPage refresh helpers", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 });
+
+// Loader and mutation behavior is covered separately with a real query client.
+jest.mock("./loader", () => ({ loader: jest.fn(), useLoadedData: () => mockLoadedData }));
+jest.mock("@/ee/models/billingCatalogLifecycle", () => ({
+  useRefreshBillingCatalog: () => mockRefresh,
+  useSyncBillingProductsFromPolar: () => ({ mutateAsync: jest.fn(), isPending: false }),
+  useArchiveBillingPlanDefinition: () => ({ mutateAsync: jest.fn() }),
+  useUnarchiveBillingPlanDefinition: () => ({ mutateAsync: jest.fn() }),
+  useArchiveBillingProduct: () => ({ mutateAsync: jest.fn() }),
+  useSetActiveBillingProduct: () => ({ mutateAsync: jest.fn() }),
+}));

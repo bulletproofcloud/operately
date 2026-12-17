@@ -1,36 +1,13 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { MemoryRouter } from "react-router";
 
 import { ZeroState } from "./ZeroState";
+import { i18n, setupTestCatalog } from "../../../test/i18n";
 
-jest.mock("react-select", () => {
-  return function MockSelect({
-    options,
-    value,
-    onChange,
-  }: {
-    options: { label: string; value: string }[];
-    value?: { label: string; value: string };
-    onChange: (option: { label: string; value: string } | null) => void;
-  }) {
-    return (
-      <select
-        aria-label="Template"
-        value={value?.value ?? ""}
-        onChange={(event) => onChange(options.find((option) => option.value === event.target.value) ?? null)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    );
-  };
-});
+setupTestCatalog();
 
 const generalSpace = { id: "general", name: "General", link: "/spaces/general" };
 const spaceSearch = jest.fn().mockResolvedValue([generalSpace]);
@@ -39,7 +16,10 @@ const templates = [{ id: "tpl-general", name: "General campaign", spaceId: "gene
 function renderFirstProjectState(
   addItem = jest.fn().mockResolvedValue({ id: "project-1" }),
   onItemCreated = jest.fn(),
-  options: { projectTemplates?: typeof templates } = {},
+  options: {
+    projectTemplates?: typeof templates;
+    onCreateProjectTemplate?: (spaceId: string) => void;
+  } = {},
 ) {
   render(
     <MemoryRouter>
@@ -51,6 +31,7 @@ function renderFirstProjectState(
         variant="first-project"
         onItemCreated={onItemCreated}
         projectTemplates={options.projectTemplates ?? templates}
+        onCreateProjectTemplate={options.onCreateProjectTemplate}
       />
     </MemoryRouter>,
   );
@@ -59,6 +40,41 @@ function renderFirstProjectState(
 }
 
 describe("Work Map first-project state", () => {
+  it("looks up the empty state, validation, and creation failure and can recover", async () => {
+    i18n.addResourceBundle(
+      "en",
+      "translation",
+      {
+        "Add your first project": "Expanded translated heading for adding your very first project",
+        "Project name": "Translated project name",
+        "Enter a project name.": "Translated required name",
+        "The project could not be created. Try again.": "Translated creation failure",
+        "Create project": "Translated create project",
+      },
+      true,
+      true,
+    );
+    const user = userEvent.setup();
+    const addItem = jest.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ id: "project-1" });
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { onItemCreated } = renderFirstProjectState(addItem);
+      expect(
+        screen.getByRole("heading", { name: "Expanded translated heading for adding your very first project" }),
+      ).toHaveClass("text-balance");
+      await user.click(screen.getByRole("button", { name: "Translated create project" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Translated required name");
+      await user.type(screen.getByLabelText("Translated project name"), "User-authored project");
+      await user.click(screen.getByRole("button", { name: "Translated create project" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Translated creation failure");
+      await user.click(screen.getByRole("button", { name: "Translated create project" }));
+      await waitFor(() => expect(onItemCreated).toHaveBeenCalledWith("project", "project-1"));
+      expect(addItem).toHaveBeenLastCalledWith(expect.objectContaining({ name: "User-authored project" }));
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it("focuses the hierarchy on creating a project", () => {
     renderFirstProjectState();
 
@@ -144,48 +160,14 @@ describe("Work Map first-project state", () => {
     expect(submitButton).toBeDisabled();
   });
 
-  it("shows the template picker when project templates are enabled", () => {
-    renderFirstProjectState(undefined, undefined);
+  it.each([
+    { state: "no templates", projectTemplates: [] },
+    { state: "available templates", projectTemplates: templates },
+  ])("omits template controls with $state", ({ projectTemplates }) => {
+    renderFirstProjectState(undefined, undefined, { projectTemplates, onCreateProjectTemplate: jest.fn() });
 
-    expect(screen.getByLabelText("Template")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "General campaign" })).toBeInTheDocument();
-  });
-
-  it("passes templateId and startDate when creating from a template", async () => {
-    const user = userEvent.setup();
-    const { addItem } = renderFirstProjectState(undefined, undefined);
-
-    await user.type(screen.getByLabelText("Project name"), "Launch customer portal");
-    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "tpl-general" } });
-    selectCurrentDate("Project start date");
-    await user.click(screen.getByRole("button", { name: "Create project" }));
-
-    await waitFor(() => {
-      expect(addItem).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: "Launch customer portal",
-          type: "project",
-          templateId: "tpl-general",
-          startDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-        }),
-      );
-    });
+    expect(document.querySelector('[data-test-id="template"]')).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Project start date")).not.toBeInTheDocument();
   });
 });
-
-function selectCurrentDate(label: string) {
-  const date = new Date();
-  const isoDate = [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-
-  fireEvent.click(screen.getByLabelText(label));
-
-  const day = document.querySelector(`[data-date="${isoDate}"]`);
-  if (!day) throw new Error(`Could not find calendar day ${isoDate}`);
-
-  fireEvent.click(day);
-  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-}

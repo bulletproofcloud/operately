@@ -1,16 +1,23 @@
+import type { JSONContent } from "@tiptap/core";
+import i18n, { tn } from "../i18n";
+import { useTranslation } from "react-i18next";
 import React, { useState } from "react";
 import { Avatar, AvatarList } from "../Avatar";
 import type { AvatarPerson } from "../Avatar";
 import { shortName } from "../Avatar/AvatarWithName";
 import { PrimaryButton, SecondaryButton } from "../Button";
+import { UnstyledButton } from "../Button/UnstalyedButton";
 import { CommentInputProps, CommentNotificationInfo, Person } from "./types";
 import { Editor, useEditor } from "../RichEditor";
+import { showErrorToast } from "../Toasts";
 import { useDraftActivatedInput } from "./useDraftActivatedInput";
 
 interface CommentInputActiveProps extends CommentInputProps {
   currentUser: Person;
   onBlur: () => void;
-  onPost: () => void;
+  onPost: (content: JSONContent) => Promise<boolean | void>;
+  restoredContent?: JSONContent;
+  scrollOnOpen: boolean;
 }
 
 interface CommentInputInactiveProps {
@@ -23,83 +30,201 @@ export function CommentInput({
   currentUser,
   richTextHandlers,
   notificationInfo,
+  initiallyActive,
+  compact,
+  hideToolbar,
+  waitForSuccess,
+  submitDisabled,
+  onCancel,
 }: CommentInputProps & { currentUser: Person }) {
+  const { t } = useTranslation();
   const { active, activate, deactivate } = useDraftActivatedInput(form.commentDraftKey);
+  const composerVersion = React.useRef(0);
+  const [restoredContent, setRestoredContent] = useState<JSONContent>();
+  const [scrollOnOpen, setScrollOnOpen] = useState(false);
+  const mounted = React.useRef(true);
+
+  React.useEffect(() => {
+    if (initiallyActive) activate();
+  }, [initiallyActive, activate]);
+
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const startComment = () => {
+    composerVersion.current += 1;
+    activate();
+  };
+
+  const closeInput = () => {
+    setRestoredContent(undefined);
+    setScrollOnOpen(false);
+    deactivate();
+  };
+
+  const postComment = async (content: JSONContent) => {
+    if (waitForSuccess) {
+      try {
+        return (await form.postComment(content)) !== false;
+      } catch {
+        showErrorToast(t("Comment not posted"), t("Your draft has been kept for retry."));
+        return false;
+      }
+    }
+    const submittedVersion = composerVersion.current;
+    // Close before the host adds its optimistic row; keep recovery outside the unmounted editor.
+    closeInput();
+    try {
+      if ((await form.postComment(content)) !== false) return true;
+    } catch {
+      // Handle false results and rejected requests the same way below.
+    }
+
+    if (!mounted.current) return false;
+
+    // Starting another comment discards recovery of this one, even if the newer comment was cancelled.
+    if (composerVersion.current !== submittedVersion) {
+      showErrorToast(t("Comment not posted"), t("Please try again."));
+      return false;
+    }
+
+    setRestoredContent(content);
+    startComment();
+    showErrorToast(t("Comment not posted"), t("Your draft has been kept for retry."));
+    return false;
+  };
 
   if (active) {
     return (
       <CommentInputActive
+        key={composerVersion.current}
         form={form}
         currentUser={currentUser}
-        onBlur={deactivate}
-        onPost={deactivate}
+        onBlur={closeInput}
+        onPost={postComment}
+        restoredContent={restoredContent}
+        scrollOnOpen={scrollOnOpen}
         richTextHandlers={richTextHandlers}
         notificationInfo={notificationInfo}
+        compact={compact}
+        hideToolbar={hideToolbar}
+        waitForSuccess={waitForSuccess}
+        submitDisabled={submitDisabled}
+        onCancel={onCancel}
       />
     );
   }
 
-  return <CommentInputInactive currentUser={currentUser} onClick={activate} />;
+  return (
+    <CommentInputInactive
+      currentUser={currentUser}
+      onClick={() => {
+        setScrollOnOpen(true);
+        startComment();
+      }}
+    />
+  );
 }
 
 function CommentInputInactive({ currentUser, onClick }: CommentInputInactiveProps) {
+  const { t } = useTranslation();
   return (
-    <div
-      className="py-4 sm:py-6 not-first:border-t border-stroke-base cursor-pointer flex items-center gap-3"
-      data-test-id="add-comment"
+    <UnstyledButton
+      className="w-full text-left py-4 sm:py-6 not-first:border-t border-stroke-base cursor-pointer flex items-center gap-3"
+      testId="add-comment"
       onClick={onClick}
     >
       <Avatar person={currentUser} size="normal" />
-      Write a comment here...
-    </div>
+      {t("Write a comment here...")}
+    </UnstyledButton>
   );
 }
 
 function CommentInputActive({
+  compact,
+  hideToolbar,
   form,
   currentUser,
   onBlur,
   onPost,
+  restoredContent,
+  scrollOnOpen,
   richTextHandlers,
   notificationInfo,
+  waitForSuccess,
+  submitDisabled,
+  onCancel,
 }: CommentInputActiveProps) {
+  const { t } = useTranslation();
+  const composerRef = React.useRef<HTMLDivElement>(null);
   const [uploading] = useState(false);
+  const restoreOnMount = React.useRef(restoredContent);
+  const posting = React.useRef(false);
+  const [pending, setPending] = useState(false);
 
   const editor = useEditor({
     content: "",
     editable: true,
-    placeholder: "Write a comment here...",
+    placeholder: t("Write a comment here..."),
     handlers: richTextHandlers,
     autoFocus: true,
-    className: "min-h-[200px] px-4 py-3",
+    className: `${compact ? "min-h-[100px]" : "min-h-[200px]"} px-4 py-3`,
     localDraft: { key: form.commentDraftKey },
   });
 
+  React.useLayoutEffect(() => {
+    if (scrollOnOpen && editor.editor) {
+      // Autofocus reveals the caret, which can leave the rest of the composer below the viewport.
+      composerRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [scrollOnOpen, editor.editor]);
+
+  React.useEffect(() => {
+    if (!editor.editor || !restoreOnMount.current) return;
+    // Emit an update so the restored content is also saved by the normal local-draft handler.
+    editor.editor.commands.setContent(restoreOnMount.current, { emitUpdate: true });
+    restoreOnMount.current = undefined;
+  }, [editor.editor]);
+
   const handlePost = async () => {
     const content = editor.getJson();
-    if (!content || editor.empty) return;
-    if (uploading) return;
+    if (!content || editor.empty || uploading || form.submitting || submitDisabled || posting.current) return;
 
-    // Close the composer before the optimistic comment lands so the new row
-    // never appears while the active comment box is still open.
-    editor.clearLocalDraft();
-    onPost();
-
-    try {
-      await form.postComment(content);
-    } catch (error) {
-      console.error("Failed to post comment:", error);
+    if (waitForSuccess) {
+      posting.current = true;
+      editor.editor?.setEditable(false, false);
+      setPending(true);
+      try {
+        if ((await onPost(content)) !== false) {
+          editor.clearLocalDraft();
+          onBlur();
+        }
+      } finally {
+        posting.current = false;
+        if (editor.editor && !editor.editor.isDestroyed) editor.editor.setEditable(true, false);
+        setPending(false);
+      }
+      return;
     }
+
+    editor.clearLocalDraft();
+    void onPost(content);
   };
 
   const handleCancel = () => {
+    if (posting.current) return;
     editor.clearLocalDraft();
     onBlur();
+    onCancel?.();
   };
 
   React.useEffect(() => {
     const handleEscapeKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (!waitForSuccess && e.key === "Escape") {
         handleCancel();
       }
     };
@@ -111,26 +236,31 @@ function CommentInputActive({
   }, [handleCancel]);
 
   return (
-    <div className="py-6 not-first:border-t border-stroke-base flex items-start gap-3" data-test-id="new-comment-form">
+    <div
+      ref={composerRef}
+      className="py-6 not-first:border-t border-stroke-base flex items-start gap-3"
+      data-test-id="new-comment-form"
+      aria-busy={pending}
+    >
       <Avatar person={currentUser} size="normal" />
       <div className="flex-1 min-w-0">
         <div className="border border-surface-outline rounded-lg overflow-hidden">
-          <Editor editor={editor} hideBorder padding="p-0" />
+          <Editor editor={editor} hideBorder hideToolbar={hideToolbar} padding="p-0" />
 
           <div className="flex justify-between items-center m-4">
             <div className="flex items-center gap-2">
               <PrimaryButton
                 size="xs"
                 onClick={handlePost}
-                loading={form.submitting || uploading}
-                disabled={editor.empty}
+                loading={form.submitting || uploading || pending}
+                disabled={editor.empty || submitDisabled || pending}
                 testId="post-comment"
               >
-                {uploading ? "Uploading..." : "Post"}
+                {uploading ? t("Uploading...") : t("Post")}
               </PrimaryButton>
 
-              <SecondaryButton size="xs" onClick={handleCancel}>
-                Cancel
+              <SecondaryButton size="xs" onClick={handleCancel} disabled={pending}>
+                {t("Cancel")}
               </SecondaryButton>
             </div>
           </div>
@@ -143,6 +273,7 @@ function CommentInputActive({
 }
 
 function CommentNotificationSummary({ info }: { info: CommentNotificationInfo }) {
+  const { t } = useTranslation();
   const subscribedPeople = (info.subscribedPeople ?? []).filter((person) => person.id !== info.currentUserId);
   const [showAllRecipients, setShowAllRecipients] = useState(false);
   const recipientSummary = buildRecipientSummary(subscribedPeople, info.entityLabel);
@@ -160,7 +291,7 @@ function CommentNotificationSummary({ info }: { info: CommentNotificationInfo })
                 className="text-content-link hover:underline"
                 onClick={() => setShowAllRecipients((prev) => !prev)}
               >
-                {showAllRecipients ? "Hide list" : "View all"}
+                {showAllRecipients ? t("Hide list") : t("View all")}
               </button>
             )}
           </div>
@@ -168,7 +299,7 @@ function CommentNotificationSummary({ info }: { info: CommentNotificationInfo })
             <div className="text-xs text-content-dimmed mt-1">{recipientSummary.allNames.join(", ")}</div>
           )}
           {!info.isCurrentUserSubscribed && subscribedPeople.length > 0 && (
-            <div className="text-xs text-content-dimmed mt-1">Tip: Subscribe if you want notifications too.</div>
+            <div className="text-xs text-content-dimmed mt-1">{t("Tip: Subscribe if you want notifications too.")}</div>
           )}
         </div>
       </div>
@@ -183,7 +314,10 @@ function buildRecipientSummary(people: AvatarPerson[], entityLabel: "task" | "mi
 
   if (names.length === 0) {
     return {
-      message: `Tip: @-mention someone to notify them about this ${entityLabel}.`,
+      message:
+        entityLabel === "task"
+          ? i18n.t("Tip: @-mention someone to notify them about this task.")
+          : i18n.t("Tip: @-mention someone to notify them about this milestone."),
       allNames: [],
       hasHiddenRecipients: false,
     };
@@ -191,7 +325,7 @@ function buildRecipientSummary(people: AvatarPerson[], entityLabel: "task" | "mi
 
   if (names.length === 1) {
     return {
-      message: withSentencePeriod(`This comment will notify ${names[0]}`),
+      message: withSentencePeriod(i18n.t("This comment will notify {{name}}", { name: names[0] })),
       allNames: names,
       hasHiddenRecipients: false,
     };
@@ -199,7 +333,12 @@ function buildRecipientSummary(people: AvatarPerson[], entityLabel: "task" | "mi
 
   if (names.length === 2) {
     return {
-      message: withSentencePeriod(`This comment will notify ${names[0]} and ${names[1]}`),
+      message: withSentencePeriod(
+        i18n.t("This comment will notify {{first}} and {{second}}", {
+          first: names[0],
+          second: names[1],
+        }),
+      ),
       allNames: names,
       hasHiddenRecipients: false,
     };
@@ -207,14 +346,17 @@ function buildRecipientSummary(people: AvatarPerson[], entityLabel: "task" | "mi
 
   const remainingCount = names.length - 2;
   return {
-    message: withSentencePeriod(
-      `This comment will notify ${names[0]}, ${names[1]}, and ${remainingCount} other${remainingCount === 1 ? "" : "s"}`,
+    message: tn(
+      "This comment will notify {{first}}, {{second}}, and 1 other.",
+      "This comment will notify {{first}}, {{second}}, and {{count}} others.",
+      remainingCount,
+      { first: names[0], second: names[1] },
     ),
     allNames: names,
     hasHiddenRecipients: true,
   };
 }
 
-function withSentencePeriod(text: string) {
-  return text.endsWith(".") ? text : `${text}.`;
+function withSentencePeriod(message: string) {
+  return message.endsWith(".") ? message : `${message}.`;
 }

@@ -50,6 +50,25 @@ defmodule Operately.Support.Features.ProjectCheckInsSteps do
     |> UI.login_as(ctx.creator)
   end
 
+  step :given_champion_uses_portuguese, ctx do
+    {:ok, person} = Operately.People.update_person(ctx.creator, %{language: "pt-BR"})
+    Map.put(ctx, :creator, person)
+  end
+
+  step :assert_portuguese_check_in, ctx, description do
+    assert ctx.check_in.status == :on_track
+
+    ctx
+    |> UI.assert_text("Check-in de")
+    |> UI.assert_text("Em dia")
+    |> UI.assert_text(description)
+  end
+
+  step :select_english_and_reload_check_in, ctx do
+    {:ok, _} = Operately.People.update_person(ctx.creator, %{language: "en"})
+    UI.visit(ctx, Paths.project_check_in_path(ctx.company, ctx.check_in))
+  end
+
   step :log_in_as_reviewer, ctx do
     person = Operately.People.get_person!(ctx.reviewer.person_id)
 
@@ -91,6 +110,20 @@ defmodule Operately.Support.Features.ProjectCheckInsSteps do
     |> UI.assert_text("Check-In for")
     |> UI.assert_text(description)
     |> UI.assert_text(@status_to_on_screen[status])
+  end
+
+  step :assert_pending_acknowledgement_visible, ctx do
+    ctx
+    |> UI.assert_has(testid: "project-check-in-page")
+    |> UI.assert_text("Not yet acknowledged")
+    |> UI.refute_has(testid: "acknowledge-check-in")
+  end
+
+  step :assert_pending_acknowledgement_hidden, ctx do
+    ctx
+    |> UI.assert_has(testid: "project-check-in-page")
+    |> UI.assert_text(ctx.champion.full_name)
+    |> UI.refute_text("Not yet acknowledged")
   end
 
   step :assert_navigation_elements_displayed, ctx do

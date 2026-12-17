@@ -1,6 +1,6 @@
 import React from "react";
 
-import type { GoalCheck, Target } from "../../ApiTypes";
+import type { GoalCheck, ProjectTaskCompletion, Target } from "../../ApiTypes";
 import { Navigation } from "../../Page/Navigation";
 import { PrivacyIndicator } from "../../PrivacyIndicator";
 
@@ -37,6 +37,8 @@ export function WorkMap({
   type = "company",
   addItem,
   addingEnabled = false,
+  creationLoading = false,
+  creationError = false,
   spaceSearch,
   addItemDefaultSpace,
   navigation,
@@ -48,13 +50,16 @@ export function WorkMap({
   onItemCreated,
   formattedTimePreferences,
   projectTemplates,
+  onCreateProjectTemplate,
 }: WorkMap.Props) {
   const location = useLocation();
   const { filteredItems, tabsState, tab } = useWorkMapTab({ rawItems: items, type, opts: { tabOptions } });
   const searchParams = new URLSearchParams(location.search);
   const timelineAvailable = type !== "personal" && tab === "projects";
   const view = timelineAvailable && searchParams.get("view") === "timeline" ? "timeline" : "table";
-  const firstProjectStateVisible = emptyStateVariant === "first-project" && items.length === 0 && addingEnabled;
+  const creationUnavailable = creationLoading || creationError;
+  const canAddItem = addingEnabled && !creationUnavailable;
+  const firstProjectStateVisible = emptyStateVariant === "first-project" && items.length === 0 && canAddItem;
 
   return (
     <div className="flex flex-col w-full bg-surface-base rounded-lg">
@@ -74,13 +79,13 @@ export function WorkMap({
       <div className="flex-1 overflow-auto">
         {view === "timeline" ? (
           <WorkMapTimeline items={filteredItems} tab={tab} />
-        ) : (
+        ) : items.length > 0 || !creationUnavailable ? (
           <WorkMapTable
             items={filteredItems}
             tab={tab}
             columnOptions={columnOptions}
             addItem={addItem}
-            addingEnabled={addingEnabled}
+            addingEnabled={canAddItem}
             spaceSearch={spaceSearch}
             addItemDefaultSpace={addItemDefaultSpace}
             type={type}
@@ -92,8 +97,9 @@ export function WorkMap({
             onItemCreated={onItemCreated}
             formattedTimePreferences={formattedTimePreferences}
             projectTemplates={projectTemplates}
+            onCreateProjectTemplate={onCreateProjectTemplate}
           />
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -165,7 +171,11 @@ export namespace WorkMap {
     name: string;
     status: ItemStatus;
     taskStatus: StatusSelector.StatusOption | null;
+    taskStatuses?: StatusSelector.StatusOption[];
+    canEditTask?: boolean | null;
+    canAddChildren?: boolean;
     progress: number | null;
+    taskCompletion?: ProjectTaskCompletion | null;
     project: { id: string; name: string } | null;
     projectPath: string | null;
     space: Space | null;
@@ -189,6 +199,7 @@ export namespace WorkMap {
   }
 
   export type WorkMapType = "company" | "personal";
+  export type TaskStatusChangeFn = (task: Item, status: StatusSelector.StatusOption) => Promise<void>;
   export type Filter = "all" | "goals" | "projects" | "completed" | "paused";
   export type View = "table" | "timeline";
   export type EmptyStateVariant = "standard" | "first-project";
@@ -222,6 +233,8 @@ export namespace WorkMap {
     items: Item[];
     addItem?: AddNewItemFn;
     addingEnabled?: boolean;
+    creationLoading?: boolean;
+    creationError?: boolean;
     spaceSearch?: SpaceField.SearchSpaceFn;
     addItemDefaultSpace?: SpaceField.Space;
 
@@ -240,5 +253,6 @@ export namespace WorkMap {
     onItemCreated?: ItemCreatedFn;
     formattedTimePreferences: FormattedTimePreferences;
     projectTemplates?: ProjectTemplateSelection.Template[];
+    onCreateProjectTemplate?: (spaceId: string) => void;
   }
 }

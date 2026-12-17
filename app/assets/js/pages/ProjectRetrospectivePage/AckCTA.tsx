@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import * as People from "@/models/people";
 import * as Projects from "@/models/projects";
 import * as React from "react";
@@ -6,9 +7,10 @@ import { PrimaryButton } from "turboui";
 
 import { useMe } from "@/contexts/CurrentCompanyContext";
 import { compareIds } from "@/routes/paths";
-import { useLoadedData, useRefresh } from "./loader";
+import { useLoadedData } from "./loader";
 
 export function AckCTA() {
+  const { t } = useTranslation();
   const me = useMe();
   const { retrospective } = useLoadedData();
 
@@ -21,7 +23,7 @@ export function AckCTA() {
   return (
     <div className="flex flex-row items-center justify-center mt-4 mb-4">
       <PrimaryButton size="lg" testId="acknowledge-retrospective" onClick={ackHandler}>
-        Acknowledge Retrospective
+        {t("Acknowledge Retrospective")}
       </PrimaryButton>
     </div>
   );
@@ -48,15 +50,12 @@ function showAcknowledgeButton(retrospective: Projects.ProjectRetrospective, me:
 
 function useAcknowledgeHandler(retrospective: Projects.ProjectRetrospective, ackOnLoad: boolean) {
   const me = useMe();
-  const refresh = useRefresh();
-  const [ack] = Projects.useAcknowledgeProjectRetrospective();
+  const ack = Projects.useAcknowledgeProjectRetrospective();
 
   const handleAck = async () => {
     if (!showAcknowledgeButton(retrospective, me!)) return;
 
-    await ack({ projectId: retrospective.project.id });
-
-    refresh();
+    await ack.mutateAsync({ projectId: retrospective.project.id });
   };
 
   React.useEffect(() => {

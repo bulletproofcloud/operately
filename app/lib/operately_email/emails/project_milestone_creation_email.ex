@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.ProjectMilestoneCreationEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.Repo
@@ -18,7 +19,14 @@ defmodule OperatelyEmail.Emails.ProjectMilestoneCreationEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: project.name, who: author, action: "created the \"#{milestone.title}\" milestone")
+    |> subject(
+      gettext(
+        "(%{project_name}) %{author} created the \"%{milestone_title}\" milestone",
+        project_name: project.name,
+        author: Operately.People.Person.short_name(author),
+        milestone_title: milestone.title
+      )
+    )
     |> assign(:author, author)
     |> assign(:project, project)
     |> assign(:milestone, milestone)
@@ -49,7 +57,7 @@ defmodule OperatelyEmail.Emails.ProjectMilestoneCreationEmail do
       parent_id: parent.id,
       parent_type: parent.type,
       parent_name: parent.name,
-      headline: "created the milestone \"#{milestone.title}\"",
+      headline: gettext("created the milestone \"%{milestone_title}\"", milestone_title: milestone.title),
       excerpt_html: nil,
       excerpt_text: nil,
       item_url: OperatelyWeb.Paths.project_milestone_path(company, milestone) |> OperatelyWeb.Paths.to_url(),

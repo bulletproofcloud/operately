@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.MilestoneDueDateUpdatingEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.Repo
@@ -18,7 +19,14 @@ defmodule OperatelyEmail.Emails.MilestoneDueDateUpdatingEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: milestone.project.name, who: author, action: "changed the due date for \"#{milestone.title}\"")
+    |> subject(
+      gettext(
+        "(%{milestone_project_name}) %{author} changed the due date for \"%{milestone_title}\"",
+        milestone_project_name: milestone.project.name,
+        author: Operately.People.Person.short_name(author),
+        milestone_title: milestone.title
+      )
+    )
     |> assign(:author, author)
     |> assign(:name, milestone.title)
     |> assign(:previous_date, previous_date)
@@ -28,7 +36,8 @@ defmodule OperatelyEmail.Emails.MilestoneDueDateUpdatingEmail do
   end
 
   defp get_date_value(nil), do: nil
-  defp get_date_value(date), do: date.value
+  defp get_date_value(%{"value" => value}), do: value
+  defp get_date_value(%{value: value}), do: value
 
   def buffered_item(_person, activity) do
     milestone = Operately.Projects.get_milestone!(activity.content["milestone_id"])
@@ -52,7 +61,7 @@ defmodule OperatelyEmail.Emails.MilestoneDueDateUpdatingEmail do
     }
   end
 
-  defp buffered_headline(milestone_title, _old_date, nil), do: "removed the due date from the milestone \"#{milestone_title}\""
-  defp buffered_headline(milestone_title, nil, new_date), do: "set the due date of the milestone \"#{milestone_title}\" to #{new_date}"
-  defp buffered_headline(milestone_title, _old_date, new_date), do: "changed the due date of the milestone \"#{milestone_title}\" to #{new_date}"
+  defp buffered_headline(milestone_title, _old_date, nil), do: gettext("removed the due date from the milestone \"%{milestone_name}\"", milestone_name: milestone_title)
+  defp buffered_headline(milestone_title, nil, new_date), do: gettext("set the due date of the milestone \"%{milestone_name}\" to %{date}", milestone_name: milestone_title, date: new_date)
+  defp buffered_headline(milestone_title, _old_date, new_date), do: gettext("changed the due date of the milestone \"%{milestone_name}\" to %{date}", milestone_name: milestone_title, date: new_date)
 end

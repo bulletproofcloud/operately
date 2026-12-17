@@ -1,4 +1,6 @@
 import * as React from "react";
+import { useTranslation } from "react-i18next";
+import { tn } from "../i18n";
 import { useEffect, useState } from "react";
 import * as Forms from "../Forms";
 import Modal from "../Modal";
@@ -30,41 +32,63 @@ export interface AddFileWidgetProps {
 
 export function AddFileWidget({ subscriptions, richTextHandlers, formatFileSize, onUpload }: AddFileWidgetProps) {
   const { files, setFiles, filesSelected } = useNewFileModalsContext();
+
+  if (!filesSelected || !files) return null;
+
+  return (
+    <AddFileForm
+      files={files}
+      subscriptions={subscriptions}
+      richTextHandlers={richTextHandlers}
+      formatFileSize={formatFileSize}
+      onUpload={onUpload}
+      onClose={() => setFiles(undefined)}
+    />
+  );
+}
+
+function AddFileForm({
+  files,
+  subscriptions,
+  richTextHandlers,
+  formatFileSize,
+  onUpload,
+  onClose,
+}: AddFileWidgetProps & { files: File[]; onClose: () => void }) {
+  const { t } = useTranslation();
   const [progress, setProgress] = useState(0);
 
   const form = Forms.useForm({
     fields: {
-      items: [],
+      items: files.map((file) => new PayloadItem(file)),
     },
     validate: (addError: (field: string, message: string) => void) => {
       (form.values.items as PayloadItem[]).forEach((item, idx) => {
         if (!item.name) {
-          addError(`items[${idx}].name`, "Name is required");
+          addError(`items[${idx}].name`, t("Name is required"));
         }
       });
     },
-    cancel: () => setFiles(undefined),
+    cancel: onClose,
     submit: async () => {
       const items = (form.values.items as PayloadItem[]).map((item) => item.toUploadItem());
       await onUpload(items, setProgress);
-      setFiles(undefined);
+      onClose();
     },
   });
 
   useEffect(() => {
-    if (form && files) {
-      const initialFileItems = files.map((file) => new PayloadItem(file));
-      form.actions.setValue("items", initialFileItems);
-      setProgress(0);
-    }
+    form.actions.setValue(
+      "items",
+      files.map((file) => new PayloadItem(file)),
+    );
+    setProgress(0);
     // Intentionally omit `form`: it is a new object each render and would reset upload progress.
   }, [files]);
 
   if (form.state === "submitting") {
-    return <UploadingModal progress={progress} isOpen={filesSelected} />;
+    return <UploadingModal progress={progress} isOpen />;
   }
-
-  if (!filesSelected) return null;
 
   return (
     <div className="border border-surface-outline shadow-lg p-8 rounded-lg">
@@ -74,7 +98,7 @@ export function AddFileWidget({ subscriptions, richTextHandlers, formatFileSize,
         <div className="mt-4" />
         <SubscribersSelector {...subscriptions} />
 
-        <Forms.Submit cancelText="Cancel" />
+        <Forms.Submit cancelText={t("Cancel")} />
       </Forms.Form>
     </div>
   );
@@ -93,8 +117,13 @@ function Files({
 
   return (
     <div>
-      {items.map((_, i) => (
-        <FileForm key={i} index={i} formatFileSize={formatFileSize} richTextHandlers={richTextHandlers} />
+      {items.map((item, i) => (
+        <FileForm
+          key={`${item.mainFile.name}:${item.mainFile.size}:${item.mainFile.lastModified}:${i}`}
+          index={i}
+          formatFileSize={formatFileSize}
+          richTextHandlers={richTextHandlers}
+        />
       ))}
     </div>
   );
@@ -109,6 +138,7 @@ function FileForm({
   formatFileSize: (size: number) => string;
   richTextHandlers: RichEditorHandlers;
 }) {
+  const { t } = useTranslation();
   const [item] = Forms.useFieldValue<PayloadItem>(`items[${index}]`);
   const { setFiles } = useNewFileModalsContext();
 
@@ -137,9 +167,10 @@ function FileForm({
 
           <Forms.RichTextArea
             field={`items[${index}].description`}
-            placeholder="Leave notes here..."
+            placeholder={t("Leave notes here...")}
             richTextHandlers={richTextHandlers}
             height="min-h-[80px]"
+            localDraftKey={null}
           />
           <FileDetails file={item.mainFile} formatFileSize={formatFileSize} />
         </Forms.FieldGroup>
@@ -153,22 +184,24 @@ function FileForm({
 }
 
 function FileDetails({ file, formatFileSize }: { file: File; formatFileSize: (size: number) => string }) {
+  const { t } = useTranslation();
   return (
     <div className="flex gap-4 items-center text-sm">
       <div>
-        <b>File:</b> {file.name}
+        <b>{t("File:")}</b> {file.name}
       </div>
       <div>&middot;</div>
       <div>
-        <b>Size:</b> {formatFileSize(file.size)}
+        <b>{t("Size:")}</b> {formatFileSize(file.size)}
       </div>
     </div>
   );
 }
 
 function UploadingModal({ progress, isOpen }: { progress: number; isOpen: boolean }) {
+  useTranslation();
   const { files } = useNewFileModalsContext();
-  const text = files?.length === 1 ? "Uploading file" : "Uploading files";
+  const text = tn("Uploading file", "Uploading files", files?.length ?? 0);
 
   return (
     <Modal isOpen={isOpen} onClose={() => undefined} closeOnBackdropClick={false}>

@@ -1,3 +1,4 @@
+import { usePaths } from "@/routes/paths";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -6,7 +7,14 @@ import ResourceHubDocumentCommented from "./ResourceHubDocumentCommented";
 import ResourceHubDocumentDeleted from "./ResourceHubDocumentDeleted";
 import ResourceHubFileCreated from "./ResourceHubFileCreated";
 import ResourceHubFileDeleted from "./ResourceHubFileDeleted";
+import ResourceHubFileEdited from "./ResourceHubFileEdited";
+import ResourceHubFolderCopied from "./ResourceHubFolderCopied";
+import ResourceHubFolderCreated from "./ResourceHubFolderCreated";
+import ResourceHubFolderDeleted from "./ResourceHubFolderDeleted";
+import ResourceHubFolderRenamed from "./ResourceHubFolderRenamed";
 import ResourceHubLinkCreated from "./ResourceHubLinkCreated";
+import ResourceHubLinkDeleted from "./ResourceHubLinkDeleted";
+import ResourceHubLinkEdited from "./ResourceHubLinkEdited";
 
 jest.mock("turboui", () => ({
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to}>{children}</a>,
@@ -45,7 +53,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubDocumentCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubDocumentCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain(
       'created a document in the <a href="/spaces/space-1">General</a> space: <a href="/documents/doc-1">Start Here</a>',
@@ -64,7 +74,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubDocumentCommented.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubDocumentCommented.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain('href="/projects/project-1"');
     expect(html).toContain(">Apollo</a> project");
@@ -83,7 +95,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubDocumentCommented.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubDocumentCommented.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain('href="/goals/goal-1?tab=docs-and-files"');
     expect(html).toContain(">Company Goal</a> goal");
@@ -99,7 +113,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubDocumentCreated.FeedItemTitle({ activity, page: "goal" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubDocumentCreated.FeedItemTitle({ paths: usePaths(), activity, page: "goal" })}</>,
+    );
 
     expect(html).not.toContain('href="/goals/goal-1?tab=docs-and-files"');
     expect(html).not.toContain("in the");
@@ -115,7 +131,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubDocumentCommented.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubDocumentCommented.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).not.toContain("in the");
     expect(html).not.toContain("project");
@@ -133,7 +151,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubFileCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubFileCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain('href="/projects/project-1?tab=docs-and-files"');
     expect(html).toContain(">Documents &amp; Files</a>");
@@ -152,7 +172,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubFileCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubFileCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain(
       'added a file to <a href="/resource-hubs/hub-1">Documents &amp; Files</a> in the <a href="/spaces/space-1">General</a> space: <a href="/files/file-1">Readme.pdf</a>',
@@ -170,7 +192,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubFileCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubFileCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain('href="/goals/goal-1?tab=docs-and-files"');
     expect(html).toContain(">Documents &amp; Files</a>");
@@ -189,7 +213,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubLinkCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubLinkCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain('href="/projects/project-1?tab=docs-and-files"');
     expect(html).toContain(">Documents &amp; Files</a>");
@@ -208,7 +234,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubLinkCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubLinkCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain(
       'added a link to <a href="/resource-hubs/hub-1">Documents &amp; Files</a> in the <a href="/spaces/space-1">General</a> space: <a href="/links/link-1">Spec</a>',
@@ -226,7 +254,9 @@ describe("resource hub activity parent-aware rendering", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<>{ResourceHubLinkCreated.FeedItemTitle({ activity, page: "feed" })}</>);
+    const html = renderToStaticMarkup(
+      <>{ResourceHubLinkCreated.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
 
     expect(html).toContain('href="/goals/goal-1?tab=docs-and-files"');
     expect(html).toContain(">Documents &amp; Files</a>");
@@ -267,5 +297,37 @@ describe("resource hub activity parent-aware rendering", () => {
     };
 
     expect(ResourceHubDocumentDeleted.pagePath(paths, activity)).toBe("/resource-hubs/hub-1");
+  });
+
+  it("uses Docs & Files when a deleted resource has no hub name", () => {
+    const activity: any = {
+      author: { fullName: "Jo Smith" },
+      content: { document: { name: "Start Here" } },
+    };
+
+    const html = renderToStaticMarkup(
+      <>{ResourceHubDocumentDeleted.FeedItemTitle({ paths: usePaths(), activity, page: "feed" })}</>,
+    );
+
+    expect(html).toContain('deleted &quot;Start Here&quot; from Docs &amp; Files');
+    expect(html).not.toContain("resource hub");
+  });
+
+  it("uses short notification titles when the resource name is missing", () => {
+    const activity: any = { content: {} };
+
+    expect(ResourceHubFileCreated.NotificationTitle({ activity: { content: { files: [{}] } } as any })).toBe(
+      "Added a file",
+    );
+    expect(ResourceHubLinkCreated.NotificationTitle({ activity })).toBe("Added a link");
+    expect(ResourceHubFolderCreated.NotificationTitle({ activity })).toBe("Created a folder");
+    expect(ResourceHubDocumentDeleted.NotificationTitle({ activity })).toBe("Deleted a document");
+    expect(ResourceHubFileDeleted.NotificationTitle({ activity })).toBe("Deleted a file");
+    expect(ResourceHubFolderDeleted.NotificationTitle({ activity })).toBe("Deleted a folder");
+    expect(ResourceHubLinkDeleted.NotificationTitle({ activity })).toBe("Deleted a link");
+    expect(ResourceHubFileEdited.NotificationTitle({ activity })).toBe("Edited a file");
+    expect(ResourceHubLinkEdited.NotificationTitle({ activity })).toBe("Edited a link");
+    expect(ResourceHubFolderCopied.NotificationTitle({ activity })).toBe("Made a copy of a folder");
+    expect(ResourceHubFolderRenamed.NotificationTitle({ activity })).toBe("Renamed a folder");
   });
 });

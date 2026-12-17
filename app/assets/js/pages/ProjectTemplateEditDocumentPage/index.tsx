@@ -1,39 +1,25 @@
-import Api, { type ProjectTemplate, type ProjectTemplateResourceNode } from "@/api";
-import * as Pages from "@/components/Pages";
+import { useTranslation } from "react-i18next";
+import i18n from "@/i18n";
+import { useUpdateTemplateDocument } from "@/models/projectTemplates/projectTemplateEditorLifecycle";
+import { loader, useLoadedData } from "./loader";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { buildProjectTemplateResourceNavigation } from "@/models/projectTemplates/pageNavigation";
-import { compareIds, usePaths } from "@/routes/paths";
+import { usePaths } from "@/routes/paths";
 import type { PageModule } from "@/routes/types";
-import { DocumentEditPage, showErrorToast } from "turboui";
-import type { DocumentEditPage as DocumentEditPageTypes } from "turboui/DocumentEditPage/types";
+import { DocumentEditPage, showErrorToast, type DocumentEditPageTypes } from "turboui";
+
 import { useNavigate } from "react-router";
 import React from "react";
 
 export default { name: "ProjectTemplateEditDocumentPage", loader, Page } as PageModule;
 
-interface LoadedData {
-  template: ProjectTemplate;
-  node: ProjectTemplateResourceNode;
-}
-
-async function loader({ params }): Promise<LoadedData> {
-
-  const { template } = await Api.project_templates.get({ id: params.templateId });
-  const node = template.resourceNodes?.find((resourceNode) => compareIds(resourceNode.id, params.id));
-
-  if (!node) throw new Response("Not found", { status: 404 });
-  if (node.type !== "document" || !node.document) {
-    throw new Response("Not found", { status: 404 });
-  }
-
-  return { template, node };
-}
-
 function Page() {
-  const { template, node } = Pages.useLoadedData<LoadedData>();
+  const { t } = useTranslation();
+  const { template, node } = useLoadedData();
+  const updateDocumentMutation = useUpdateTemplateDocument({ templateId: template.id, spaceId: template.space.id });
   const paths = usePaths();
   const navigate = useNavigate();
-  const document = node.document!;
+  const document = node.document;
   const richTextHandlers = useRichEditorHandlers({ scope: { type: "space", id: template.space.id } });
   const cancelLink = paths.projectTemplateDocumentPath(template.id, node.id);
 
@@ -43,7 +29,7 @@ function Page() {
   ) {
     try {
       if (meta.contentChanged) {
-        await Api.project_templates.updateDocument({
+        await updateDocumentMutation.mutateAsync({
           templateId: template.id,
           documentId: document.id,
           name: values.title,
@@ -53,14 +39,14 @@ function Page() {
       navigate(cancelLink);
       return true;
     } catch {
-      showErrorToast("Document not updated", "Check the form and try again.");
+      showErrorToast(i18n.t("Document not updated"), i18n.t("Check the form and try again."));
       return false;
     }
   }
 
   return (
     <DocumentEditPage
-      pageTitle={["Edit Document", template.name]}
+      pageTitle={[t("Edit Document"), template.name]}
       navigation={buildProjectTemplateResourceNavigation(template, paths, {
         parentFolderId: node.parentFolderId,
         current: { to: cancelLink, label: document.name },
@@ -68,7 +54,7 @@ function Page() {
       testId="project-template-edit-document-page"
       richTextHandlers={richTextHandlers}
       initialTitle={document.name}
-      initialContent={JSON.parse(document.content)}
+      initialContent={JSON.parse(document.content || "{}")}
       cancelLink={cancelLink}
       hideSubscriptions
       hidePublishAction
@@ -76,4 +62,3 @@ function Page() {
     />
   );
 }
-

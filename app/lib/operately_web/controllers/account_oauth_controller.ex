@@ -1,4 +1,5 @@
 defmodule OperatelyWeb.AccountOauthController do
+  use Gettext, backend: OperatelyWeb.Gettext
   use OperatelyWeb, :controller
   require Logger
 
@@ -23,6 +24,7 @@ defmodule OperatelyWeb.AccountOauthController do
   """
   def store_redirect_in_state(conn, _opts) do
     conn
+    |> put_session(:analytics_context, OperatelyWeb.Analytics.context(conn))
     |> maybe_store_redirect(conn.params["redirect_to"])
     |> maybe_store_invite_token(conn.params["invite_token"])
   end
@@ -68,20 +70,24 @@ defmodule OperatelyWeb.AccountOauthController do
     account_attrs = %{
       email: account_info.email,
       name: account_info.name,
-      image: account_info.image
+      image: account_info.image,
+      analytics_context: oauth_analytics_context(conn, invite_token)
     }
+
+    conn = delete_session(conn, :analytics_context)
 
     case People.find_or_create_account_with_source(account_attrs) do
       {:ok, account, account_source} ->
         {conn, cli_auth_session_id} = get_and_clear_cli_auth_session_id(conn, params)
 
         if cli_auth_session_id do
+          Operately.Analytics.on_login(account, account_attrs.analytics_context)
           complete_cli_auth_without_browser_login(conn, account, invite_token, cli_auth_session_id, redirect_params, account_source)
         else
           {redirect_params, conn} = maybe_handle_invite(conn, account, invite_token, redirect_params)
 
           params = Map.put(redirect_params, "remember_me", "true")
-          AccountAuth.log_in_account(conn, account, params)
+          AccountAuth.log_in_account(conn, account, params, account_attrs.analytics_context)
         end
 
       e ->
@@ -104,7 +110,7 @@ defmodule OperatelyWeb.AccountOauthController do
 
   def callback(conn, _params) do
     conn
-    |> put_flash(:error, "Authentication failed")
+    |> put_flash(:error, gettext("Authentication failed"))
     |> redirect(to: "/")
   end
 
@@ -112,12 +118,16 @@ defmodule OperatelyWeb.AccountOauthController do
     {conn, redirect_params} = get_and_clear_redirect_params(conn, params)
     {conn, invite_token} = get_and_clear_invite_token(conn, params)
 
-    case Oidc.FetchOrLinkAccountOperation.call(identity, invite?: valid_invite?(invite_token, identity)) do
+    analytics_context = oauth_analytics_context(conn, invite_token)
+    conn = delete_session(conn, :analytics_context)
+
+    case Oidc.FetchOrLinkAccountOperation.call(identity, invite?: valid_invite?(invite_token, identity), analytics_context: analytics_context) do
       {:ok, account, source} ->
         account_source = if source == :created, do: :created, else: :existing
         {conn, cli_auth_session_id} = get_and_clear_cli_auth_session_id(conn, params)
 
         if cli_auth_session_id do
+          Operately.Analytics.on_login(account, analytics_context)
           complete_cli_auth_without_browser_login(conn, account, invite_token, cli_auth_session_id, redirect_params, account_source)
         else
           {redirect_params, conn} = maybe_handle_invite(conn, account, invite_token, redirect_params)
@@ -126,6 +136,7 @@ defmodule OperatelyWeb.AccountOauthController do
             conn,
             account,
             Map.put(redirect_params, "remember_me", "true"),
+            analytics_context,
             id_token_session(identity.id_token)
           )
         end
@@ -180,6 +191,15 @@ defmodule OperatelyWeb.AccountOauthController do
       |> URI.encode_query()
 
     redirect(conn, to: "/log_in?" <> query)
+  end
+
+  defp oauth_analytics_context(conn, invite_token) do
+    context = get_session(conn, :analytics_context) |> Operately.Analytics.Context.normalize()
+    context = if OperatelyWeb.Analytics.context(conn).preference == "denied", do: Map.put(context, :preference, "denied"), else: context
+
+    context
+    |> Map.put(:channel, if(get_session(conn, @cli_auth_session_key), do: "cli", else: "web"))
+    |> Map.put(:signup_kind, if(invite_token, do: :invitation, else: :self_service))
   end
 
   defp get_and_clear_redirect_params(conn, params) do

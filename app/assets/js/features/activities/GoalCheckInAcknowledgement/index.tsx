@@ -2,11 +2,12 @@ import * as React from "react";
 
 import type { ActivityContentGoalCheckInAcknowledgement } from "@/api";
 import type { Activity } from "@/models/activities";
-import type { ActivityHandler } from "../interfaces";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
-import { usePaths } from "@/routes/paths";
 import { Link } from "turboui";
-import { feedTitle, goalLink } from "../feedItemLinks";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { activityAuthorName, goalLink } from "../feedItemLinks";
 
 const GoalCheckInAcknowledgement: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
@@ -29,18 +30,29 @@ const GoalCheckInAcknowledgement: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
-    const paths = usePaths();
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const goal = content(activity).goal!;
     const update = content(activity).update!;
 
     const path = paths.goalCheckInPath(update.id!);
-    const link = <Link to={path}>Check-In</Link>;
+    const link = <Link to={path}>{null}</Link>;
 
     if (page === "goal") {
-      return feedTitle(activity, "acknowledged the", link);
+      return (
+        <Trans
+          i18nKey="{{author}} acknowledged the <checkIn>Check-In</checkIn>"
+          values={{ author: activityAuthorName(activity) }}
+          components={{ checkIn: link }}
+        />
+      );
     } else {
-      return feedTitle(activity, "acknowledged the", link, "in the", goalLink(goal), "goal");
+      return (
+        <Trans
+          i18nKey="{{author}} acknowledged the <checkIn>Check-In</checkIn> in the <goal>{{goalName}}</goal> goal"
+          values={{ author: activityAuthorName(activity), goalName: goal.name }}
+          components={{ checkIn: link, goal: goalLink(paths, goal) }}
+        />
+      );
     }
   },
 
@@ -61,7 +73,7 @@ const GoalCheckInAcknowledgement: ActivityHandler = {
   },
 
   NotificationTitle(_: { activity: Activity }) {
-    return "Acknowledged check-in";
+    return i18n.t("Acknowledged check-in");
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {

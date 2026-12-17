@@ -14,7 +14,6 @@ defmodule Operately.Support.Features.ProjectTemplatesSteps do
   step :setup, ctx do
     ctx
     |> Factory.setup()
-    |> Factory.enable_feature("project_templates")
     |> Factory.add_space(:space, name: "Product Space")
     |> Factory.add_space(:growth_space, name: "Growth Space")
     |> Factory.add_space_member(:editor, :space, permissions: :edit_access, name: "Erin Editor")
@@ -108,6 +107,23 @@ defmodule Operately.Support.Features.ProjectTemplatesSteps do
     UI.visit(ctx, Paths.space_project_templates_path(ctx.company, ctx.space))
   end
 
+  step :visit_space_library_with_template_creation, ctx do
+    path = Paths.space_project_templates_path(ctx.company, ctx.space)
+
+    ctx
+    |> UI.visit(path <> "?new=true")
+    |> UI.assert_has(testid: "new-project-template-form")
+  end
+
+  step :cancel_template_creation, ctx do
+    path = Paths.space_project_templates_path(ctx.company, ctx.space)
+
+    ctx
+    |> UI.click_button("Cancel")
+    |> UI.refute_has(testid: "new-project-template-form")
+    |> UI.assert_location(path)
+  end
+
   step :visit_space_page, ctx do
     UI.visit(ctx, Paths.space_path(ctx.company, ctx.space))
   end
@@ -141,6 +157,19 @@ defmodule Operately.Support.Features.ProjectTemplatesSteps do
   step :create_blank_template, ctx, name do
     ctx
     |> UI.click(testid: "new-project-template")
+    |> complete_blank_template_creation(name)
+  end
+
+  step :create_blank_template_from_new_project, ctx, name do
+    ctx
+    |> UI.click(testid: "template")
+    |> UI.click_text("Create a project template")
+    |> UI.assert_has(testid: "new-project-template-form")
+    |> complete_blank_template_creation(name)
+  end
+
+  defp complete_blank_template_creation(ctx, name) do
+    ctx
     |> UI.fill(testid: "name", with: name)
     |> maybe_select_create_space()
     |> UI.click(testid: "create-project-template")
@@ -435,6 +464,163 @@ defmodule Operately.Support.Features.ProjectTemplatesSteps do
     |> UI.assert_text(name)
   end
 
+  step :edit_cached_template_milestone, ctx do
+    ctx
+    |> mark_template_page_loaded()
+    |> open_template_milestone("Kickoff")
+    |> rename_template_milestone("Cached kickoff")
+    |> add_template_milestone_task("Cached agenda")
+    |> UI.click(testid: "tab-overview")
+    |> UI.assert_has(testid: "project-template-page")
+    |> UI.assert_text("Cached kickoff")
+    |> UI.click(testid: "tab-tasks")
+    |> UI.assert_text("Cached agenda")
+    |> open_template_milestone("Cached kickoff")
+    |> UI.assert_text("Cached agenda")
+    |> assert_template_page_not_reloaded()
+  end
+
+  step :create_resources_and_return_to_cached_editor, ctx do
+    ctx
+    |> mark_template_page_loaded()
+    |> UI.click(testid: "tab-discussions")
+    |> UI.click(testid: "start-template-discussion")
+    |> UI.fill(testid: "discussion-title", with: "Cached discussion")
+    |> UI.fill_rich_text("New discussion body")
+    |> UI.click(testid: "save-template-discussion")
+    |> UI.assert_has(testid: "template-discussion-page")
+    |> UI.click_link("Discussions")
+    |> UI.assert_has(testid: "project-template-page")
+    |> UI.assert_text("Cached discussion")
+    |> UI.click(testid: "tab-docs & files")
+    |> UI.click(testid: "add-options")
+    |> UI.click(testid: "new-document")
+    |> UI.fill(testid: "title", with: "Cached document")
+    |> UI.fill_rich_text("New document body")
+    |> UI.click_button("Create document")
+    |> UI.assert_text("Cached document")
+    |> UI.click_link("Docs & Files")
+    |> UI.assert_has(testid: "project-template-page")
+    |> UI.assert_text("Cached document")
+    |> assert_template_page_not_reloaded()
+  end
+
+  defp mark_template_page_loaded(ctx) do
+    UI.execute("mark_template_page_loaded", ctx, fn session ->
+      Wallaby.Browser.execute_script(session, "window.templatePageReloadMarker = true")
+    end)
+  end
+
+  step :edit_cached_template_discussion, ctx do
+    ctx
+    |> mark_template_page_loaded()
+    |> UI.click(testid: "tab-discussions")
+    |> UI.click_link("Launch notes")
+    |> UI.click(testid: "options-button")
+    |> UI.click(testid: "edit-template-discussion")
+    |> UI.fill(testid: "discussion-title", with: "Updated notes")
+    |> UI.click(testid: "save-template-discussion")
+    |> UI.assert_has(testid: "template-discussion-page")
+    |> UI.assert_text("Updated notes")
+    |> add_template_comment("Cached discussion comment")
+    |> UI.click_link("Discussions")
+    |> UI.click_link("Updated notes")
+    |> UI.assert_text("Cached discussion comment")
+    |> edit_and_delete_cached_template_comment()
+    |> assert_template_page_not_reloaded()
+  end
+
+  step :edit_and_delete_cached_template_comment, ctx do
+    comment_test_id = "comment-#{Paths.project_template_comment_id(ctx.discussion_comment)}"
+
+    ctx
+    |> UI.find(UI.query(testid: comment_test_id), fn el -> UI.click(el, testid: "comment-options") end)
+    |> UI.click(testid: "edit-comment")
+    |> UI.fill_rich_text("Edited reusable comment")
+    |> UI.click(testid: "post-comment")
+    |> UI.assert_text("Edited reusable comment")
+    |> UI.click_link("Discussions")
+    |> UI.click_link("Updated notes")
+    |> UI.assert_text("Edited reusable comment")
+    |> UI.find(UI.query(testid: comment_test_id), fn el -> UI.click(el, testid: "comment-options") end)
+    |> UI.click(testid: "delete-comment")
+    |> UI.refute_has(testid: comment_test_id)
+    |> UI.click_link("Discussions")
+    |> UI.click_link("Updated notes")
+    |> UI.refute_has(testid: comment_test_id)
+  end
+
+  step :edit_cached_template_document, ctx do
+    ctx
+    |> mark_template_page_loaded()
+    |> UI.click(testid: "tab-docs & files")
+    |> UI.click_link("Launch plan")
+    |> UI.click(testid: "edit-document-link")
+    |> UI.fill(testid: "title", with: "Updated plan")
+    |> UI.click_button("Save Changes")
+    |> UI.assert_has(testid: "project-template-document-page")
+    |> UI.assert_text("Updated plan")
+    |> add_template_comment("Cached document comment")
+    |> UI.click_link("Docs & Files")
+    |> UI.click_link("Updated plan")
+    |> UI.assert_text("Cached document comment")
+    |> assert_template_page_not_reloaded()
+  end
+
+  step :create_and_edit_cached_template_link, ctx do
+    ctx
+    |> mark_template_page_loaded()
+    |> UI.click(testid: "tab-docs & files")
+    |> UI.click(testid: "add-options")
+    |> UI.click_text("Add link")
+    |> UI.click(testid: "link-to-other-resource")
+    |> UI.fill(testid: "title", with: "Reference link")
+    |> UI.fill(testid: "link", with: "https://example.com")
+    |> UI.click_button("Add link")
+    |> UI.assert_has(testid: "project-template-link-page")
+    |> UI.click(testid: "edit-link-link")
+    |> UI.fill(testid: "title", with: "Updated reference")
+    |> UI.click_button("Save")
+    |> UI.assert_has(testid: "project-template-link-page")
+    |> UI.assert_text("Updated reference")
+    |> add_template_comment("Cached link comment")
+    |> UI.click_link("Docs & Files")
+    |> UI.click_link("Updated reference")
+    |> UI.assert_text("Cached link comment")
+    |> assert_template_page_not_reloaded()
+  end
+
+  step :given_template_file_exists, ctx do
+    ctx
+    |> Factory.add_blob(:template_blob, :creator)
+    |> Factory.add_project_template_resource_file(:template_file, :template, :template_blob, name: "Reference file")
+  end
+
+  step :edit_cached_template_file, ctx do
+    ctx
+    |> mark_template_page_loaded()
+    |> UI.click(testid: "tab-docs & files")
+    |> UI.click_link("Reference file")
+    |> UI.click(testid: "edit-file-link")
+    |> UI.fill(testid: "title", with: "Updated file")
+    |> UI.click_button("Save")
+    |> UI.assert_has(testid: "project-template-file-page")
+    |> UI.assert_text("Updated file")
+    |> add_template_comment("Cached file comment")
+    |> UI.click_link("Docs & Files")
+    |> UI.click_link("Updated file")
+    |> UI.assert_text("Cached file comment")
+    |> assert_template_page_not_reloaded()
+  end
+
+  defp assert_template_page_not_reloaded(ctx) do
+    UI.execute("assert_template_page_not_reloaded", ctx, fn session ->
+      Wallaby.Browser.execute_script(session, "return window.templatePageReloadMarker === true", fn present ->
+        assert present
+      end)
+    end)
+  end
+
   step :visit_template_tasks_tab, ctx do
     visit_template_tab(ctx, "tasks")
   end
@@ -453,11 +639,11 @@ defmodule Operately.Support.Features.ProjectTemplatesSteps do
   step :assert_template_task_in_kanban_column, ctx, opts do
     task = Map.fetch!(ctx, Keyword.fetch!(opts, :task_key))
     status_value = Keyword.fetch!(opts, :status_value)
+    column_id = UI.testid(["kanban-column", status_value])
+    card_id = UI.testid(["kanban-card", Paths.project_template_task_id(task)])
 
     ctx
-    |> UI.find([testid: UI.testid(["kanban-column", status_value])], fn ctx ->
-      UI.assert_has(ctx, testid: UI.testid(["kanban-card", Paths.project_template_task_id(task)]))
-    end)
+    |> UI.wait_until_has(css: "[data-test-id='#{column_id}'] [data-test-id='#{card_id}']")
   end
 
   step :open_template_kanban_task_slide_in, ctx, task_key do
@@ -486,6 +672,7 @@ defmodule Operately.Support.Features.ProjectTemplatesSteps do
     |> UI.click(testid: "task-status")
     |> UI.wait_until_has(testid: UI.testid(["status-option", next_status]))
     |> UI.click(testid: UI.testid(["status-option", next_status]))
+    |> UI.refute_has(testid: UI.testid(["status-option", next_status]))
     |> UI.refute_text(prev_status, testid: "task-status")
   end
 

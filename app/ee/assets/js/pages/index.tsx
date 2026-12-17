@@ -1,3 +1,6 @@
+import * as SaasAdminCuratedTemplatePreviewPage from "./SaasAdminCuratedTemplatePreviewPage";
+import * as SaasAdminCuratedTemplatesPage from "./SaasAdminCuratedTemplatesPage";
+import * as SaasAdminCuratedTemplatePage from "./SaasAdminCuratedTemplatePage";
 import * as SaasAdminBillingCatalogPage from "./SaasAdminBillingCatalogPage";
 import * as SaasAdminCompanyPage from "./SaasAdminCompanyPage";
 import * as SaasAdminEmailSettingsPage from "./SaasAdminEmailSettingsPage";
@@ -7,6 +10,22 @@ import * as SaasAdminSearchIndexPage from "./SaasAdminSearchIndexPage";
 import * as SaasAdminUpdateBadgePage from "./SaasAdminUpdateBadgePage";
 
 export default {
+  SaasAdminCuratedTemplatePreviewPage: {
+    name: "SaasAdminCuratedTemplatePreviewPage",
+    loader: SaasAdminCuratedTemplatePreviewPage.loader,
+    Page: SaasAdminCuratedTemplatePreviewPage.Page,
+  },
+  SaasAdminCuratedTemplatesPage: {
+    name: "SaasAdminCuratedTemplatesPage",
+    loader: SaasAdminCuratedTemplatesPage.loader,
+    shouldRevalidate: SaasAdminCuratedTemplatesPage.shouldRevalidate,
+    Page: SaasAdminCuratedTemplatesPage.Page,
+  },
+  SaasAdminCuratedTemplatePage: {
+    name: "SaasAdminCuratedTemplatePage",
+    loader: SaasAdminCuratedTemplatePage.loader,
+    Page: SaasAdminCuratedTemplatePage.Page,
+  },
   SaasAdminPage: {
     name: "SaasAdminPage",
     loader: SaasAdminPage.loader,

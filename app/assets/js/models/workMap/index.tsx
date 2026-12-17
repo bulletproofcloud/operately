@@ -1,14 +1,12 @@
 import Api, { WorkMapItem } from "@/api";
-import { Paths, usePaths } from "@/routes/paths";
+import { includesId, Paths, usePaths } from "@/routes/paths";
 import React from "react";
 import { WorkMap } from "turboui";
+import { QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { accessLevelAsNumber } from "../goals";
 import { parseContextualDate } from "../contextualDates";
-import { parseTaskStatusForTurboUi } from "../tasks";
+import { parseTaskStatusForTurboUi, parseTaskStatusesForTurboUi } from "../tasks";
 import { parseSpaceForTurboUI } from "../spaces";
-
-export const getWorkMap = Api.companies.getWorkMap;
-export const getFlatWorkMap = Api.companies.getFlatWorkMap;
 
 /**
  * Converts an API WorkMapItem to the TurboUI WorkMap.Item type
@@ -16,16 +14,24 @@ export const getFlatWorkMap = Api.companies.getFlatWorkMap;
  * the structure matches exactly what the TurboUI component expects
  */
 
-export function convertToWorkMapItems(paths: Paths, items: WorkMapItem[]): WorkMap.Item[] {
-  return items.map((item) => convertToWorkMapItem(paths, item));
+export function convertToWorkMapItems(
+  paths: Paths,
+  items: WorkMapItem[],
+  editableSpaceIds: string[] = [],
+): WorkMap.Item[] {
+  return items.map((item) => convertToWorkMapItem(paths, item, editableSpaceIds));
 }
 
-function convertToWorkMapItem(paths: Paths, item: WorkMapItem): WorkMap.Item {
+function convertToWorkMapItem(paths: Paths, item: WorkMapItem, editableSpaceIds: string[]): WorkMap.Item {
   return {
     ...item,
+    // Creating children requires access to the destination space, independently of access to the goal.
+    canAddChildren: includesId(editableSpaceIds, item.space?.id),
     space: item.space ? parseSpaceForTurboUI(paths, item.space) : null,
     spacePath: item.spacePath,
     taskStatus: parseTaskStatusForTurboUi(item.taskStatus),
+    taskCompletion: item.taskCompletion ?? null,
+    taskStatuses: parseTaskStatusesForTurboUi(item.taskStatuses),
     timeframe: convertTimeframe(item.timeframe),
     milestones: (item.milestones || []).map((milestone) => ({
       id: milestone.id,
@@ -36,7 +42,7 @@ function convertToWorkMapItem(paths: Paths, item: WorkMapItem): WorkMap.Item {
     })),
     targets: item.targets || [],
     checklist: item.checklist || [],
-    children: item.children.map((c) => convertToWorkMapItem(paths, c)),
+    children: item.children.map((c) => convertToWorkMapItem(paths, c, editableSpaceIds)),
   };
 }
 
@@ -51,6 +57,13 @@ const convertTimeframe = (timeframe: WorkMapItem["timeframe"]) => {
 
 export type { WorkMapItem };
 
+export async function invalidateWorkMapQueries(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: Api.companies.getWorkMapQueryKeyPrefix() }),
+    queryClient.invalidateQueries({ queryKey: Api.companies.getFlatWorkMapQueryKeyPrefix() }),
+  ]);
+}
+
 interface WorkMapItemOptions {
   projectChampionId?: string;
 }
@@ -60,13 +73,23 @@ export function useWorkMapItems(
   options: WorkMapItemOptions = {},
 ): [WorkMapItem[], WorkMap.AddNewItemFn] {
   const paths = usePaths();
+  const queryClient = useQueryClient();
 
   const [items, setItems] = React.useState<WorkMapItem[]>(initialItems);
   const inject = useItemInjector(setItems);
 
-  const [saveGoal] = Api.goals.useCreate();
-  const [saveProject] = Api.projects.useCreate();
-  const [createFromTemplate] = Api.project_templates.useCreateProject();
+  const saveGoal = useMutation({
+    ...Api.goals.createMutationOptions(),
+    onSuccess: () => void invalidateWorkMapQueries(queryClient),
+  });
+  const saveProject = useMutation({
+    ...Api.projects.createMutationOptions(),
+    onSuccess: () => void invalidateWorkMapQueries(queryClient),
+  });
+  const createFromTemplate = useMutation({
+    ...Api.project_templates.createProjectMutationOptions(),
+    onSuccess: () => void invalidateWorkMapQueries(queryClient),
+  });
 
   // If props change, update the items state
   React.useEffect(() => {
@@ -74,7 +97,7 @@ export function useWorkMapItems(
   }, [initialItems]);
 
   const addNewGoal: WorkMap.AddNewItemFn = async (props) => {
-    const res = await saveGoal({
+    const res = await saveGoal.mutateAsync({
       name: props.name,
       spaceId: props.space.id,
       anonymousAccessLevel: 0,
@@ -97,6 +120,7 @@ export function useWorkMapItems(
       taskStatus: null,
       status: "pending",
       progress: 0,
+      taskCompletion: null,
       owner: null,
       ownerPath: null,
       reviewer: null,
@@ -130,7 +154,7 @@ export function useWorkMapItems(
     };
 
     const res = props.templateId
-      ? await createFromTemplate({
+      ? await createFromTemplate.mutateAsync({
           name: props.name,
           spaceId: props.space.id,
           goalId: props.parentId || null,
@@ -138,7 +162,7 @@ export function useWorkMapItems(
           startDate: props.startDate!,
           ...accessLevels,
         })
-      : await saveProject({
+      : await saveProject.mutateAsync({
           name: props.name,
           spaceId: props.space.id,
           goalId: props.parentId || null,
@@ -160,6 +184,7 @@ export function useWorkMapItems(
       taskStatus: null,
       status: "pending",
       progress: 0,
+      taskCompletion: null,
       owner: null,
       ownerPath: null,
       reviewer: null,

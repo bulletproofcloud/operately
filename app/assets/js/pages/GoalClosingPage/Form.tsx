@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { Forms, emptyContent, SubscribersSelector } from "turboui";
@@ -5,20 +6,19 @@ import * as Goals from "@/models/goals";
 
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { SubscriptionsState, useSubscriptionsAdapter } from "@/models/subscriptions";
-import { pageCacheKey as goalPageCacheKey } from "@/pages/GoalPage";
-import { PageCache } from "@/routes/PageCache";
 import { useNavigateTo } from "@/routes/useNavigateTo";
-import { assertPresent } from "@/utils/assertions";
 import { useLoadedData } from "./loader";
 
 import { usePaths } from "@/routes/paths";
+import { assertPresent } from "@/utils/assertions";
 
 export function Form() {
+  const { t } = useTranslation();
   const paths = usePaths();
   const { goal } = useLoadedData();
 
-  const [close] = Goals.useCloseGoal();
-  const navigateToGoal = useNavigateTo(paths.goalPath(goal.id!));
+  const close = Goals.useCloseGoal(goal.parentGoalId);
+  const navigateToGoal = useNavigateTo(paths.goalPath(goal.id));
 
   assertPresent(goal.potentialSubscribers, "potentialSubscribers must be present in goal");
   assertPresent(goal.space, "space must be present in goal");
@@ -37,7 +37,7 @@ export function Form() {
     submit: async () => {
       const successStatus = form.values.success === "yes" ? "achieved" : "missed";
 
-      await close({
+      await close.mutateAsync({
         goalId: goal.id,
         success: form.values.success,
         successStatus: successStatus,
@@ -45,7 +45,6 @@ export function Form() {
         sendNotificationsToEveryone: subscriptionsState.notifyEveryone,
         subscriberIds: subscriptionsState.currentSubscribersList,
       });
-      PageCache.invalidate(goalPageCacheKey(goal.id));
       navigateToGoal();
     },
     cancel: navigateToGoal,
@@ -60,34 +59,36 @@ export function Form() {
 
       <Subscribers subscriptionsState={subscriptionsState} />
 
-      <Forms.Submit saveText="Close Goal" />
+      <Forms.Submit saveText={t("Close Goal")} />
     </Forms.Form>
   );
 }
 
 function AccomplishedOrDropped() {
+  const { t } = useTranslation();
   return (
     <Forms.RadioButtons
       field="success"
-      label="Was this goal achieved?"
+      label={t("Was this goal achieved?")}
       options={[
-        { value: "yes", label: "Yes" },
-        { value: "no", label: "No" },
+        { value: "yes", label: t("Yes") },
+        { value: "no", label: t("No") },
       ]}
     />
   );
 }
 
 function RetrospectiveNotes() {
+  const { t } = useTranslation();
   const { goal } = useLoadedData();
-  const richTextHandlers = useRichEditorHandlers({ scope: { type: "goal", id: goal.id! } });
+  const richTextHandlers = useRichEditorHandlers({ scope: { type: "goal", id: goal.id } });
 
   return (
     <Forms.RichTextArea
       field="retrospective"
-      label="Retrospective notes"
+      label={t("Retrospective notes")}
       richTextHandlers={richTextHandlers}
-      placeholder="What went well? What didn't? What did you learn?"
+      placeholder={t("What went well? What didn't? What did you learn?")}
       required
     />
   );

@@ -40,7 +40,12 @@ const plainContent = {
 
 function renderRichContent(content: unknown, parseContent = false) {
   return render(
-    <RichContent content={content} mentionedPersonLookup={mentionedPersonLookup} parseContent={parseContent} />,
+    <RichContent
+      taskList={{ canEdit: false }}
+      content={content}
+      mentionedPersonLookup={mentionedPersonLookup}
+      parseContent={parseContent}
+    />,
   );
 }
 
@@ -50,12 +55,96 @@ function expectMentionContent(container: HTMLElement) {
 }
 
 describe("RichContent", () => {
+  it("refreshes read-only tables without discarding stored widths or attachments", async () => {
+    const tableContent = (text: string) => ({
+      type: "doc",
+      content: [
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableCell",
+                  attrs: { colwidth: [160] },
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [
+                        { type: "text", text },
+                        {
+                          type: "blob",
+                          attrs: { src: "/diagram.png", alt: "Diagram", filetype: "image/png", status: "uploaded" },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const { rerender, container } = renderRichContent(plainContent);
+    for (const text of ["First version", "Refreshed version"]) {
+      rerender(
+        <RichContent
+          content={tableContent(text)}
+          taskList={{ canEdit: false }}
+          mentionedPersonLookup={mentionedPersonLookup}
+        />,
+      );
+      await waitFor(() => expect(screen.getByRole("cell")).toHaveTextContent(text));
+      expect(screen.getByRole("img", { name: "Diagram" })).toHaveAttribute("src", "/diagram.png");
+      expect(container.querySelector("col")).toHaveStyle({ width: "160px" });
+      expect(container.querySelector('[contenteditable="true"]')).toBeNull();
+    }
+    expect(container).not.toHaveTextContent("First version");
+  });
+
+  it("keeps unresolved URLs and synchronizes content", async () => {
+    const href = `${window.location.origin}/acme-0abc/projects/website-xyz`;
+    const content = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }] },
+      ],
+    };
+    const { rerender, container } = render(
+      <RichContent taskList={{ canEdit: false }} content={content} mentionedPersonLookup={mentionedPersonLookup} />,
+    );
+
+    expect(await screen.findByRole("link", { name: href })).toHaveAttribute("href", href);
+
+    rerender(
+      <RichContent
+        taskList={{ canEdit: false }}
+        content={plainContent}
+        mentionedPersonLookup={mentionedPersonLookup}
+      />,
+    );
+    await waitFor(() => expect(container).toHaveTextContent("Plain discussion body."));
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("renders plain text content", async () => {
     const { container } = renderRichContent(plainContent);
 
     await waitFor(() => {
       expect(container).toHaveTextContent("Plain discussion body.");
     });
+  });
+
+  it("renders an unmarked URL from API content as a link", async () => {
+    const url = "https://example.com/launch-plan";
+    renderRichContent({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: `Read ${url} for details.` }] }],
+    });
+
+    expect(await screen.findByRole("link", { name: url })).toHaveAttribute("href", url);
   });
 
   it("renders mention nodes when only mentionedPersonLookup is provided", async () => {
@@ -73,9 +162,48 @@ describe("RichContent", () => {
       expectMentionContent(container);
     });
   });
+
+  it("renders resolved resource titles in read mode without changing the destination", async () => {
+    const href = `${window.location.origin}/acme-0abc/projects/website-xyz?tab=overview`;
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Website",
+              marks: [{ type: "link", attrs: { href } }],
+            },
+          ],
+        },
+      ],
+    };
+
+    renderRichContent(content);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Website" })).toHaveAttribute("href", href);
+    });
+  });
 });
 
 describe("Summary", () => {
+  it("summarizes backend-resolved titles", async () => {
+    const href = `${window.location.origin}/acme-0abc/projects/a-very-long-project-name-xyz`;
+    const content = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Website", marks: [{ type: "link", attrs: { href } }] }] },
+      ],
+    };
+    const { findByText } = render(
+      <Summary content={content} characterCount={10} mentionedPersonLookup={mentionedPersonLookup} />,
+    );
+    expect(await findByText("Website")).toBeInTheDocument();
+  });
+
   it("renders summarized content that includes mentions", async () => {
     const { container } = render(
       <Summary content={contentWithMention} characterCount={200} mentionedPersonLookup={mentionedPersonLookup} />,
@@ -83,6 +211,74 @@ describe("Summary", () => {
 
     await waitFor(() => {
       expectMentionContent(container);
+    });
+  });
+
+  it("renders an image thumbnail for attached files", async () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "See attached" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "blob",
+              attrs: {
+                src: "https://example.com/photo.png",
+                alt: "photo.png",
+                title: "photo.png",
+                filetype: "image/png",
+                filesize: 2048,
+                status: "uploaded",
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<Summary content={content} characterCount={200} mentionedPersonLookup={mentionedPersonLookup} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("img", { name: "photo.png" })).toHaveAttribute("src", "https://example.com/photo.png");
+    });
+  });
+
+  it("still shows a file preview when the text is truncated", async () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "A".repeat(80) }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "blob",
+              attrs: {
+                src: "https://example.com/notes.pdf",
+                alt: "notes.pdf",
+                title: "notes.pdf",
+                filetype: "application/pdf",
+                filesize: 1024,
+                status: "uploaded",
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<Summary content={content} characterCount={20} mentionedPersonLookup={mentionedPersonLookup} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("notes.pdf")).toBeInTheDocument();
     });
   });
 });

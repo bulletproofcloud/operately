@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createInstance } from "i18next";
 import React from "react";
+import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 
 import { CompanyNavigation } from "./index";
@@ -50,18 +53,41 @@ describe("CompanyNavigation", () => {
     expect(document.querySelector(`[data-test-id="new-dropdown"]`)).not.toBeInTheDocument();
   });
 
-  it("calls onLogOut from the account menu", async () => {
+  it.each(["{Enter}", " "])("operates the Account menu with the keyboard using %s", async (key) => {
+    const user = userEvent.setup();
+    renderNav();
+
+    const trigger = screen.getByRole("button", { name: "Account" });
+    await user.tab({ shift: true });
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await user.keyboard(key);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(getByTestId("profile-link")).toHaveFocus();
+
+    await user.keyboard("{ArrowDown}");
+    expect(getByTestId("settings-link")).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("calls onLogOut from the account menu with pointer interaction", async () => {
+    const user = userEvent.setup();
     const onLogOut = jest.fn();
     renderNav({ onLogOut });
 
-    fireEvent.pointerDown(getByTestId("account-menu"));
-    fireEvent.keyDown(getByTestId("account-menu"), { key: "Enter" });
+    await user.click(screen.getByRole("button", { name: "Account" }));
 
     await waitFor(() => {
       expect(getByTestId("log-out-button")).toBeInTheDocument();
     });
 
-    fireEvent.click(getByTestId("log-out-button"));
+    await user.click(getByTestId("log-out-button"));
 
     expect(onLogOut).toHaveBeenCalled();
   });
@@ -73,6 +99,54 @@ describe("CompanyNavigation", () => {
 
     expect(trigger).toHaveTextContent("Nexus Global Manufactur…");
     expect(trigger).toHaveAttribute("title", "Nexus Global Manufacturing Group");
+  });
+
+  it.each([
+    { companyCount: 1, label: "Create Company", href: "/new" },
+    { companyCount: 2, label: "Switch Company", href: "/lobby" },
+    { companyCount: undefined, label: "Switch Company", href: "/lobby" },
+  ])("uses the company menu to $label when companyCount is $companyCount", async ({ companyCount, label, href }) => {
+    const user = userEvent.setup();
+    renderNav({ companyCount });
+
+    await user.click(getByTestId("company-dropdown"));
+
+    expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", href);
+  });
+
+  it("shows the instance admin link to site administrators", async () => {
+    const user = userEvent.setup();
+    renderNav({ isSiteAdmin: true });
+
+    await user.click(getByTestId("company-dropdown"));
+
+    expect(screen.getByRole("link", { name: "Saas Admin Panel" })).toHaveAttribute("href", "/admin");
+  });
+
+  it("hides the instance admin link from other users", async () => {
+    const user = userEvent.setup();
+    renderNav({ isSiteAdmin: false });
+
+    await user.click(getByTestId("company-dropdown"));
+
+    expect(screen.queryByRole("link", { name: "Saas Admin Panel" })).not.toBeInTheDocument();
+  });
+
+  it("keeps company and instance administration available on mobile while the company count loads", async () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 500 });
+    const user = userEvent.setup();
+    const view = renderNav({ companyCount: undefined, isSiteAdmin: true });
+
+    try {
+      await user.click(screen.getByRole("button", { name: "Navigation menu" }));
+
+      expect(screen.getByRole("link", { name: "Switch Company" })).toHaveAttribute("href", "/lobby");
+      expect(screen.getByRole("link", { name: "Saas Admin Panel" })).toHaveAttribute("href", "/admin");
+    } finally {
+      view.unmount();
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
   });
 
   it("does not show the update badge when it is disabled", () => {
@@ -98,4 +172,55 @@ describe("CompanyNavigation", () => {
       "Operately v1.8 is available. This instance is running an older version. View release notes.",
     );
   });
+
+  it.each([
+    {
+      label: "English",
+      resources: {},
+      newLabel: "New",
+      help: "Help",
+      account: "Account",
+      badgeTitle: "Operately v1.8 is available. This instance is running an older version. View release notes.",
+      badgeText: "v1.8 available",
+    },
+    {
+      label: "substituted",
+      resources: {
+        New: "Novo",
+        Help: "Ajuda",
+        Account: "Conta",
+        "Operately {{version}} is available. This instance is running an older version. View release notes.":
+          "Operately {{version}} está disponível. Esta instância está em uma versão anterior. Ver notas de lançamento.",
+        "<version>{{version}}</version> available": "<version>{{version}}</version> disponível",
+      },
+      newLabel: "Novo",
+      help: "Ajuda",
+      account: "Conta",
+      badgeTitle:
+        "Operately v1.8 está disponível. Esta instância está em uma versão anterior. Ver notas de lançamento.",
+      badgeText: "v1.8 disponível",
+    },
+  ])(
+    "uses catalog copy for navigation chrome: $label",
+    async ({ resources, newLabel, help, account, badgeTitle, badgeText }) => {
+      const i18n = createInstance();
+      await i18n.init({ lng: "en", resources: { en: { translation: resources } } });
+
+      render(
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter>
+            <CompanyNavigation {...defaultProps} showCurrentVersion availableUpdate={{ version: "v1.8" }} />
+          </MemoryRouter>
+        </I18nextProvider>,
+      );
+
+      expect(getByTestId("new-dropdown")).toHaveTextContent(newLabel);
+      expect(getByTestId("help-dropdown")).toHaveTextContent(help);
+      expect(screen.getByRole("button", { name: account })).toHaveAccessibleName(account);
+
+      const badge = getByTestId("update-available-badge");
+      expect(badge).toHaveTextContent(badgeText);
+      expect(badge).toHaveAttribute("title", badgeTitle);
+    },
+  );
 });

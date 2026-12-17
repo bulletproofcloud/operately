@@ -1,3 +1,4 @@
+import { defaultFormattedTimePreferences } from "../FormattedTime";
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,18 +6,73 @@ import "@testing-library/jest-dom";
 import { MemoryRouter } from "react-router";
 
 import { createTestId } from "../TestableElement";
-import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
+import { createMockRichTextHandlers } from "../utils/storybook/richEditor";
 import { SpaceKpisPage } from "./index";
 import type { SpaceKpisPage as SpaceKpisPageNS } from "./types";
-import {
-  mockChampionSearch,
-  mockCurrentUser,
-  mockKpis,
-  mockLongChampionSearch,
-  mockPeople,
-  mockSpace,
-} from "./mockData";
+import { createKpiDemoFixtures } from "../demos";
 import { formatNumber, formatShortDate, formatValue } from "./utils";
+import { assertPresent } from "../utils/assertions";
+import { i18n, setupTestCatalog } from "../../test/i18n";
+
+setupTestCatalog();
+
+const {
+  kpis: mockKpis,
+  people: mockPeople,
+  currentUser: mockCurrentUser,
+  space: mockSpace,
+} = createKpiDemoFixtures({ referenceDate: new Date("2026-07-31T12:00:00Z") });
+const mockChampionSearch = async (query: string) =>
+  mockPeople.filter((person) => person.fullName.toLowerCase().includes(query.toLowerCase()));
+const manyPeople = Array.from({ length: 3 }, (_, group) =>
+  mockPeople.map((person) => ({ ...person, id: `${person.id}-${group}`, fullName: `${person.fullName} ${group + 1}` })),
+).flat();
+const mockLongChampionSearch = async (query: string) =>
+  manyPeople.filter((person) => person.fullName.toLowerCase().includes(query.toLowerCase()));
+
+test("uses substituted catalog copy for the empty KPI list and create action", async () => {
+  i18n.addResourceBundle(
+    "en",
+    "translation",
+    {
+      "No KPIs yet": "Translated KPI empty state",
+      "New KPI": "Expanded new KPI action",
+      "Can't be empty": "Translated name validation",
+    },
+    true,
+    true,
+  );
+  renderPage({ kpis: [] });
+  expect(screen.getByText("Translated KPI empty state")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Expanded new KPI action" }));
+  expect(screen.getByRole("dialog", { name: "Expanded new KPI action" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name *" }), { target: { value: " " } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Unit *" }), { target: { value: "users" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create KPI" }));
+  expect(await screen.findByText("Translated name validation")).toBeInTheDocument();
+});
+
+test("uses a translated error heading with the supplied KPI load error", () => {
+  i18n.addResourceBundle("en", "translation", { "Couldn't load KPIs": "Translated KPI load failure" }, true, true);
+  renderPage({ error: "Service unavailable" });
+  expect(screen.getByText("Translated KPI load failure")).toBeInTheDocument();
+  expect(screen.getByText("Service unavailable")).toBeInTheDocument();
+});
+
+test("explains when KPI updates are due for the selected cadence", async () => {
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(screen.getByRole("button", { name: "New KPI" }));
+  expect(screen.getByText("A new KPI update will be due on the first day of each month.")).toBeInTheDocument();
+
+  const cadence = within(await findByTestId("cadence")).getByRole("combobox");
+  await user.click(cadence);
+  await user.click(screen.getByText("Weekly"));
+
+  expect(screen.getByText("A new KPI update will be due every Monday.")).toBeInTheDocument();
+  expect(screen.queryByText("A new KPI update will be due on the first day of each month.")).not.toBeInTheDocument();
+});
 
 // This codebase tags elements with `data-test-id` (not the default
 // `data-testid`), so we resolve them via the attribute selector, polling until
@@ -36,6 +92,7 @@ const kpisLink = `/spaces/${mockSpace.id}/kpis`;
 // the other space tools rather than an in-page tab bar.
 function pageProps(overrides: Partial<SpaceKpisPageNS.Props> = {}): SpaceKpisPageNS.Props {
   return {
+    formattedTimePreferences: defaultFormattedTimePreferences,
     space: mockSpace,
     navigation: [{ to: `/spaces/${mockSpace.id}`, label: mockSpace.name }],
     kpisLink,
@@ -47,10 +104,12 @@ function pageProps(overrides: Partial<SpaceKpisPageNS.Props> = {}): SpaceKpisPag
     onDescriptionChange: async () => true,
     onDeleteKpi: async () => ({ success: true }),
     onRecordEntry: async () => ({ success: true }),
+    onEditEntry: async () => ({ success: true }),
+    onDeleteEntry: async () => ({ success: true }),
     onAddAnnotation: async () => ({ success: true }),
     onEditAnnotation: async () => ({ success: true }),
     onDeleteAnnotation: async () => ({ success: true }),
-    richTextHandlers: createMockRichEditorHandlers(),
+    richTextHandlers: createMockRichTextHandlers(),
     ...overrides,
   };
 }
@@ -206,6 +265,28 @@ describe("SpaceKpisPage layout", () => {
 
     expect(within(value).getByText(formatValue(latest.value, target.unit))).toBeInTheDocument();
     expect(value).toHaveTextContent(formatShortDate(latest.recordedAt));
+  });
+
+  // Logging an update is what the chart is for, so the action sits on the chart
+  // as well as in the page header.
+  test("logs an update from the chart's own action", async () => {
+    const user = userEvent.setup();
+    const target = mockKpis[0]!;
+    const { container } = renderPage({ selectedKpi: target });
+    const history = container.querySelector<HTMLElement>('[data-test-id="kpi-history"]')!;
+
+    await user.click(history.querySelector('[data-test-id="chart-log-update"]')!);
+
+    expect(await findByTestId("log-update-modal")).toBeInTheDocument();
+  });
+
+  test("does not offer the chart's actions to read-only viewers", () => {
+    const target = mockKpis[0]!;
+    const { container } = renderPage({ selectedKpi: target, canManage: false });
+    const history = container.querySelector<HTMLElement>('[data-test-id="kpi-history"]')!;
+
+    expect(history.querySelector('[data-test-id="chart-log-update"]')).not.toBeInTheDocument();
+    expect(history.querySelector('[data-test-id="add-kpi-annotation"]')).not.toBeInTheDocument();
   });
 
   // The value alone doesn't say whether the KPI is moving, so it carries the
@@ -369,7 +450,7 @@ describe("SpaceKpisPage list latest value", () => {
       champion: null,
       insertedAt: new Date(),
       link: `${kpisLink}/kpi-throughput`,
-      latestEntry: { id: "e1", value: 123, recordedAt: new Date(), recordedBy: null, commentsCount: 0 },
+      latestEntry: { id: "e1", value: 123, recordedAt: new Date(), recordedBy: null, commentsCount: 0, edits: [] },
       entries: [],
       annotations: [],
     };
@@ -501,6 +582,79 @@ describe("SpaceKpisPage edit & delete", () => {
 // creating a KPI, and logging a single entry (value + period) that refreshes
 // the detail chart.
 describe("SpaceKpisPage create & log", () => {
+  const currentUser: SpaceKpisPageNS.Person = {
+    id: "signed-in-person",
+    fullName: "Morgan Chen",
+    title: "Growth Lead",
+    avatarUrl: null,
+  };
+  const candidates: SpaceKpisPageNS.Person[] = [
+    { id: "zoe", fullName: "Zoe Chen", title: "Growth Analyst", avatarUrl: null },
+    { id: "alex", fullName: "Alex Chen", avatarUrl: null },
+  ];
+
+  async function openChampionPicker(overrides: Partial<SpaceKpisPageNS.Props>) {
+    const user = userEvent.setup();
+    renderPage(overrides);
+    await user.click(await findByTestId("new-kpi"));
+    const championField = await findByTestId("championid");
+    const input = within(championField).getByRole("combobox");
+    await user.click(input);
+    await findByTestId("person-option-nobody");
+    return { user, input };
+  }
+
+  function championOptionIds() {
+    return Array.from(document.querySelectorAll('[data-test-id^="person-option"]'), (option) =>
+      option.getAttribute("data-test-id"),
+    );
+  }
+
+  function expectedChampionOptionIds(people: SpaceKpisPageNS.Person[]) {
+    return [...people.map((person) => createTestId("person-option", person.fullName)), "person-option-nobody"];
+  }
+
+  test.each([false, true])("offers the current user first exactly once (included in search: %s)", async (included) => {
+    const championSearch = jest.fn().mockResolvedValue(included ? [...candidates, currentUser] : candidates);
+    const onCreateKpi = jest.fn().mockResolvedValue({ success: true, id: "new" });
+    const { user } = await openChampionPicker({ currentUser, championSearch, onCreateKpi });
+
+    expect(championOptionIds()).toEqual(expectedChampionOptionIds([currentUser, ...candidates]));
+    await user.click(await findByTestId(createTestId("person-option", currentUser.fullName)));
+    fireEvent.change(await findByTestId("name"), { target: { value: "Weekly Sign-ups" } });
+    fireEvent.change(await findByTestId("unit"), { target: { value: "users" } });
+    await user.click(await findByTestId("submit"));
+
+    await waitFor(() =>
+      expect(onCreateKpi).toHaveBeenCalledWith(expect.objectContaining({ championId: currentUser.id })),
+    );
+  });
+
+  test.each([
+    { query: "cHeN", matches: true, matchingCandidates: candidates },
+    { query: "gRoWtH", matches: true, matchingCandidates: candidates.slice(0, 1) },
+    { query: "unrelated", matches: false, matchingCandidates: [] },
+  ])(
+    "only prepends the current user when the search matches their name or title ($query)",
+    async ({ query, matches, matchingCandidates }) => {
+      const championSearch = jest.fn().mockResolvedValueOnce(candidates).mockResolvedValue(matchingCandidates);
+      const { user, input } = await openChampionPicker({ currentUser, championSearch });
+      await user.type(input, query);
+
+      await waitFor(() => expect(championSearch).toHaveBeenLastCalledWith(query));
+      await waitFor(() =>
+        expect(championOptionIds()).toEqual(
+          expectedChampionOptionIds(matches ? [currentUser, ...matchingCandidates] : matchingCandidates),
+        ),
+      );
+    },
+  );
+
+  test("keeps the search order when current-user data is absent", async () => {
+    await openChampionPicker({ currentUser: null, championSearch: async () => candidates });
+    expect(championOptionIds()).toEqual(expectedChampionOptionIds(candidates));
+  });
+
   test("creating a KPI submits the entered fields to onCreateKpi", async () => {
     const user = userEvent.setup();
     const onCreateKpi = jest.fn().mockResolvedValue({ success: true, id: "new" });
@@ -586,6 +740,7 @@ describe("SpaceKpisPage create & log", () => {
           recordedAt: new Date(),
           recordedBy: null,
           commentsCount: 0,
+          edits: [],
         };
         setKpi((current) => ({ ...current, entries: [...current.entries, entry] }));
 
@@ -616,6 +771,34 @@ describe("SpaceKpisPage create & log", () => {
 });
 
 describe("SpaceKpisPage KPI update comments", () => {
+  test("uses singular and plural catalog forms for the update comment accessibility label", () => {
+    const target = mockKpis[0];
+    assertPresent(target, "mock KPI must be present");
+
+    const singularEntry = target.entries[0];
+    const pluralEntry = target.entries[1];
+    assertPresent(singularEntry, "first mock KPI entry must be present");
+    assertPresent(pluralEntry, "second mock KPI entry must be present");
+
+    const singular = { ...singularEntry, commentsCount: 1 };
+    const plural = { ...pluralEntry, commentsCount: 3 };
+
+    renderPage({
+      selectedKpi: { ...target, entries: [singular, plural] },
+      canComment: true,
+      renderEntryComments: () => null,
+    });
+
+    expect(screen.getByRole("button", { name: "1 comment" })).toHaveAttribute(
+      "data-test-id",
+      `entry-comments-toggle-${singular.id}`,
+    );
+    expect(screen.getByRole("button", { name: "3 comments" })).toHaveAttribute(
+      "data-test-id",
+      `entry-comments-toggle-${plural.id}`,
+    );
+  });
+
   test("opens comments on a recorded update in a slide-in", async () => {
     const user = userEvent.setup();
     const target = mockKpis[0]!;
@@ -704,5 +887,66 @@ describe("SpaceKpisPage annotations", () => {
 
     const modal = await findByTestId("kpi-annotation-modal");
     expect(modal).toHaveTextContent("Edit annotation");
+  });
+});
+
+describe("SpaceKpisPage edit logged updates", () => {
+  test("editors can open a recorded update and submit a corrected value", async () => {
+    const user = userEvent.setup();
+    const onEditEntry = jest.fn().mockResolvedValue({ success: true });
+    const target = mockKpis[0]!;
+    const entry = target.entries[target.entries.length - 1]!;
+
+    renderPage({ selectedKpi: target, onEditEntry });
+
+    await user.click(await findByTestId(`entry-menu-${entry.id}`));
+    await user.click(await findByTestId(`edit-entry-${entry.id}`));
+    await findByTestId("edit-entry-modal");
+
+    fireEvent.change(await findByTestId("value"), { target: { value: "1500000" } });
+    await user.click(await findByTestId("submit"));
+
+    await waitFor(() =>
+      expect(onEditEntry).toHaveBeenCalledWith(expect.objectContaining({ entryId: entry.id, value: 1500000 })),
+    );
+  });
+
+  test("an edited update shows the previous value when Edited is opened", async () => {
+    const user = userEvent.setup();
+    const target = mockKpis[0]!;
+    const entry = target.entries[target.entries.length - 1]!;
+
+    renderPage({ selectedKpi: target });
+
+    await user.click(await findByTestId(`entry-edited-${entry.id}`));
+
+    const history = await findByTestId(`entry-edit-history-${entry.id}`);
+    expect(history).toHaveTextContent("1.3M USD");
+  });
+
+  test("read-only viewers cannot edit a recorded update", () => {
+    const target = mockKpis[0]!;
+    const entry = target.entries[target.entries.length - 1]!;
+    const { container } = renderPage({ selectedKpi: target, canManage: false });
+
+    expect(container.querySelector(`[data-test-id="entry-menu-${entry.id}"]`)).not.toBeInTheDocument();
+    expect(container.querySelector(`[data-test-id="entry-edited-${entry.id}"]`)).toBeInTheDocument();
+  });
+
+  test("editors can confirm deleting a recorded update", async () => {
+    const user = userEvent.setup();
+    const onDeleteEntry = jest.fn().mockResolvedValue({ success: true });
+    const target = mockKpis[0]!;
+    const entry = target.entries[target.entries.length - 1]!;
+
+    renderPage({ selectedKpi: target, onDeleteEntry });
+
+    await user.click(await findByTestId(`entry-menu-${entry.id}`));
+    await user.click(await findByTestId(`delete-entry-${entry.id}`));
+
+    const dialog = await findByTestId("delete-entry-dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete update" }));
+
+    await waitFor(() => expect(onDeleteEntry).toHaveBeenCalledWith(entry.id));
   });
 });

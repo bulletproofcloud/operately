@@ -18,9 +18,17 @@ defmodule Operately.Support.Features.ProductReleaseAnnouncementsSteps do
   }
 
   step :setup, ctx do
+    Cache.clear()
+    on_exit(fn -> Cache.clear() end)
+
     ctx
     |> Factory.setup()
+    |> set_account_creation(~N[2026-07-01 00:00:00])
     |> Factory.log_in_person(:creator)
+  end
+
+  step :given_an_account_created_after_the_existing_release, ctx do
+    set_account_creation(ctx, ~N[2026-07-20 00:00:00])
   end
 
   step :given_a_cached_release, ctx do
@@ -39,6 +47,12 @@ defmodule Operately.Support.Features.ProductReleaseAnnouncementsSteps do
     |> UI.assert_has(testid: "company-home")
   end
 
+  step :reload_company_home, ctx do
+    ctx
+    |> UI.visit(Paths.home_path(ctx.company) <> "?reloaded=1")
+    |> UI.assert_has(testid: "company-home")
+  end
+
   step :assert_toast_visible, ctx do
     ctx
     |> UI.wait_until_testid(testid: "product-release-toast")
@@ -54,12 +68,24 @@ defmodule Operately.Support.Features.ProductReleaseAnnouncementsSteps do
   end
 
   step :refute_toast_visible, ctx do
-    UI.refute_has(ctx, testid: "product-release-toast")
+    ctx
+    |> UI.assert_has(testid: "update-available-badge")
+    |> UI.refute_has(testid: "product-release-toast")
   end
 
   step :dismiss_toast, ctx do
     ctx
     |> UI.wait_until_testid(testid: "product-release-toast-dismiss")
     |> UI.click(testid: "product-release-toast-dismiss")
+    |> UI.refute_has(testid: "product-release-toast")
+  end
+
+  defp set_account_creation(ctx, created_at) do
+    Operately.People.Account
+    |> Operately.Repo.get!(ctx.creator.account_id)
+    |> Ecto.Changeset.change(inserted_at: created_at)
+    |> Operately.Repo.update!()
+
+    ctx
   end
 end

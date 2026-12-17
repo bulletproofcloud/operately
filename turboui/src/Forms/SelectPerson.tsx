@@ -1,5 +1,11 @@
+import { useSelectLocalization } from "../SelectLocalization";
+import { Trans } from "../Translate";
+import { useEmbedding, portalPosition } from "../Embedding";
 import * as React from "react";
 import AsyncSelect from "react-select/async";
+import type { StylesConfig } from "react-select";
+import { useTranslation } from "react-i18next";
+import { translationText } from "../i18n";
 
 import { Avatar } from "../Avatar";
 import { createTestId } from "../TestableElement";
@@ -30,6 +36,7 @@ export function SelectPerson(props: SelectPersonProps) {
 }
 
 function SelectPersonInput(props: SelectPersonProps) {
+  const { t } = useTranslation();
   const { field, searchFn, exclude } = props;
   const { required } = { ...DEFAULT_VALIDATION_PROPS, ...props };
 
@@ -53,12 +60,12 @@ function SelectPersonInput(props: SelectPersonProps) {
   useValidation(field, validatePresence(required));
 
   return (
-    <div className="flex-1" data-test-id={createTestId(field)}>
+    <div className="min-w-0 flex-1" data-test-id={createTestId(field)}>
       <PersonSearch
         autoFocus={props.autoFocus}
         inputId={createTestId(field)}
         onChange={onChange}
-        placeholder="Search for person..."
+        placeholder={translationText(t("Search for person..."))}
         defaultValue={props.default || undefined}
         loader={searchFn}
         error={!!error}
@@ -98,6 +105,8 @@ interface PersonSearchProps {
 }
 
 function PersonSearch(props: PersonSearchProps) {
+  const localization = useSelectLocalization<Option>();
+  const embedding = useEmbedding();
   if (props.allowEmptySelection && !props.emptySelectionLabel) {
     throw new Error("emptySelectionLabel is required when allowEmptySelection is true");
   }
@@ -107,6 +116,9 @@ function PersonSearch(props: PersonSearchProps) {
 
   return (
     <AsyncSelect
+      {...localization}
+      getOptionLabel={(option) => option.person?.fullName ?? props.emptySelectionLabel ?? ""}
+      formatOptionLabel={(option) => option.label}
       unstyled
       autoFocus={props.autoFocus}
       placeholder={props.placeholder}
@@ -118,12 +130,13 @@ function PersonSearch(props: PersonSearchProps) {
       cacheOptions={false}
       filterOption={props.filterOption || (() => true)}
       classNames={asyncSelectClassNames(!!props.error)}
-      styles={asyncSelectStyles(!!props.portalMenu)}
+      styles={asyncSelectStyles(!!props.portalMenu, embedding?.portalContainer)}
+      menuPosition={embedding ? "fixed" : undefined}
       // When `portalMenu` is set, render the menu in a body-level portal so it
       // floats above (and is not clipped by) overflow/scroll boundaries of
       // ancestors such as the Modal's `overflow-auto` container.
       menuPortalTarget={
-        props.portalMenu && typeof document !== "undefined" ? document.body : undefined
+        props.portalMenu && typeof document !== "undefined" ? (embedding?.portalContainer ?? document.body) : undefined
       }
       menuPlacement={props.portalMenu ? "auto" : undefined}
     />
@@ -174,17 +187,28 @@ function personAsOption(person: SelectPersonPerson, showTitle = false): Option {
 
 function PersonLabel({ person, showTitle }: { person: SelectPersonPerson; showTitle: boolean }) {
   return (
-    <div className="flex items-center gap-2" data-test-id={createTestId("person-option", person.fullName)}>
+    <div className="flex min-w-0 items-center gap-2" data-test-id={createTestId("person-option", person.fullName)}>
       <Avatar person={person} size="tiny" />
-      {person.fullName}
-      {showTitle && person.title ? <>&middot; {person.title}</> : null}
+      <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+        {person.fullName}
+        {showTitle && person.title ? <Trans i18nKey="· {{title}}" values={{ title: person.title }} /> : null}
+      </span>
     </div>
   );
 }
 
-function asyncSelectStyles(portalMenu: boolean) {
+function asyncSelectStyles(portalMenu: boolean, container?: HTMLElement): StylesConfig<Option, false> {
   return {
-    input: (provided: Record<string, unknown>) => ({
+    valueContainer: (provided) => ({ ...provided, minWidth: 0 }),
+    singleValue: (provided) => ({
+      ...provided,
+      whiteSpace: "normal",
+      overflowWrap: "anywhere",
+      overflow: "visible",
+      textOverflow: "clip",
+    }),
+    option: (provided) => ({ ...provided, whiteSpace: "normal", overflowWrap: "anywhere" }),
+    input: (provided) => ({
       ...provided,
       "input:focus": {
         boxShadow: "none",
@@ -196,6 +220,16 @@ function asyncSelectStyles(portalMenu: boolean) {
           // (z-50) to remain visible above the dialog and its backdrop.
           menuPortal: (provided: Record<string, unknown>) => ({
             ...provided,
+            ...(container
+              ? portalPosition(
+                  {
+                    left: Number(provided.left),
+                    top: Number(provided.top),
+                    width: Number(provided.width),
+                  },
+                  container,
+                )
+              : {}),
             zIndex: 60,
           }),
         }

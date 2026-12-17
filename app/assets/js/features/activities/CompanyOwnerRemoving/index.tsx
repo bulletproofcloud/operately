@@ -4,7 +4,10 @@ import type { Activity } from "@/models/activities";
 import type { ActivityHandler } from "../interfaces";
 
 import { firstName } from "@/models/people";
-import { feedTitle } from "../feedItemLinks";
+import React from "react";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { activityAuthorName } from "../feedItemLinks";
 
 const CompanyOwnerRemoving: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
@@ -28,9 +31,18 @@ const CompanyOwnerRemoving: ActivityHandler = {
   },
 
   FeedItemTitle({ activity }: { activity: Activity; page: any }) {
-    const name = firstName(content(activity).person!);
+    const person = content(activity).person;
 
-    return feedTitle(activity, `removed ${name} as an account owner`);
+    if (person) {
+      return (
+        <Trans
+          i18nKey="{{author}} removed {{personName}} as an account owner"
+          values={{ author: activityAuthorName(activity), personName: firstName(person) }}
+        />
+      );
+    }
+
+    return <Trans i18nKey="{{author}} removed an account owner" values={{ author: activityAuthorName(activity) }} />;
   },
 
   FeedItemContent(_props: { activity: Activity; page: any }) {
@@ -50,7 +62,7 @@ const CompanyOwnerRemoving: ActivityHandler = {
   },
 
   NotificationTitle(_activity: { activity: Activity }) {
-    return "Revoked your account owner status";
+    return i18n.t("Revoked your account owner status");
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {

@@ -33,16 +33,30 @@ config :operately, :beacon_enabled, System.get_env("OPERATELY_BEACON_ENABLED", "
 config :operately, :beacon_collector_enabled, System.get_env("OPERATELY_BEACON_COLLECTOR_ENABLED", "false") == "true"
 config :operately, :posthog_api_key, System.get_env("POSTHOG_API_KEY")
 
-# Sentry configuration for backend error reporting
-# SENTRY_DSN - DSN URL for streaming backend errors (including background jobs) to Sentry
-if System.get_env("SENTRY_DSN") do
+# Reuse the beacon project's key; installations without one remain disabled by default.
+posthog_api_key = System.get_env("POSTHOG_API_KEY")
+analytics_enabled_by_default = String.trim(posthog_api_key || "") != ""
+analytics_cookie_domain = if System.get_env("OPERATELY_HOST") == "app.operately.com", do: ".operately.com"
+
+config :operately, :conversion_analytics,
+  enabled: System.get_env("OPERATELY_ANALYTICS_ENABLED", to_string(analytics_enabled_by_default)) == "true",
+  token: System.get_env("OPERATELY_ANALYTICS_TOKEN", posthog_api_key),
+  host: System.get_env("OPERATELY_ANALYTICS_HOST", "https://us.i.posthog.com"),
+  cookie_domain: System.get_env("OPERATELY_ANALYTICS_COOKIE_DOMAIN", analytics_cookie_domain)
+
+# Backend Sentry uses the same DSN as the frontend (OPERATELY_JS_SENTRY_*).
+dsn = Operately.Sentry.configured_dsn()
+
+if dsn do
+  env = config_env()
+
   config :sentry,
-    dsn: System.get_env("SENTRY_DSN"),
-    environment_name: Mix.env(),
+    dsn: dsn,
+    environment_name: env,
     enable_source_code_context: true,
     root_source_code_paths: [File.cwd!()],
     tags: %{
-      env: "#{Mix.env()}"
+      env: "#{env}"
     },
     included_environments: [:dev, :prod]
 end
@@ -132,7 +146,7 @@ if config_env() == :prod do
   repo_config = [
     # ssl: true,
     url: database_url,
-    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "20"),
     socket_options: maybe_ipv6
   ]
 
@@ -160,6 +174,11 @@ if config_env() == :prod do
   port = String.to_integer(System.get_env("PORT") || "4000")
   scheme = System.get_env("OPERATELY_URL_SCHEME") || "https"
 
+  # The public URL can differ from the internal listener behind Docker or a proxy.
+  default_url_port = if scheme == "https", do: "443", else: "80"
+
+  url_port = String.to_integer(System.get_env("OPERATELY_URL_PORT", default_url_port))
+
   if host == nil do
     raise """
     environment variable OPERATELY_HOST is missing.
@@ -167,7 +186,7 @@ if config_env() == :prod do
   end
 
   config :operately, OperatelyWeb.Endpoint,
-    url: [host: host, port: 443, scheme: scheme],
+    url: [host: host, port: url_port, scheme: scheme],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.

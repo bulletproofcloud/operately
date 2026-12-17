@@ -1,4 +1,8 @@
+export { EmbeddingProvider } from "./Embedding";
+export type { EmbeddingEnvironment } from "./Embedding";
 export * from "./TestableElement";
+export { default as i18n } from "./i18n";
+export { i18nOptions } from "./i18nOptions";
 
 export { AccessLevelSummary } from "./AccessLevelSummary";
 export type { AccessLevelSummaryProps } from "./AccessLevelSummary";
@@ -6,14 +10,19 @@ export { AssigneesField } from "./AssigneesField";
 export * from "./Avatar";
 export * from "./AuthProviderButton";
 export * from "./Button";
+export { UnstyledButton } from "./Button/UnstalyedButton";
 export * from "./BorderedRow";
-export * from "./Chronometer";
 export * from "./CheckInHeader";
 export * from "./CommentSection";
 export * from "./Circle";
 export * from "./CopyToClipboard";
+export * from "./DocumentPublicSharingModal";
+export * from "./PublicDocumentPage";
 export * from "./ConfirmDialog";
+export * from "./ContentListState";
+export { PageDocsAndFilesTab, type PageDocsAndFiles } from "./DocsAndFiles/PageDocsAndFiles";
 export * from "./FormattedTime";
+export * from "./InfiniteScroll";
 export * as Forms from "./Forms";
 export { ProjectTemplateFields, ProjectTemplateSelection } from "./ProjectTemplateSelection";
 export * from "./BrandIcons";
@@ -21,6 +30,7 @@ export { BulletDot } from "./BulletDot";
 export * from "./ImageWithPlaceholder";
 export * from "./icons";
 export * from "./Link";
+export * from "./ActivityTaskList";
 export * from "./Menu";
 export * from "./NotificationRow";
 export * from "./OptionsMenuItem";
@@ -36,7 +46,6 @@ export * from "./StatusBadge";
 export * from "./SmallStatusIndicator";
 export * from "./SortControl";
 export * from "./TextSeparator";
-export * from "./TimeframeSelector";
 export * from "./Timeline";
 export * from "./ViewToggle";
 export * from "./WorkMap";
@@ -52,6 +61,7 @@ export { AccountApiTokensUsagePage } from "./AccountApiTokensUsagePage";
 export { AccountNotificationSettingsPage } from "./AccountNotificationSettingsPage";
 export { AccountSettingsPage } from "./AccountSettingsPage";
 export { AccountSecurityPage } from "./AccountSecurityPage";
+export { AccountChangeEmailPage } from "./AccountChangeEmailPage";
 export { InfoCallout, WarningCallout } from "./Callouts";
 export { Checkbox } from "./Checkbox";
 export { CommentCountIndicator } from "./CommentCountIndicator";
@@ -67,11 +77,13 @@ export { defaultFormattedTimePreferences } from "./FormattedTime/types";
 export type { FormState } from "./Forms";
 export { useFormContext } from "./Forms";
 export { GlobalSearch } from "./GlobalSearch";
-export { GoalAddPage } from "./GoalAddForm";
+export { GoalAddPage, GoalAddForm } from "./GoalAddForm";
+export { OperatelyLogo } from "./Logo";
 export { GoalPage } from "./GoalPage";
 export { HomePage } from "./HomePage";
 export { LastCheckIn } from "./LastCheckIn";
 export { InviteLinkJoinPage } from "./InviteLinkJoinPage";
+export { JoinSpacePrompt } from "./JoinSpacePrompt";
 export { LobbyPage } from "./LobbyPage";
 export { InviteMemberForm } from "./InviteMemberForm";
 export { InvitePeoplePage } from "./InvitePeoplePage";
@@ -82,6 +94,7 @@ export {
   buildCompanyBillingCancellationFeedback,
   buildCompanyBillingChangeConsequence,
   canCreateCompanyBillingCheckout,
+  compareCompanyBillingPlanDefinitions,
   buildCompanyBillingOverageDescription,
   buildCompanyBillingPlanChangeFeedback,
   buildCompanyBillingReactivationFeedback,
@@ -105,6 +118,7 @@ export {
   isCompanyBillingCheckoutReturnSuccessful,
   isCompanyBillingPaidStatus,
   listCompanyBillingSellableTargets,
+  listCompanyBillingSellablePlanDefinitions,
   normalizeCompanyBillingPlanKey,
   matchesCompanyBillingTarget,
   parseCompanyBillingSearch,
@@ -132,7 +146,6 @@ export { CompanyAdminManagePeoplePage } from "./CompanyAdminManagePeoplePage";
 export { CompanyAdminPage } from "./CompanyAdminPage";
 export { CompanyNavigation } from "./CompanyNavigation";
 export { CompanyExportPage } from "./CompanyExportPage";
-export { MilestoneKanbanPage } from "./MilestoneKanbanPage";
 export { MilestoneList } from "./MilestoneList";
 export type {
   MilestoneListProps,
@@ -162,14 +175,19 @@ export { TemplateDiscussionForm } from "./TemplateDiscussionForm";
 export { ProjectCheckInFormPage } from "./ProjectCheckInFormPage";
 export { NewDocumentPage } from "./NewDocumentPage";
 export { DocumentEditPage } from "./DocumentEditPage";
+export type { DocumentEditPage as DocumentEditPageTypes } from "./DocumentEditPage/types";
 export { DocumentPage } from "./DocumentPage";
+export type { DocumentInlineCommentsProps, InlineCommentTarget } from "./DocumentPage";
 export { DocumentTitle } from "./DocumentTitle";
 export { OngoingDraftActions } from "./OngoingDraftActions";
 export { LinkNewPage } from "./LinkNewPage";
+export type { LinkNewPage as LinkNewPageTypes } from "./LinkNewPage/types";
 export { LinkEditPage } from "./LinkEditPage";
+export type { LinkEditPage as LinkEditPageTypes } from "./LinkEditPage/types";
 export { LinkPage } from "./LinkPage";
 export { FilePage } from "./FilePage";
 export { FileEditPage } from "./FileEditPage";
+export type { FileEditPage as FileEditPageTypes } from "./FileEditPage/types";
 export { ProjectTemplatesPage } from "./ProjectTemplatesPage";
 export * from "./ProjectTemplateLifecycle";
 export { ResourceHubDraftsPage } from "./ResourceHubDraftsPage";
@@ -185,10 +203,12 @@ export { SpaceCard, SpaceCardGrid } from "./SpaceCards";
 export type { SpaceCardProps } from "./SpaceCards";
 export { SpaceField } from "./SpaceField";
 export { SpaceKpisPage } from "./SpaceKpisPage";
-// The types namespace (`SpaceKpisPage.Props`, `.Kpi`, ...) is imported directly
-// from "turboui/SpaceKpisPage/types" to avoid a value/namespace name clash.
+export type { SpaceKpisPage as SpaceKpisPageTypes } from "./SpaceKpisPage/types";
+export { formatValue as formatKpiValue, fromIsoDate as kpiDateFromIso } from "./SpaceKpisPage/utils";
 // KPI summary card for the space home page (see KpiSummaryCard.stories.tsx).
 export { KpiSummaryCard } from "./SpaceKpisPage/KpiSummaryCard";
+export type { ToolAction } from "./SpaceToolsConfigurationPage";
+export { SpaceTaskBoardCard } from "./SpaceTaskBoardCard";
 export { SpaceToolsConfigurationPage } from "./SpaceToolsConfigurationPage";
 export { SpaceTemplatesTool } from "./SpaceTemplatesTool";
 export { SwitchToggle } from "./SwitchToggle";
@@ -210,7 +230,7 @@ export type {
 export { OtherPeopleWithAccess, OtherPeopleWithAccessModal } from "./OtherPeopleWithAccess";
 export type { OtherPeopleWithAccessModalProps, OtherPeopleWithAccessPerson } from "./OtherPeopleWithAccess";
 
-export { showErrorToast, showInfoToast, showSuccessToast, ToasterBar } from "./Toasts";
+export { dismissToast, showErrorToast, showInfoToast, showSuccessToast, ToasterBar, type ToastOptions } from "./Toasts";
 export { Tooltip } from "./Tooltip";
 export { Timeline } from "./Timeline";
 export { Reactions } from "./Reactions";
@@ -220,7 +240,15 @@ export { SpaceKanbanPage } from "./SpaceKanbanPage";
 export { Summary } from "./RichContent";
 export { displayDate, nodeDisplayInsertedAt, withNodeDisplayInsertedAt, type DraftableResource } from "./utils/drafts";
 export { Editor, hasLocalDraft, useEditor } from "./RichEditor";
+export type {
+  InlineCommentRange,
+  InlineCommentSelection,
+  InlineCommentsOptions,
+} from "./RichEditor/extensions/InlineComments";
 export type { RichEditorHandlers } from "./RichEditor/useEditor";
+export type { ResourceSuggestion } from "./RichEditor/extensions/MentionResources";
+export type { RichTextHandlers, CommentTaskItemChangeHandler } from "./RichContent/types";
+export type { TaskListInteraction, TaskItemChange } from "./RichEditor/taskLists";
 export { createRichEditorExtensions } from "./RichEditor/createRichEditorExtensions";
 export { RichContent };
 export { RichContentDiff, DiffLegend, diffRichContent, createRichContentSchema } from "./RichContentDiff";
@@ -265,3 +293,30 @@ export type {
   ScheduleFlowStateWithIso,
   ScheduledPostDateProps,
 } from "./SchedulePosting";
+
+export { ContentListSkeleton, type ContentListSkeletonProps } from "./ContentListSkeleton";
+
+export { Trans } from "./Translate";
+
+export * from "./demos";
+
+export { PeoplePage } from "./PeoplePage";
+export { PeopleOrgChartPage } from "./PeopleOrgChartPage";
+
+export { BillingDangerBanner, type BillingDangerBannerViewModel } from "./BillingDangerBanner";
+export { SiteMessageBanner } from "./SiteMessageBanner";
+
+export { ErrorPage } from "./ErrorPage";
+export { BillingPickCompanyPage } from "./BillingPickCompanyPage";
+export { CompanyPickerPage } from "./CompanyPickerPage";
+
+export { formatDate } from "./utils/formatting";
+
+export { useSelectLocalization } from "./SelectLocalization";
+
+export * from "./CuratedTemplates";
+
+export * from "./SaasAdminAccountActionsMenu";
+
+export { TitleSetupPrompt } from "./TitleSetupPrompt";
+export { SignupCodeResend } from "./SignupCodeResend";

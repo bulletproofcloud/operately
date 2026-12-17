@@ -1,3 +1,5 @@
+import { Trans } from "../Translate";
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { Avatar } from "../Avatar";
@@ -22,14 +24,18 @@ export interface CheckInTitleProps {
 }
 
 export function CheckInTitle({ state, timestamp, formattedTimePreferences }: CheckInTitleProps) {
+  const { t } = useTranslation();
   const postingTime = parseCheckInTimestamp(timestamp);
 
   return (
     <h1 className="flex flex-wrap items-center justify-center gap-2 text-content-accent text-xl sm:text-3xl font-extrabold text-center">
       <span>
-        Check-In for <FormattedTime {...formattedTimePreferences} time={postingTime} format="long-date" />
+        <Trans
+          i18nKey="Check-In for <date/>"
+          components={{ date: <FormattedTime {...formattedTimePreferences} time={postingTime} format="long-date" /> }}
+        />
       </span>
-      {state === "draft" && <StatusBadge status="pending" customLabel="Draft" hideIcon />}
+      {state === "draft" && <StatusBadge status="pending" customLabel={t("Draft")} hideIcon />}
       {state === "scheduled" && <ScheduledPostLabel />}
     </h1>
   );
@@ -42,6 +48,7 @@ export interface CheckInMetadataProps {
   resourceType: CheckInResourceType;
   author?: CheckInAuthor | null;
   acknowledgedBy?: CheckInAcknowledgingPerson | null;
+  showPendingAcknowledgement?: boolean;
   state: CheckInState;
   postedAt: string | Date;
   scheduledAt?: string | Date | null;
@@ -52,11 +59,13 @@ export function CheckInMetadata({
   resourceType,
   author,
   acknowledgedBy,
+  showPendingAcknowledgement = true,
   state,
   postedAt,
   scheduledAt,
   formattedTimePreferences,
 }: CheckInMetadataProps) {
+  const { t } = useTranslation();
   const containerClass =
     resourceType === "goal"
       ? "flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 mt-1 font-medium text-sm sm:text-base"
@@ -81,9 +90,19 @@ export function CheckInMetadata({
           <MetadataItem showSeparator={Boolean(author)}>
             <PostedTime time={postedAt} formattedTimePreferences={formattedTimePreferences} />
           </MetadataItem>
-          <MetadataItem>
-            <Acknowledgement acknowledgedBy={acknowledgedBy} />
-          </MetadataItem>
+          {(acknowledgedBy || showPendingAcknowledgement) && (
+            <MetadataItem>
+              <Acknowledgement acknowledgedBy={acknowledgedBy} />
+            </MetadataItem>
+          )}
+          {resourceType === "project" && !acknowledgedBy && !showPendingAcknowledgement && (
+            <p
+              className="w-full mt-1 text-center text-sm text-content-subtle"
+              data-test-id="check-in-reviewer-guidance"
+            >
+              {t("Assign a reviewer on the project page to get feedback on check-ins.")}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -91,15 +110,19 @@ export function CheckInMetadata({
 }
 
 function Acknowledgement({ acknowledgedBy }: { acknowledgedBy?: CheckInAcknowledgingPerson | null }) {
+  const { t } = useTranslation();
   if (!acknowledgedBy) {
-    return <span className="flex items-center gap-1">Not yet acknowledged</span>;
+    return <span className="flex items-center gap-1">{t("Not yet acknowledged")}</span>;
   }
 
   return (
     <span className="flex items-center gap-1">
       <IconSquareCheckFilled size={16} className="text-accent-1" />
-      <span className="hidden sm:inline">Acknowledged by</span>
-      <span className="truncate">{acknowledgedBy.fullName}</span>
+      <Trans
+        i18nKey="<label>Acknowledged by</label> <person>{{name}}</person>"
+        values={{ name: acknowledgedBy.fullName }}
+        components={{ label: <span className="hidden sm:inline" />, person: <span className="truncate" /> }}
+      />
     </span>
   );
 }

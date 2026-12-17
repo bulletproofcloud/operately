@@ -5,26 +5,28 @@ defmodule TurboConnect.Plugs.Dispatch do
   resolved request.
   """
 
+  use Gettext, backend: OperatelyWeb.Gettext
   require Logger
   import Plug.Conn
 
   def init(_), do: []
 
   def call(conn, _opts) do
-    res = conn.assigns.turbo_req_handler.call(conn, conn.assigns.turbo_inputs)
+    inputs = conn.assigns.turbo_api.prepare_inputs(conn, conn.assigns.turbo_inputs)
+    res = conn.assigns.turbo_req_handler.call(conn, inputs)
 
     case res do
       {:ok, result} ->
-        ok(conn, result)
+        ok(conn, conn.assigns.turbo_api.prepare_response(conn, result))
 
       {:error, :not_found} ->
-        not_found(conn, "The requested resource was not found")
+        not_found(conn, gettext("The requested resource was not found"))
 
       {:error, :not_found, message} ->
         not_found(conn, message)
 
       {:error, :bad_request} ->
-        bad_request(conn, "The request was malformed")
+        bad_request(conn, gettext("The request was malformed"))
 
       {:error, :bad_request, message} ->
         bad_request(conn, message)
@@ -33,40 +35,43 @@ defmodule TurboConnect.Plugs.Dispatch do
         bad_request(conn, message, details)
 
       {:error, :forbidden} ->
-        forbidden(conn, "You don't have permission to perform this action")
+        forbidden(conn, gettext("You don't have permission to perform this action"))
 
       {:error, :forbidden, message} ->
         forbidden(conn, message)
 
       {:error, :unauthorized} ->
-        unauthorized(conn, "Authentication required")
+        unauthorized(conn, gettext("Authentication required"))
 
       {:error, :unauthorized, message} ->
         unauthorized(conn, message)
 
       {:error, :internal_server_error} ->
-        internal_server_error(conn, "An unexpected error occurred")
+        internal_server_error(conn, gettext("An unexpected error occurred"))
 
       {:error, message} ->
-        Logger.error("\n")
         Logger.error("Unexpected result from #{conn.assigns.turbo_req_name}: {:error, #{inspect(message)}}")
-        Logger.error("Did you maybe want to use {:error, :not_found, message} or {:error, :bad_request, message} instead?")
 
-        internal_server_error(conn, "An unexpected error occurred")
+        internal_server_error(conn, gettext("An unexpected error occurred"))
 
       e ->
-        Logger.error("\n")
-        Logger.error("Unexpected return value from #{conn.assigns.turbo_req_name} handler: #{inspect(e)}\n")
+        Logger.error("Unexpected return value from #{conn.assigns.turbo_req_name} handler: #{inspect(e)}")
 
-        internal_server_error(conn, "An unexpected error occurred")
+        internal_server_error(conn, gettext("An unexpected error occurred"))
     end
   rescue
     e ->
-      Logger.error("\nErorr while processing #{conn.assigns.turbo_req_name} \n")
-      Logger.error(Exception.format_banner(:error, e))
-      Logger.error(Exception.format_stacktrace(__STACKTRACE__))
+      # Let the outer database error boundary return 503 instead of the generic 500 below.
+      if OperatelyWeb.DatabaseErrors.queue_timeout?(e) do
+        reraise e, __STACKTRACE__
+      end
 
-      internal_server_error(conn, "An unexpected error occurred")
+      Logger.error(Exception.format(:error, e, __STACKTRACE__),
+        crash_reason: {e, __STACKTRACE__},
+        sentry: [tags: %{error_code: "internal_server_error"}, extra: %{endpoint: conn.request_path}]
+      )
+
+      internal_server_error(conn, gettext("An unexpected error occurred"))
   end
 
   defp ok(conn, result) do

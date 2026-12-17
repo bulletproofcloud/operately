@@ -1,4 +1,6 @@
 defmodule OperatelyEmail.RichTextExcerpt do
+  use Gettext, backend: OperatelyWeb.Gettext
+
   @default_limit 120
   @default_suffix "..."
 
@@ -52,6 +54,16 @@ defmodule OperatelyEmail.RichTextExcerpt do
   end
 
   defp parse_content(_), do: nil
+
+  defp shorten_node(%{"type" => "table"} = table, count, limit, suffix) do
+    text = table |> Operately.RichContent.Table.to_plain_text(file_label: gettext("File")) |> String.replace("\n", " / ")
+    paragraph = %{"type" => "paragraph", "content" => [%{"type" => "text", "text" => text}]}
+    shorten_node(paragraph, count, limit, suffix)
+  end
+
+  defp shorten_node(%{type: "table"} = table, count, limit, suffix) do
+    table |> Jason.encode!() |> Jason.decode!() |> shorten_node(count, limit, suffix)
+  end
 
   defp shorten_node(node, count, limit, suffix) when is_map(node) do
     {node, count} = maybe_shorten_text(node, count, limit, suffix)

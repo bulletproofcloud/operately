@@ -8,13 +8,16 @@ import { mockEmptyTasks, mockMilestones, mockTasks } from "../TaskBoard/tests/mo
 import * as TaskBoardTypes from "../TaskBoard/types";
 import { genPeople } from "../utils/storybook/genPeople";
 import { useMockMilestoneOrdering } from "../utils/storybook/milestones";
-import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
+import { createMockRichTextHandlers } from "../utils/storybook/richEditor";
 import { defaultFormattedTimePreferences } from "../utils/storybook/formattedTime";
 import { asRichText, asRichTextWithList } from "../utils/storybook/richContent";
 import { spaceSearchFn } from "../utils/storybook/spaceSearchFn";
 import { useMockTaskBoardActions } from "../utils/storybook/tasks";
 import { ProjectPage } from "./index";
-import { ProjectPageWithDocsAndFilesStory, type ProjectPageWithDocsAndFilesStoryData } from "./ProjectPageWithDocsAndFilesStory";
+import {
+  ProjectPageWithDocsAndFilesStory,
+  type ProjectPageWithDocsAndFilesStoryData,
+} from "./ProjectPageWithDocsAndFilesStory";
 import { useMockSubscriptions } from "../utils/storybook/subscriptions";
 import { usePersonFieldSearch } from "../utils/storybook/usePersonFieldSearch";
 import { generatePermissions } from "../utils/storybook/permissions";
@@ -242,7 +245,6 @@ const workMapsRolloutDescription = asRichTextWithList(
   ],
 );
 
-
 const docsAndFilesStoryData: ProjectPageWithDocsAndFilesStoryData = {
   currentViewer,
   defaultSpace,
@@ -256,7 +258,7 @@ const docsAndFilesStoryData: ProjectPageWithDocsAndFilesStoryData = {
 };
 
 export const Default: Story = {
-  render: () => {
+  render: (args) => {
     const championSearch = usePersonFieldSearch(people);
     const reviewerSearch = usePersonFieldSearch(people);
     const [tasks, setTasks] = useState([...mockTasks("project")]);
@@ -359,7 +361,6 @@ export const Default: Story = {
         closeLink="#"
         reopenLink="#"
         pauseLink="#"
-        showMilestoneKanbanLink={true}
         project={{ id: "project-1", name: "Mobile App Redesign" }}
         childrenCount={{
           tasksCount: tasks.length,
@@ -403,8 +404,13 @@ export const Default: Story = {
         onTaskDescriptionChange={taskActions.onTaskDescriptionChange}
         getTaskPageProps={taskActions.getTaskPageProps}
         onMilestoneUpdate={handleMilestoneUpdate}
+        onMilestoneComplete={async (id) => {
+          setMilestones((current) =>
+            current.map((milestone) => (milestone.id === id ? { ...milestone, status: "done" } : milestone)),
+          );
+        }}
         onMilestoneReorder={reorderMilestones}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={filters}
         onFiltersChange={setFilters}
@@ -426,7 +432,6 @@ export const Default: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -437,6 +442,7 @@ export const Default: Story = {
         discussions={mockDiscussions}
         onProjectDelete={() => {}}
         subscriptions={subscriptions}
+        {...args}
       />
     );
   },
@@ -534,7 +540,7 @@ export const OverdueCheckIn: Story = {
         onMilestoneCreate={() => {}}
         onMilestoneUpdate={() => {}}
         onMilestoneReorder={async () => {}}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={filters}
         onFiltersChange={setFilters}
@@ -554,7 +560,6 @@ export const OverdueCheckIn: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -643,7 +648,7 @@ export const ReadOnly: Story = {
         onTaskDelete={taskActions.onTaskDelete}
         onTaskDescriptionChange={taskActions.onTaskDescriptionChange}
         getTaskPageProps={taskActions.getTaskPageProps}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={[]}
         onFiltersChange={() => {}}
@@ -665,7 +670,6 @@ export const ReadOnly: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -766,7 +770,7 @@ export const EmptyTasks: Story = {
         onTaskDelete={taskActions.onTaskDelete}
         onTaskDescriptionChange={taskActions.onTaskDescriptionChange}
         getTaskPageProps={taskActions.getTaskPageProps}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={filters}
         onFiltersChange={setFilters}
@@ -788,7 +792,6 @@ export const EmptyTasks: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -888,7 +891,7 @@ export const EmptyProject: Story = {
         onTaskDelete={taskActions.onTaskDelete}
         onTaskDescriptionChange={taskActions.onTaskDescriptionChange}
         getTaskPageProps={taskActions.getTaskPageProps}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={[]}
         onFiltersChange={() => {}}
@@ -910,7 +913,6 @@ export const EmptyProject: Story = {
         contributors={[]}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -993,7 +995,7 @@ export const EmptyProjectReadOnly: Story = {
         onTaskDelete={taskActions.onTaskDelete}
         onTaskDescriptionChange={taskActions.onTaskDescriptionChange}
         getTaskPageProps={taskActions.getTaskPageProps}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={[]}
         onFiltersChange={() => {}}
@@ -1011,7 +1013,6 @@ export const EmptyProjectReadOnly: Story = {
         contributors={[]}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -1134,7 +1135,7 @@ export const PausedProject: Story = {
         getTaskPageProps={taskActions.getTaskPageProps}
         onMilestoneUpdate={handleMilestoneUpdate}
         onMilestoneReorder={async () => {}}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={filters}
         onFiltersChange={setFilters}
@@ -1156,7 +1157,6 @@ export const PausedProject: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -1260,7 +1260,7 @@ export const ClosedProject: Story = {
         onSaveCustomStatuses={() => {}}
         tasksView="list"
         onTasksViewChange={() => {}}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         parentGoal={parentGoal}
         setParentGoal={() => {}}
@@ -1272,7 +1272,6 @@ export const ClosedProject: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         championSearch={championSearch}
         reviewerSearch={reviewerSearch}
@@ -1382,7 +1381,6 @@ export const ProjectWithoutSpace: Story = {
         closeLink="#"
         reopenLink="#"
         pauseLink="#"
-        showMilestoneKanbanLink={true}
         project={{ id: "project-no-space", name: "Project Without Space" }}
         childrenCount={{
           tasksCount: tasks.length,
@@ -1422,7 +1420,7 @@ export const ProjectWithoutSpace: Story = {
         getTaskPageProps={taskActions.getTaskPageProps}
         onMilestoneUpdate={handleMilestoneUpdate}
         onMilestoneReorder={reorderMilestones}
-        richTextHandlers={createMockRichEditorHandlers()}
+        richTextHandlers={createMockRichTextHandlers()}
         formattedTimePreferences={defaultFormattedTimePreferences}
         filters={filters}
         onFiltersChange={setFilters}
@@ -1444,7 +1442,6 @@ export const ProjectWithoutSpace: Story = {
         contributors={mockContributors}
         accessLevels={defaultProjectAccessLevels}
         setAccessLevels={() => undefined}
-
         otherPeopleWithAccess={{ people: [], loading: false, onRequestLoad: () => undefined }}
         newCheckInLink="#"
         checkIns={mockCheckIns}

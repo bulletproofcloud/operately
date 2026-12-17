@@ -1,21 +1,24 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import { assertPresent } from "@/utils/assertions";
 import { useLoadedData, useRefresh } from "./loader";
 
 import { ResourceHubFolderPage } from "turboui";
 import {
-  folders,
   useAddFileWidgetProps,
   useNewFileModalsContextValue,
   useResourceHubNodesListProps,
+  useCreateFolder,
+  useRenameFolder,
 } from "@/models/resourceHubs";
 import { buildFolderPageNavigation } from "./navigation";
 import { usePaths } from "@/routes/paths";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
 
 export function Page() {
-  const { folder, nodes } = useLoadedData();
+  const { t } = useTranslation();
+  const { folder, nodes, draftNodes } = useLoadedData();
   const refresh = useRefresh();
   const paths = usePaths();
   const formattedTimePreferences = useFormattedTimePreferences();
@@ -32,13 +35,21 @@ export function Page() {
     folder,
     onUploaded: refresh,
   });
-  const [createFolder] = folders.useCreate();
-  const [renameFolder] = folders.useRename();
+  const mutationScope = {
+    spaceId: folder.resourceHub.space?.id,
+    resourceHubId: folder.resourceHub.id,
+    parentFolderId: folder.parentFolderId,
+  };
+
+  const { mutateAsync: createFolder } = useCreateFolder(mutationScope);
+  const { mutateAsync: renameFolder } = useRenameFolder(mutationScope);
   const nodesListProps = useResourceHubNodesListProps({ folder, nodes, type: "folder", refetch: refresh });
+
   const props: ResourceHubFolderPage.Props = {
-    title: folder.name || "Folder",
+    title: folder.name || t("Folder"),
     navigation: buildFolderPageNavigation(folder, paths),
     folder,
+    drafts: { nodes: draftNodes, draftsPath: paths.resourceHubDraftsPath(folder.resourceHub.id) },
     renameFolder: {
       onRename: async (id, name) => {
         await renameFolder({ folderId: id, newName: name });
@@ -49,7 +60,7 @@ export function Page() {
     addFileWidgetProps,
     nodesListProps,
     addFolderModalProps: {
-      resourceHubId: folder.resourceHub.id!,
+      resourceHubId: folder.resourceHub.id,
       folderId: folder.id,
       onCreated: refresh,
       onCreateFolder: async (args) => {

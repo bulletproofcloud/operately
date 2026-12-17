@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { Trans } from "../../Translate";
 import React, { useMemo } from "react";
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
 
@@ -13,8 +15,11 @@ import type { BoardLocation } from "../../utils/PragmaticDragAndDrop";
 import classNames from "../../utils/classnames";
 import { useTaskKeyboardNavigation } from "../hooks/useTaskKeyboardNavigation";
 import { TaskDisplayMenu } from "../components/TaskDisplayMenu";
+import { useBoardColumnColorMode } from "../hooks/useBoardColumnColorMode";
 
 interface Props {
+  fillHeight?: boolean;
+  archiveView?: KanbanToolbarContext["archiveView"];
   milestone: TaskBoard.Milestone | null;
   columns: Record<KanbanStatus, TaskBoard.Task[]>;
   draggedItemId: string | null;
@@ -33,11 +38,14 @@ interface Props {
   isTaskSlideInOpen: boolean;
   canEdit: boolean;
   canManageStatuses?: boolean;
+  renderHeader?: (actions: React.ReactNode) => React.ReactNode;
   toolbarLeading?: React.ReactNode;
   toolbarActions?: React.ReactNode | ((context: KanbanToolbarContext) => React.ReactNode);
 }
 
 export function Kanban({
+  fillHeight = false,
+  archiveView,
   milestone,
   columns,
   draggedItemId,
@@ -58,7 +66,9 @@ export function Kanban({
   canManageStatuses = false,
   toolbarLeading,
   toolbarActions,
+  renderHeader,
 }: Props) {
+  const { t } = useTranslation();
   const testId = useMemo(
     () => (milestone ? createTestId("milestone", milestone.id) : "kanban-no-milestone"),
     [milestone],
@@ -74,18 +84,17 @@ export function Kanban({
   });
 
   const unknownStatus = statuses.find((status) => status.value === "unknown-status");
+  const [colorMode, setColorMode] = useBoardColumnColorMode();
+  const columnColors = { value: colorMode, onChange: setColorMode };
   const regularStatuses = statuses.filter((status) => status.value !== "unknown-status");
   const closedStatuses = regularStatuses.filter((status) => status.closed);
-  const hasClosedTasks = closedStatuses.some((status) => (columns[status.value] || []).length > 0);
-  const [areClosedStatusesVisible, setAreClosedStatusesVisible] = React.useState(hasClosedTasks);
-
-  React.useEffect(() => {
-    if (hasClosedTasks) setAreClosedStatusesVisible(true);
-  }, [hasClosedTasks]);
+  const [areClosedStatusesVisible, setAreClosedStatusesVisible] = React.useState(true);
 
   const toolbarContext: KanbanToolbarContext = {
+    archiveView,
+    columnColors,
     closedStatuses: {
-      count: closedStatuses.length,
+      count: archiveView?.archived ? 0 : closedStatuses.length,
       visible: areClosedStatusesVisible,
       onVisibilityChange: setAreClosedStatusesVisible,
     },
@@ -93,9 +102,8 @@ export function Kanban({
   const resolvedToolbarActions =
     typeof toolbarActions === "function"
       ? toolbarActions(toolbarContext)
-      : toolbarActions ||
-        (closedStatuses.length > 0 && <TaskDisplayMenu closedStatuses={toolbarContext.closedStatuses} />);
-  const hasBoardToolbar = Boolean(toolbarLeading || resolvedToolbarActions);
+      : toolbarActions || <TaskDisplayMenu {...toolbarContext} />;
+  const hasBoardToolbar = !renderHeader && Boolean(toolbarLeading || resolvedToolbarActions);
 
   const setScrollContainerRefs = React.useCallback(
     (element: HTMLDivElement | null) => {
@@ -120,24 +128,34 @@ export function Kanban({
   };
 
   const renderStatusColumn = (status: StatusSelector.StatusOption, index: number) => (
-    <SortableStatusColumn key={status.value} status={status} index={index} canReorder={canManageStatuses}>
+    <SortableStatusColumn
+      key={status.value}
+      status={status}
+      index={index}
+      canReorder={canManageStatuses}
+      fillHeight={fillHeight}
+    >
       {(dragHandleRef) => (
         <Column
+          fillHeight={fillHeight}
           status={status}
+          colorMode={columnColors.value}
           tasks={columns[status.value] || []}
           draggedItemId={draggedItemId}
           targetLocation={targetLocation}
           placeholderHeight={placeholderHeight}
-          onTaskAssigneeChange={onTaskAssigneeChange}
-          onTaskDueDateChange={onTaskDueDateChange}
-          onTaskDueOffsetDaysChange={onTaskDueOffsetDaysChange}
-          assigneePersonSearch={assigneePersonSearch}
+          onTaskAssigneeChange={canEdit ? onTaskAssigneeChange : undefined}
+          onTaskDueDateChange={canEdit ? onTaskDueDateChange : undefined}
+          onTaskDueOffsetDaysChange={canEdit ? onTaskDueOffsetDaysChange : undefined}
+          assigneePersonSearch={canEdit ? assigneePersonSearch : undefined}
           onCreateTask={onTaskCreate ? (title) => handleTaskCreate(title, status.value) : undefined}
           dragHandleRef={dragHandleRef}
           isStatusDraggable={canManageStatuses}
           allStatuses={statuses}
           canManageStatuses={canManageStatuses}
+          disableDnD={!canEdit}
           canCreateTask={canEdit}
+          canEdit={canEdit}
           onEditStatus={onEditStatus}
           onDeleteStatus={onDeleteStatus}
           onTaskClick={onTaskClick}
@@ -148,66 +166,90 @@ export function Kanban({
   );
 
   return (
-    <section className="bg-surface-base min-h-[80vh]" data-test-id={testId}>
-      {hasBoardToolbar && (
-        <div
-          className={classNames(
-            "mx-4 mt-4 flex min-h-9 flex-wrap items-center gap-3 px-1",
-            toolbarLeading ? "justify-between" : "justify-end",
-          )}
-          data-test-id="kanban-toolbar"
-        >
-          {toolbarLeading}
-
-          <div className="flex items-center gap-1">{resolvedToolbarActions}</div>
-        </div>
-      )}
-
-      <div
-        ref={setScrollContainerRefs}
-        className={classNames(
-          "overflow-x-auto px-3 pb-3",
-          hasBoardToolbar ? "h-[calc(80vh-52px)] pt-3" : "h-[80vh] pt-3",
-        )}
-        {...scopeBind}
+    <>
+      {renderHeader?.(resolvedToolbarActions)}
+      <section
+        className={classNames("bg-surface-base", fillHeight ? "flex flex-col flex-1 min-h-0" : "min-h-[80vh]")}
+        data-test-id={testId}
       >
-        <div className="flex gap-3 min-w-max items-start" data-test-id="kanban-columns">
-          {unknownStatus && (
-            <Column
-              status={unknownStatus}
-              tasks={columns[unknownStatus.value] || []}
-              draggedItemId={draggedItemId}
-              targetLocation={targetLocation}
-              placeholderHeight={placeholderHeight}
-              onTaskAssigneeChange={onTaskAssigneeChange}
-              onTaskDueDateChange={onTaskDueDateChange}
-              onTaskDueOffsetDaysChange={onTaskDueOffsetDaysChange}
-              assigneePersonSearch={assigneePersonSearch}
-              onCreateTask={undefined}
-              dragHandleRef={undefined}
-              isStatusDraggable={false}
-              allStatuses={statuses}
-              canManageStatuses={false}
-              onEditStatus={undefined}
-              onDeleteStatus={undefined}
-              onTaskClick={onTaskClick}
-              canCreateTask={canEdit}
-              selectedTaskId={keyboardSelectedTaskId}
-              hideStatusIcon
-              disableDnD
-            />
+        {hasBoardToolbar && (
+          <div
+            className={classNames(
+              "mx-4 mt-4 flex min-h-9 flex-wrap items-center gap-3 px-1",
+              fillHeight && "shrink-0",
+              toolbarLeading ? "justify-between" : "justify-end",
+            )}
+            data-test-id="kanban-toolbar"
+          >
+            {toolbarLeading}
+
+            <div className="flex items-center gap-1">{resolvedToolbarActions}</div>
+          </div>
+        )}
+
+        <div
+          ref={setScrollContainerRefs}
+          className={classNames(
+            "px-3 pb-3 pt-3",
+            fillHeight
+              ? "flex-1 min-h-0 overflow-auto"
+              : classNames("overflow-x-auto", hasBoardToolbar ? "h-[calc(80vh-52px)]" : "h-[80vh]"),
           )}
+          data-test-id="kanban-scroll-container"
+          {...scopeBind}
+        >
+          {archiveView?.archived && statuses.length === 0 && (
+            <div className="p-8 text-center text-content-dimmed" data-test-id="archive-empty-state">
+              {t("No archived tasks.")}
+            </div>
+          )}
+          <div
+            className={classNames(
+              "flex gap-3 min-w-max",
+              fillHeight && statuses.length > 0 ? "min-h-full items-stretch" : "items-start",
+            )}
+            data-test-id="kanban-columns"
+          >
+            {unknownStatus && (
+              <Column
+                fillHeight={fillHeight}
+                status={unknownStatus}
+                colorMode="none"
+                tasks={columns[unknownStatus.value] || []}
+                draggedItemId={draggedItemId}
+                targetLocation={targetLocation}
+                placeholderHeight={placeholderHeight}
+                onTaskAssigneeChange={canEdit ? onTaskAssigneeChange : undefined}
+                onTaskDueDateChange={canEdit ? onTaskDueDateChange : undefined}
+                onTaskDueOffsetDaysChange={canEdit ? onTaskDueOffsetDaysChange : undefined}
+                assigneePersonSearch={canEdit ? assigneePersonSearch : undefined}
+                onCreateTask={undefined}
+                dragHandleRef={undefined}
+                isStatusDraggable={false}
+                allStatuses={statuses}
+                canManageStatuses={false}
+                onEditStatus={undefined}
+                onDeleteStatus={undefined}
+                onTaskClick={onTaskClick}
+                canCreateTask={canEdit}
+                canEdit={canEdit}
+                selectedTaskId={keyboardSelectedTaskId}
+                hideStatusIcon
+                disableDnD
+              />
+            )}
 
-          {regularStatuses.map((status, index) => {
-            if (status.closed && !areClosedStatusesVisible) return null;
+            {regularStatuses.map((status, index) => {
+              if (status.closed && !areClosedStatusesVisible && !archiveView?.archived) return null;
 
-            return renderStatusColumn(status, index);
-          })}
+              return renderStatusColumn(status, index);
+            })}
 
-          {canManageStatuses && onAddStatusClick && <AddStatusButton onClick={onAddStatusClick} />}
+            {canManageStatuses && onAddStatusClick && <AddStatusButton onClick={onAddStatusClick} />}
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -219,24 +261,24 @@ function AddStatusButton({ onClick }: AddStatusButtonProps) {
   return (
     <button
       type="button"
-      className="flex w-48 flex-shrink-0 items-center gap-2 rounded-lg border border-dashed border-surface-outline px-3 py-3 text-left text-sm font-medium text-content-dimmed transition-colors hover:bg-surface-dimmed hover:text-content-base"
+      className="flex w-48 flex-shrink-0 self-start items-center gap-2 rounded-lg border border-dashed border-surface-outline px-3 py-3 text-left text-sm font-medium text-content-dimmed transition-colors hover:bg-surface-dimmed hover:text-content-base"
       onClick={onClick}
       data-test-id="add-status"
     >
-      <IconPlus size={16} />
-      Add status
+      <Trans i18nKey="<icon/>Add status" components={{ icon: <IconPlus size={16} /> }} />
     </button>
   );
 }
 
 interface SortableStatusColumnProps {
+  fillHeight: boolean;
   status: StatusSelector.StatusOption;
   index: number;
   canReorder: boolean;
   children: (dragHandleRef: React.RefObject<HTMLDivElement>) => React.ReactNode;
 }
 
-function SortableStatusColumn({ status, index, canReorder, children }: SortableStatusColumnProps) {
+function SortableStatusColumn({ status, index, canReorder, children, fillHeight }: SortableStatusColumnProps) {
   const { ref, dragHandleRef, isDragging, closestEdge } = useSortableItem({
     itemId: status.value,
     index,
@@ -249,7 +291,7 @@ function SortableStatusColumn({ status, index, canReorder, children }: SortableS
   return (
     <div
       ref={ref as React.RefObject<HTMLDivElement>}
-      className={classNames("relative flex-shrink-0", isDragging && "z-10")}
+      className={classNames("relative flex-shrink-0", fillHeight && "flex", isDragging && "z-10")}
     >
       {closestEdge && <DropIndicator edge={closestEdge as Edge} />}
       {children(dragHandleRef as React.RefObject<HTMLDivElement>)}

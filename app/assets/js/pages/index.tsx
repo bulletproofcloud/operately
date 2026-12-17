@@ -5,7 +5,7 @@
 
 import AccountApiTokensPage from "./AccountApiTokensPage";
 import AccountApiTokensUsagePage from "./AccountApiTokensUsagePage";
-import AccountAppearancePage from "./AccountAppearancePage";
+import AccountChangeEmailPage from "./AccountChangeEmailPage";
 import AccountChangePasswordPage from "./AccountChangePasswordPage";
 import AccountMcpConnectionsPage from "./AccountMcpConnectionsPage";
 import AccountNotificationSettingsPage from "./AccountNotificationSettingsPage";
@@ -27,6 +27,8 @@ import CompanyImportPage from "./CompanyImportPage";
 import CompanyPermissionsPage from "./CompanyPermissionsPage";
 import CompanyRenamePage from "./CompanyRenamePage";
 import CompanyWorkMapPage from "./CompanyWorkMapPage";
+import CuratedTemplateEntryPage from "./CuratedTemplateEntryPage";
+import CuratedTemplateUsePage from "./CuratedTemplateUsePage";
 import DiscussionDraftsPage from "./DiscussionDraftsPage";
 import DiscussionEditPage from "./DiscussionEditPage";
 import DiscussionNewPage from "./DiscussionNewPage";
@@ -54,7 +56,6 @@ import LobbyPage from "./LobbyPage";
 import LoggedOutPage from "./LoggedOutPage";
 import LoginPage from "./LoginPage";
 import MemberTypeSelectionPage from "./MemberTypeSelectionPage";
-import MilestoneKanbanPage from "./MilestoneKanbanPage";
 import MilestonePage from "./MilestonePage";
 import NewCompanyPage from "./NewCompanyPage";
 import NotFoundPage from "./NotFoundPage";
@@ -92,6 +93,7 @@ import ProjectTemplateNewDocumentPage from "./ProjectTemplateNewDocumentPage";
 import ProjectTemplateNewLinkPage from "./ProjectTemplateNewLinkPage";
 import ProjectTemplatePage from "./ProjectTemplatePage";
 import ProjectTemplatesPage from "./ProjectTemplatesPage";
+import PublicDocumentPage from "./PublicDocumentPage";
 import ResetPasswordPage from "./ResetPasswordPage";
 import ResourceHubDocumentPage from "./ResourceHubDocumentPage";
 import ResourceHubDocumentVersionComparisonPage from "./ResourceHubDocumentVersionComparisonPage";
@@ -131,7 +133,7 @@ import TaskPage from "./TaskPage";
 export default {
   AccountApiTokensPage,
   AccountApiTokensUsagePage,
-  AccountAppearancePage,
+  AccountChangeEmailPage,
   AccountChangePasswordPage,
   AccountMcpConnectionsPage,
   AccountNotificationSettingsPage,
@@ -153,6 +155,8 @@ export default {
   CompanyPermissionsPage,
   CompanyRenamePage,
   CompanyWorkMapPage,
+  CuratedTemplateEntryPage,
+  CuratedTemplateUsePage,
   DiscussionDraftsPage,
   DiscussionEditPage,
   DiscussionNewPage,
@@ -180,7 +184,6 @@ export default {
   LoggedOutPage,
   LoginPage,
   MemberTypeSelectionPage,
-  MilestoneKanbanPage,
   MilestonePage,
   NewCompanyPage,
   NotFoundPage,
@@ -218,6 +221,7 @@ export default {
   ProjectTemplateNewLinkPage,
   ProjectTemplatePage,
   ProjectTemplatesPage,
+  PublicDocumentPage,
   ResetPasswordPage,
   ResourceHubDocumentPage,
   ResourceHubDocumentVersionComparisonPage,

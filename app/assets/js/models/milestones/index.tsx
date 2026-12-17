@@ -1,4 +1,4 @@
-import Api, { Milestone, MilestoneComment } from "@/api";
+import { Milestone, MilestoneComment } from "@/api";
 import * as People from "@/models/people";
 import * as ReactionsModel from "@/models/reactions";
 import * as Time from "@/utils/time";
@@ -14,10 +14,15 @@ interface ParsedMilestonesForTurboUi {
 
 export type { Milestone, MilestoneComment };
 
-export type ParsedMilestoneForTurboUi = ReturnType<typeof parseMilestoneForTurboUi>;
+export {
+  useCreateMilestoneComment,
+  useDeleteMilestone,
+  useUpdateMilestoneDescription,
+  useUpdateMilestoneDueDate,
+  useUpdateMilestoneTitle,
+} from "./milestoneLifecycle";
 
-export const getMilestone = Api.projects.getMilestone;
-export const usePostMilestoneComment = Api.projects.useCreateMilestoneComment;
+export type ParsedMilestoneForTurboUi = ReturnType<typeof parseMilestoneForTurboUi>;
 
 export function parseMilestonesForTurboUi(
   paths: Paths,

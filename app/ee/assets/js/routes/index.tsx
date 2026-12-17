@@ -1,4 +1,6 @@
 import React from "react";
+import { Outlet } from "react-router";
+import { RouteLanguageProvider } from "@/contexts/RouteLanguageProvider";
 
 import adminpages from "@/ee/pages";
 import { pageRoute } from "@/routes/pageRoute";
@@ -6,7 +8,11 @@ import { pageRoute } from "@/routes/pageRoute";
 import SaasAdminLayout from "@/ee/layouts/SaasAdminLayout";
 
 function SaasAdminRoutes() {
-  return <SaasAdminLayout />;
+  return (
+    <RouteLanguageProvider accountOnly>
+      <Outlet />
+    </RouteLanguageProvider>
+  );
 }
 
 export function saasAdminRoutes() {
@@ -14,13 +20,23 @@ export function saasAdminRoutes() {
     path: "/admin",
     element: <SaasAdminRoutes />,
     children: [
-      pageRoute("", adminpages.SaasAdminPage),
-      pageRoute("email-settings", adminpages.SaasAdminEmailSettingsPage),
-      pageRoute("update-badge", adminpages.SaasAdminUpdateBadgePage),
-      pageRoute("billing-catalog", adminpages.SaasAdminBillingCatalogPage),
-      pageRoute("site-messages", adminpages.SaasAdminSiteMessagesPage),
-      pageRoute("search-index", adminpages.SaasAdminSearchIndexPage),
-      pageRoute("companies/:companyId", adminpages.SaasAdminCompanyPage),
+      pageRoute("curated-templates/:templateId/preview", adminpages.SaasAdminCuratedTemplatePreviewPage),
+      {
+        element: <SaasAdminLayout />,
+        children: [
+          pageRoute("", adminpages.SaasAdminPage),
+          pageRoute("email-settings", adminpages.SaasAdminEmailSettingsPage),
+          pageRoute("update-badge", adminpages.SaasAdminUpdateBadgePage),
+          pageRoute("billing-catalog", adminpages.SaasAdminBillingCatalogPage),
+          pageRoute("curated-templates", adminpages.SaasAdminCuratedTemplatesPage),
+          pageRoute("curated-templates/new", adminpages.SaasAdminCuratedTemplatePage),
+          pageRoute("curated-templates/:templateId/edit", adminpages.SaasAdminCuratedTemplatePage),
+          pageRoute("curated-templates/:templateId", adminpages.SaasAdminCuratedTemplatePage),
+          pageRoute("site-messages", adminpages.SaasAdminSiteMessagesPage),
+          pageRoute("search-index", adminpages.SaasAdminSearchIndexPage),
+          pageRoute("companies/:companyId", adminpages.SaasAdminCompanyPage),
+        ],
+      },
     ],
   };
 }

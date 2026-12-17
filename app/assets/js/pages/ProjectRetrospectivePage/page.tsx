@@ -1,12 +1,16 @@
+import { Trans } from "turboui";
+import { useTranslation } from "react-i18next";
+import { useTaskList } from "@/models/richContent/taskListLifecycle";
+import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import * as Pages from "@/components/Pages";
 import * as Paper from "@/components/PaperContainer";
 import * as PageOptions from "@/components/PaperContainer/PageOptions";
-import * as ReactionsModel from "@/models/reactions";
+import { RetroReactions } from "./RetroReactions";
 import * as React from "react";
 
 import { ProjectPageNavigation } from "@/components/ProjectPageNavigation";
-import { CommentSection, useForProjectRetrospective } from "@/features/CommentSection";
-import { useCurrentSubscriptionsAdapter } from "@/models/subscriptions";
+import { Comments } from "./Comments";
+import { useCurrentSubscriptionsQueryAdapter } from "@/models/subscriptions/useCurrentSubscriptionsQueryAdapter";
 import {
   AvatarWithName,
   IconEdit,
@@ -14,14 +18,13 @@ import {
   StatusBadge,
   CurrentSubscriptions,
   parseContent,
-  Reactions,
   RichContent,
   FormattedTime,
   Spacer,
 } from "turboui";
 import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
-import { useMentionedPersonLookupFn } from "@/contexts/CurrentCompanyContext";
-import { useClearNotificationsOnLoad } from "@/features/notifications";
+import { useReadNotificationsOnLoad } from "@/models/notifications/notificationLifecycle";
+import { invalidateProjectInteractionQueries } from "@/models/projects/projectInteractionQueries";
 import { assertPresent } from "@/utils/assertions";
 import { useLoadedData, useRefresh } from "./loader";
 import { AckCTA } from "./AckCTA";
@@ -29,13 +32,24 @@ import { AckCTA } from "./AckCTA";
 import { usePaths } from "@/routes/paths";
 
 export function Page() {
+  const { t } = useTranslation();
   const { retrospective } = useLoadedData();
 
-  assertPresent(retrospective.notifications, "Retrospective notifications must be defined");
-  useClearNotificationsOnLoad(retrospective.notifications);
+  useReadNotificationsOnLoad(retrospective.notifications, (client) =>
+    invalidateProjectInteractionQueries(
+      client,
+      {
+        projectId: retrospective.project.id,
+        spaceId: retrospective.project.space?.id,
+        resourceId: retrospective.id,
+        resourceType: "project_retrospective",
+      },
+      "none",
+    ),
+  );
 
   return (
-    <Pages.Page title={["Retrospective", retrospective.project!.name!]}>
+    <Pages.Page title={[t("Retrospective"), retrospective.project!.name!]}>
       <Paper.Root size="medium">
         <ProjectPageNavigation project={retrospective.project!} />
 
@@ -62,6 +76,7 @@ export function Page() {
 }
 
 function Options() {
+  const { t } = useTranslation();
   const paths = usePaths();
   const { retrospective } = useLoadedData();
 
@@ -70,7 +85,7 @@ function Options() {
       {retrospective.permissions?.canEdit && (
         <PageOptions.Link
           icon={IconEdit}
-          title="Edit retrospective"
+          title={t("Edit retrospective")}
           to={paths.projectRetrospectiveEditPath(retrospective.project!.id!)}
           testId="edit-retrospective"
         />
@@ -80,6 +95,7 @@ function Options() {
 }
 
 function Header() {
+  const { t } = useTranslation();
   const { retrospective } = useLoadedData();
   const formattedTimePreferences = useFormattedTimePreferences();
 
@@ -87,7 +103,7 @@ function Header() {
 
   return (
     <>
-      <div className="text-center text-content-accent text-3xl font-extrabold">Project Retrospective</div>
+      <div className="text-center text-content-accent text-3xl font-extrabold">{t("Project Retrospective")}</div>
 
       <div className="flex items-center gap-1.5 font-medium justify-center mt-2">
         {retrospective.author && <AvatarWithName person={retrospective.author!} size={20} />}
@@ -101,18 +117,22 @@ function Header() {
 }
 
 function Acknowledgement() {
+  const { t } = useTranslation();
   const { retrospective } = useLoadedData();
 
   if (retrospective.acknowledgedAt) {
     return (
       <span className="flex items-center gap-1">
-        <IconSquareCheckFilled size={16} className="text-accent-1" />
-        Acknowledged by {retrospective.acknowledgedBy?.fullName}
+        <Trans
+          i18nKey="<icon/>Acknowledged by {{fullName}}"
+          values={{ fullName: retrospective.acknowledgedBy?.fullName }}
+          components={{ icon: <IconSquareCheckFilled size={16} className="text-accent-1" /> }}
+        />
       </span>
     );
   }
 
-  return <span className="flex items-center gap-1">Not yet acknowledged</span>;
+  return <span className="flex items-center gap-1">{t("Not yet acknowledged")}</span>;
 }
 
 function Status() {
@@ -131,38 +151,18 @@ function RetrospectiveContent() {
   const { retrospective } = useLoadedData();
 
   const content = React.useMemo(() => parseContent(retrospective.content), [retrospective.content]);
-  const mentionedPersonLookup = useMentionedPersonLookupFn();
+  const { mentionedPersonLookup } = useRichEditorHandlers();
+  const taskList = useTaskList({
+    resourceType: "project_retrospective",
+    resourceId: retrospective.id,
+    field: "content",
+    canEdit: retrospective.permissions?.canEdit ?? false,
+  });
 
   return (
     <div className="my-8">
-      <RichContent content={content} mentionedPersonLookup={mentionedPersonLookup} />
+      <RichContent taskList={taskList} content={content} mentionedPersonLookup={mentionedPersonLookup} />
     </div>
-  );
-}
-
-function RetroReactions() {
-  const { retrospective } = useLoadedData();
-  const reactions = retrospective.reactions!.map((r) => r!);
-  const entity = ReactionsModel.entity(retrospective.id!, "project_retrospective");
-  const form = ReactionsModel.useReactionsForm(entity, reactions);
-
-  return <Reactions {...form} size={24} canAddReaction={retrospective.permissions.canComment} />;
-}
-
-function Comments() {
-  const { retrospective } = useLoadedData();
-  const commentsForm = useForProjectRetrospective(retrospective);
-
-  return (
-    <>
-      <div className="border-t border-stroke-base mt-8" />
-      <CommentSection
-        form={commentsForm}
-        commentParentType="project_retrospective"
-        canComment={retrospective.permissions.canComment}
-        ackLabel="Retrospective"
-      />
-    </>
   );
 }
 
@@ -170,17 +170,17 @@ function Subscriptions() {
   const { retrospective, isCurrentUserSubscribed } = useLoadedData();
   const refresh = useRefresh();
 
-  if (!retrospective.potentialSubscribers || !retrospective.subscriptionList) {
-    return null;
-  }
-
-  const subscriptionsState = useCurrentSubscriptionsAdapter({
-    potentialSubscribers: retrospective.potentialSubscribers,
+  const subscriptionsState = useCurrentSubscriptionsQueryAdapter({
+    potentialSubscribers: retrospective.potentialSubscribers ?? [],
     subscriptionList: retrospective.subscriptionList,
     resourceName: "project retrospective",
     type: "project_retrospective",
     onRefresh: refresh,
   });
+
+  if (!retrospective.potentialSubscribers || !retrospective.subscriptionList) {
+    return null;
+  }
 
   return (
     <>

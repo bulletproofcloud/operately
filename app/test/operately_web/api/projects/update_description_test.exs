@@ -11,6 +11,66 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
   alias Operately.Support.RichText
   alias Operately.Repo
 
+  test "web and external writes restore enriched source before persistence", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_api_token(:token, :creator, read_only: false)
+      |> Factory.log_in_person(:creator)
+
+    topic = "api:project_updated:#{ctx.project.id}"
+    OperatelyWeb.Endpoint.subscribe(topic)
+
+    source = RichText.resource_link(Paths.project_path(ctx.company, ctx.project))
+    enriched = Operately.RichContent.LinkEnrichment.enrich(source, %{person: ctx.creator, company: ctx.company, origin: OperatelyWeb.Endpoint.url()})
+    for content <- [source, enriched] do
+      inputs = %{project_id: Paths.project_id(ctx.project), description: Jason.encode!(content)}
+      assert {200, _} = mutation(ctx.conn, [:projects, :update_description], inputs)
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "event", payload: %{}}
+      assert Repo.reload!(ctx.project).description == source
+      assert {200, _} = external_mutation(Phoenix.ConnTest.build_conn(), ctx.token, "projects/update_description", inputs)
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "event", payload: %{}}
+      assert Repo.reload!(ctx.project).description == source
+    end
+  end
+
+  test "saving an editor-resolved private link never shares its title with other readers", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_project(:private, :space, name: "Confidential acquisition", company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+      |> Factory.add_company_member(:viewer)
+      |> Factory.add_api_token(:writer_token, :creator, read_only: false)
+      |> Factory.add_api_token(:reader_token, :viewer)
+      |> Factory.log_in_person(:creator)
+
+    source = RichText.resource_link(Paths.project_path(ctx.company, ctx.private))
+    context = %{person: ctx.creator, company: ctx.company, origin: OperatelyWeb.Endpoint.url()}
+    enriched = Operately.RichContent.LinkEnrichment.enrich(source, context)
+    assert Jason.encode!(enriched) =~ ctx.private.name
+    inputs = %{project_id: Paths.project_id(ctx.project), description: Jason.encode!(enriched)}
+    viewer = Factory.log_in_person(ctx, :viewer)
+
+    for transport <- [:internal, :external] do
+      case transport do
+        :internal -> assert {200, _} = mutation(ctx.conn, [:projects, :update_description], inputs)
+        :external -> assert {200, _} = external_mutation(Phoenix.ConnTest.build_conn(), ctx.writer_token, "projects/update_description", inputs)
+      end
+
+      assert Repo.reload!(ctx.project).description == source
+      assert {200, %{project: author_view}} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(ctx.project)})
+      assert Jason.decode!(author_view.description) == enriched
+      assert {200, %{project: reader_view}} = query(viewer.conn, [:projects, :get], %{id: Paths.project_id(ctx.project)})
+      assert Jason.decode!(reader_view.description) == source
+      assert {200, %{project: external_view}} = external_query(Phoenix.ConnTest.build_conn(), ctx.reader_token, "projects/get", %{id: Paths.project_id(ctx.project)})
+      assert Jason.decode!(external_view.description) == source
+    end
+  end
+
   describe "security" do
     test "it requires authentication", ctx do
       assert {401, _} = mutation(ctx.conn, [:projects, :update_description], %{})
@@ -105,7 +165,7 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
 
       assert 0 == notifications_count(action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 1 == notifications_count(action: action)
@@ -136,7 +196,7 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
 
       assert 0 == notifications_count(action: action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 2 == notifications_count(action: action)
@@ -168,7 +228,7 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
       action = "project_description_changed"
       activity = get_activity(ctx.project.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert 1 == notifications_count(action: action)
@@ -186,7 +246,7 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
 
       activity = get_activity(ctx.project.id, action, except: first_activity_id)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
 
       assert notifications_count(action: action) == 1
       assert fetch_notifications(activity.id, action: action) == []
@@ -213,7 +273,7 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
       action = "project_description_changed"
       activity = get_activity(ctx.project.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
 
       assert notifications_count(action: action) == 0
       assert fetch_notifications(activity.id, action: action) == []
@@ -232,7 +292,7 @@ defmodule OperatelyWeb.Api.Projects.UpdateDescriptionTest do
 
       activity = get_activity(ctx.project.id, action)
 
-      perform_job(activity.id)
+      dispatch_activity_notifications(activity.id)
       notifications = fetch_notifications(activity.id, action: action)
 
       assert notifications_count(action: action) == 1

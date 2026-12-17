@@ -1,13 +1,4 @@
 defmodule OperatelyWeb.Api.Kpis do
-  #
-  # NOTE: These endpoints intentionally do NOT check the
-  # `enabled_experimental_features` feature flag. Per product decision, KPI
-  # gating is UI-only for this iteration, so the API must work when called
-  # directly regardless of the space's enabled features. This is a temporary,
-  # intentional decision tracked as a risk in the mission and should be
-  # revisited once KPIs graduate from experimental.
-  #
-
   alias Operately.Groups.{Group, Permissions}
   alias Operately.Kpis
   alias Operately.Kpis.Kpi
@@ -77,7 +68,7 @@ defmodule OperatelyWeb.Api.Kpis do
 
         kpi ->
           # Entries are ordered by period so the chart renders history in order.
-          entries = Kpis.list_entries(kpi_id) |> Repo.preload(:recorded_by) |> Operately.Updates.Comment.load_comments_count()
+          entries = Kpis.list_entries(kpi_id) |> Kpis.preload_entry_history() |> Operately.Updates.Comment.load_comments_count()
           annotations = Kpis.list_annotations(kpi_id) |> Repo.preload(:created_by)
 
           {:ok,
@@ -296,6 +287,112 @@ defmodule OperatelyWeb.Api.Kpis do
     end
   end
 
+  defmodule EditKpiEntry do
+    @moduledoc "Edits a logged KPI value. Previous values are kept so the change is visible."
+
+    use TurboConnect.Mutation
+    use OperatelyWeb.Api.Helpers
+
+    alias Operately.Kpis.KpiEntry
+
+    inputs do
+      field :entry_id, :id, null: false
+      field? :value, :float, null: true
+      field? :period, :date, null: true
+    end
+
+    outputs do
+      field :entry, :kpi_entry, null: false
+    end
+
+    def call(conn, inputs) do
+      Action.new()
+      |> run(:me, fn -> find_me(conn) end)
+      |> run(:entry, fn -> load_entry(inputs.entry_id) end)
+      |> run(:kpi, fn ctx -> {:ok, ctx.entry.kpi} end)
+      |> run(:space, fn ctx -> Group.get(ctx.me, id: ctx.kpi.space_id) end)
+      |> run(:check_permissions, fn ctx -> Permissions.check(ctx.space.request_info.access_level, :can_edit, company_read_only: company_read_only(conn)) end)
+      |> run(:operation, fn ctx -> Kpis.edit_entry(ctx.me, ctx.kpi, ctx.entry, edit_attrs(inputs)) end)
+      |> run(:serialized, fn ctx ->
+        [entry] = Kpis.preload_entry_history([ctx.operation])
+        {:ok, %{entry: Serializer.serialize(entry, level: :essential)}}
+      end)
+      |> respond()
+    end
+
+    defp load_entry(entry_id) do
+      case Kpis.get_entry(entry_id) do
+        nil -> {:error, :not_found}
+        %KpiEntry{} = entry -> {:ok, Repo.preload(entry, :kpi)}
+      end
+    end
+
+    defp edit_attrs(inputs) do
+      [:value, :period]
+      |> Enum.filter(&Map.has_key?(inputs, &1))
+      |> Map.new(fn key -> {key, inputs[key]} end)
+    end
+
+    defp respond(result) do
+      case result do
+        {:ok, ctx} -> {:ok, ctx.serialized}
+        {:error, :entry, _} -> {:error, :not_found}
+        {:error, :space, _} -> {:error, :not_found}
+        {:error, :check_permissions, _} -> {:error, :forbidden}
+        {:error, :operation, _} -> {:error, :bad_request}
+        _ -> {:error, :internal_server_error}
+      end
+    end
+  end
+
+  defmodule DeleteKpiEntry do
+    @moduledoc "Deletes a logged KPI value. Any space member with edit access may delete one."
+
+    use TurboConnect.Mutation
+    use OperatelyWeb.Api.Helpers
+
+    alias Operately.Kpis.KpiEntry
+
+    inputs do
+      field :entry_id, :id, null: false
+    end
+
+    outputs do
+      field :entry, :kpi_entry, null: false
+    end
+
+    def call(conn, inputs) do
+      Action.new()
+      |> run(:me, fn -> find_me(conn) end)
+      |> run(:entry, fn -> load_entry(inputs.entry_id) end)
+      |> run(:kpi, fn ctx -> {:ok, ctx.entry.kpi} end)
+      |> run(:space, fn ctx -> Group.get(ctx.me, id: ctx.kpi.space_id) end)
+      |> run(:check_permissions, fn ctx -> Permissions.check(ctx.space.request_info.access_level, :can_edit, company_read_only: company_read_only(conn)) end)
+      |> run(:operation, fn ctx -> Kpis.delete_entry(ctx.me, ctx.kpi, ctx.entry) end)
+      |> run(:serialized, fn ctx -> {:ok, %{entry: Serializer.serialize(ctx.operation, level: :essential)}} end)
+      |> respond()
+    end
+
+    defp load_entry(entry_id) do
+      case Kpis.get_entry(entry_id) do
+        nil -> {:error, :not_found}
+        %KpiEntry{} = entry -> {:ok, Repo.preload(entry, :kpi)}
+      end
+    end
+
+    defp respond(result) do
+      case result do
+        {:ok, ctx} -> {:ok, ctx.serialized}
+        {:error, :entry, _} -> {:error, :not_found}
+        {:error, :space, _} -> {:error, :not_found}
+        {:error, :check_permissions, _} -> {:error, :forbidden}
+        {:error, :operation, :not_found} -> {:error, :not_found}
+        {:error, :operation, _} -> {:error, :internal_server_error}
+        _ -> {:error, :internal_server_error}
+      end
+    end
+  end
+
   defmodule AddKpiAnnotation do
     @moduledoc "Marks a date on a KPI chart with a short event title."
 
@@ -324,10 +421,15 @@ defmodule OperatelyWeb.Api.Kpis do
           title: inputs.title,
           created_by_id: ctx.me.id
         })
+        |> normalize_operation_result()
       end)
       |> run(:serialized, fn ctx -> {:ok, %{annotation: Serializer.serialize(Repo.preload(ctx.operation, :created_by), level: :essential)}} end)
       |> respond()
     end
+
+    defp normalize_operation_result({:error, :annotation, %Ecto.Changeset{} = changeset, _changes}), do: {:error, changeset}
+    defp normalize_operation_result({:error, step, reason, changes}), do: {:error, {step, reason, changes}}
+    defp normalize_operation_result(result), do: result
 
     defp load_kpi(kpi_id) do
       case Kpis.get_kpi(kpi_id) do
@@ -342,7 +444,8 @@ defmodule OperatelyWeb.Api.Kpis do
         {:error, :kpi, _} -> {:error, :not_found}
         {:error, :space, _} -> {:error, :not_found}
         {:error, :check_permissions, _} -> {:error, :forbidden}
-        {:error, :operation, _} -> {:error, :bad_request}
+        {:error, :operation, %{error: %Ecto.Changeset{}}} -> {:error, :bad_request}
+        {:error, :operation, _} -> {:error, :internal_server_error}
         _ -> {:error, :internal_server_error}
       end
     end
@@ -373,10 +476,17 @@ defmodule OperatelyWeb.Api.Kpis do
       |> run(:kpi, fn ctx -> {:ok, ctx.annotation.kpi} end)
       |> run(:space, fn ctx -> Group.get(ctx.me, id: ctx.kpi.space_id) end)
       |> run(:check_permissions, fn ctx -> Permissions.check(ctx.space.request_info.access_level, :can_edit, company_read_only: company_read_only(conn)) end)
-      |> run(:operation, fn ctx -> Kpis.edit_annotation(ctx.me, ctx.kpi, ctx.annotation, edit_attrs(inputs)) end)
+      |> run(:operation, fn ctx ->
+        Kpis.edit_annotation(ctx.me, ctx.kpi, ctx.annotation, edit_attrs(inputs))
+        |> normalize_operation_result()
+      end)
       |> run(:serialized, fn ctx -> {:ok, %{annotation: Serializer.serialize(Repo.preload(ctx.operation, :created_by), level: :essential)}} end)
       |> respond()
     end
+
+    defp normalize_operation_result({:error, :annotation, %Ecto.Changeset{} = changeset, _changes}), do: {:error, changeset}
+    defp normalize_operation_result({:error, step, reason, changes}), do: {:error, {step, reason, changes}}
+    defp normalize_operation_result(result), do: result
 
     defp load_annotation(annotation_id) do
       case Kpis.get_annotation(annotation_id) do
@@ -397,7 +507,8 @@ defmodule OperatelyWeb.Api.Kpis do
         {:error, :annotation, _} -> {:error, :not_found}
         {:error, :space, _} -> {:error, :not_found}
         {:error, :check_permissions, _} -> {:error, :forbidden}
-        {:error, :operation, _} -> {:error, :bad_request}
+        {:error, :operation, %{error: %Ecto.Changeset{}}} -> {:error, :bad_request}
+        {:error, :operation, _} -> {:error, :internal_server_error}
         _ -> {:error, :internal_server_error}
       end
     end

@@ -1,6 +1,7 @@
 defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
   use OperatelyWeb.TurboCase
 
+  import Ecto.Query, only: [from: 2]
   import Operately.GroupsFixtures
   import Operately.PeopleFixtures
   import Operately.GoalsFixtures
@@ -122,8 +123,103 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
     end
   end
 
-  describe "get_activities functionality" do
-    setup :register_and_log_in_account
+  describe "permission query regressions" do
+    setup ctx do
+      ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator) |> Factory.add_space(:space) |> Factory.add_goal(:goal, :space)
+      activity = Repo.get_by!(Activity, author_id: ctx.creator.id, action: "goal_created")
+      Map.merge(ctx, %{activity: activity, attrs: %{scope_type: :company, scope_id: Paths.company_id(ctx.company), actions: ["goal_created"], paginate: true}})
+    end
+
+    test "overlapping permission paths fill pages with distinct activities", ctx do
+      activities = populate_activities(ctx.activity, 21)
+      bindings = from b in Binding,
+        join: g in assoc(b, :group),
+        join: m in assoc(g, :memberships),
+        where: b.context_id == ^ctx.activity.access_context_id and m.person_id == ^ctx.creator.id and b.access_level >= ^Binding.view_access()
+      assert Repo.aggregate(bindings, :count) > 1
+
+      assert {200, first} = query(ctx.conn, [:companies, :list_activities], ctx.attrs)
+      assert length(first.activities) == 20
+      assert {200, second} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, first.next_cursor))
+      assert length(second.activities) == 1
+      assert second.next_cursor == nil
+      assert Enum.map(first.activities ++ second.activities, & &1.id) == Enum.map(activities, &Paths.activity_id/1)
+    end
+
+    test "visibility requires at least view access", ctx do
+      bindings = from b in Binding, where: b.context_id == ^ctx.activity.access_context_id
+      Repo.update_all(bindings, set: [access_level: Binding.minimal_access()])
+      assert feed_ids(ctx.creator, ctx.attrs) == []
+
+      for level <- [Binding.view_access(), Binding.edit_access()] do
+        Repo.update_all(bindings, set: [access_level: level])
+        assert feed_ids(ctx.creator, ctx.attrs) == [ctx.activity.id]
+      end
+    end
+
+    test "suspended requesters cannot use existing memberships", ctx do
+      assert feed_ids(ctx.creator, ctx.attrs) == [ctx.activity.id]
+      ctx.creator |> Ecto.Changeset.change(suspended_at: DateTime.utc_now() |> DateTime.truncate(:second)) |> Repo.update!()
+      assert feed_ids(ctx.creator, ctx.attrs) == []
+    end
+
+    test "requesters without memberships cannot see activities", ctx do
+      Repo.delete_all(from m in Operately.Access.GroupMembership, where: m.person_id == ^ctx.creator.id)
+      assert feed_ids(ctx.creator, ctx.attrs) == []
+    end
+
+    test "activities without access contexts are excluded", ctx do
+      copy_activity(%{ctx.activity | access_context_id: nil}, ctx.activity.inserted_at)
+      assert feed_ids(ctx.creator, ctx.attrs) == [ctx.activity.id]
+    end
+
+    test "guests see a resource only after receiving a direct binding", ctx do
+      ctx = Factory.add_outside_collaborator(ctx, :guest, :creator)
+      assert feed_ids(ctx.guest, ctx.attrs) == []
+      group = Operately.Access.get_group!(person_id: ctx.guest.id)
+      {:ok, _} = Operately.Access.create_binding(%{context_id: ctx.activity.access_context_id, group_id: group.id, access_level: Binding.view_access()})
+      assert feed_ids(ctx.guest, ctx.attrs) == [ctx.activity.id]
+    end
+
+    test "foreign company and resource scopes do not bypass company isolation", ctx do
+      foreign = Factory.setup(%{}) |> Factory.add_space(:space) |> Factory.add_goal(:goal, :space)
+      foreign_activity = Repo.get_by!(Activity, author_id: foreign.creator.id, action: "goal_created")
+      group = Operately.Access.get_group!(person_id: ctx.creator.id)
+      {:ok, _} = Operately.Access.create_binding(%{context_id: foreign_activity.access_context_id, group_id: group.id, access_level: Binding.view_access()})
+
+      for {scope, id} <- [{:company, Paths.company_id(foreign.company)}, {:goal, Paths.goal_id(foreign.goal)}] do
+        assert {200, %{activities: [], next_cursor: nil}} = query(ctx.conn, [:companies, :list_activities], %{ctx.attrs | scope_type: scope, scope_id: id})
+      end
+    end
+
+    test "person scope filters by author", ctx do
+      ctx = Factory.add_company_member(ctx, :member)
+      other = copy_activity(%{ctx.activity | author_id: ctx.member.id}, ctx.activity.inserted_at)
+      assert {200, response} = query(ctx.conn, [:companies, :list_activities], %{ctx.attrs | scope_type: :person, scope_id: Paths.person_id(ctx.member)})
+      assert Enum.map(response.activities, & &1.id) == [Paths.activity_id(other)]
+    end
+
+    test "deprecated actions stay excluded with empty or explicit action filters", ctx do
+      deprecated = hd(Activity.deprecated_actions())
+      copy = copy_activity(%{ctx.activity | action: deprecated}, ctx.activity.inserted_at)
+      refute copy.id in feed_ids(ctx.creator, %{ctx.attrs | actions: []})
+      assert feed_ids(ctx.creator, %{ctx.attrs | actions: [deprecated]}) == []
+      assert feed_ids(ctx.creator, %{ctx.attrs | actions: [deprecated, "goal_created"]}) == [ctx.activity.id]
+    end
+
+    test "file creation with any deleted node in its array is excluded", ctx do
+      ctx = ctx |> Factory.add_resource_hub(:hub, :goal, :creator) |> Factory.add_file(:file, :hub) |> Factory.add_file(:deleted_file, :hub)
+      content = %{"company_id" => ctx.company.id, "space_id" => ctx.space.id, "goal_id" => ctx.goal.id, "resource_hub_id" => ctx.hub.id,
+        "files" => [%{"file_id" => ctx.file.id, "node_id" => ctx.file.node_id}, %{"file_id" => ctx.deleted_file.id, "node_id" => ctx.deleted_file.node_id}]}
+      activity = copy_activity(%{ctx.activity | action: "resource_hub_file_created", content: content}, ctx.activity.inserted_at)
+      attrs = %{ctx.attrs | actions: ["resource_hub_file_created"]}
+      assert {200, before_deletion} = query(ctx.conn, [:companies, :list_activities], attrs)
+      assert Enum.any?(before_deletion.activities, &(&1.id == Paths.activity_id(activity)))
+
+      Repo.soft_delete!(Repo.get!(Node, ctx.deleted_file.node_id))
+      assert {200, after_deletion} = query(ctx.conn, [:companies, :list_activities], attrs)
+      refute Enum.any?(after_deletion.activities, &(&1.id == Paths.activity_id(activity)))
+    end
   end
 
   describe "activity scope types" do
@@ -228,6 +324,22 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
       assert Enum.find(res.activities, fn act -> act.action == "task_adding" end)
     end
 
+    for scope <- [:task, :milestone] do
+      test "#{scope} timelines return more than 100 activities without pagination", ctx do
+        activity = Repo.get_by!(Activity, author_id: ctx.creator.id, action: "task_adding")
+        activities = populate_activities(activity, 101)
+
+        assert {200, response} = query(ctx.conn, [:companies, :list_activities], %{
+          scope_type: unquote(scope),
+          scope_id: scope_id(ctx, unquote(scope)),
+          actions: ["task_adding"]
+        })
+
+        assert Enum.map(response.activities, & &1.id) == Enum.map(activities, &Paths.activity_id/1)
+        assert response.next_cursor == nil
+      end
+    end
+
     test "task assignee activity with assignee id arrays can be listed", ctx do
       attrs = %{
         action: "task_assignee_updating",
@@ -256,7 +368,10 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
         actions: ["task_assignee_updating"]
       })
 
-      assert [%{action: "task_assignee_updating"}] = res.activities
+      assert [%{action: "task_assignee_updating", content: content}] = res.activities
+      assert content.added_assignees == [Serializer.serialize(ctx.creator)]
+      assert content.removed_assignees == []
+      assert content.new_assignee == Serializer.serialize(ctx.creator)
     end
 
     test "resource hub activities for deleted resources are not listed", ctx do
@@ -330,6 +445,126 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
              end)
     end
   end
+
+  describe "pagination" do
+    setup ctx do
+      ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator) |> Factory.add_space(:space) |> Factory.add_goal(:goal, :space)
+      activity = Repo.get_by!(Activity, author_id: ctx.creator.id, action: "goal_created")
+      Map.merge(ctx, %{activity: activity, attrs: %{scope_type: :company, scope_id: Paths.company_id(ctx.company), actions: ["goal_created"], paginate: true}})
+    end
+
+    test "returns all activities when pagination is omitted or disabled", ctx do
+      activities = populate_activities(ctx.activity, 101)
+
+      for attrs <- [Map.delete(ctx.attrs, :paginate), Map.put(ctx.attrs, :paginate, false)] do
+        assert {200, response} = query(ctx.conn, [:companies, :list_activities], attrs)
+        assert Enum.map(response.activities, & &1.id) == Enum.map(activities, &Paths.activity_id/1)
+        assert response.next_cursor == nil
+      end
+    end
+
+    test "empty results have no continuation", ctx do
+      assert {200, %{activities: [], next_cursor: nil}} = query(ctx.conn, [:companies, :list_activities], %{ctx.attrs | actions: ["goal_closing"]})
+    end
+
+    for count <- [1, 19, 20] do
+      test "#{count} activities fit in one page", ctx do
+        populate_activities(ctx.activity, unquote(count))
+        assert {200, page} = query(ctx.conn, [:companies, :list_activities], ctx.attrs)
+        assert length(page.activities) == unquote(count)
+        assert page.next_cursor == nil
+      end
+    end
+
+    test "pages through tied timestamps without omissions or duplicates", ctx do
+      activities = populate_activities(ctx.activity, 41, tied: true)
+      assert {200, first} = query(ctx.conn, [:companies, :list_activities], ctx.attrs)
+      assert {200, second} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, first.next_cursor))
+      assert {200, last} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, second.next_cursor))
+
+      assert Enum.map([first, second, last], &length(&1.activities)) == [20, 20, 1]
+      assert last.next_cursor == nil
+      expected = activities |> Enum.sort_by(& &1.id, :desc) |> Enum.map(&Paths.activity_id/1)
+      assert Enum.map(first.activities ++ second.activities ++ last.activities, & &1.id) == expected
+    end
+
+    test "new activities and deletion of the cursor activity do not shift the next page", ctx do
+      activities = populate_activities(ctx.activity, 21)
+      assert {200, first} = query(ctx.conn, [:companies, :list_activities], ctx.attrs)
+      boundary = Enum.at(activities, 19)
+      Repo.delete!(boundary)
+      copy_activity(ctx.activity, NaiveDateTime.add(ctx.activity.inserted_at, 60))
+
+      assert {200, second} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, first.next_cursor))
+      assert Enum.map(second.activities, & &1.id) == [Paths.activity_id(List.last(activities))]
+      assert second.next_cursor == nil
+    end
+
+    test "subsequent pages still apply scope, action, company, and access filters", ctx do
+      activities = populate_activities(ctx.activity, 21)
+      ctx = ctx |> Factory.add_company_member(:member) |> Factory.log_in_person(:member)
+      attrs = %{ctx.attrs | scope_type: :goal, scope_id: Paths.goal_id(ctx.goal)}
+      assert {200, first} = query(ctx.conn, [:companies, :list_activities], attrs)
+
+      ctx = Factory.add_goal(ctx, :private_goal, :space, company_access: Binding.no_access(), space_access: Binding.no_access())
+      private_activity = Repo.all(Activity) |> Enum.find(&(&1.content["goal_id"] == ctx.private_goal.id))
+      older = NaiveDateTime.add(ctx.activity.inserted_at, -200)
+      copy_activity(private_activity, older)
+      copy_activity(%{ctx.activity | action: "goal_closing"}, older)
+      copy_activity(%{ctx.activity | content: Map.put(ctx.activity.content, "company_id", Ecto.UUID.generate())}, older)
+
+      assert {200, second} = query(ctx.conn, [:companies, :list_activities], Map.put(attrs, :cursor, first.next_cursor))
+      assert Enum.map(second.activities, & &1.id) == [Paths.activity_id(List.last(activities))]
+      assert {200, company_page} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, first.next_cursor))
+      assert Enum.map(company_page.activities, & &1.id) == [Paths.activity_id(List.last(activities))]
+    end
+
+    test "rejects malformed cursors", ctx do
+      invalid = [
+        "not-base64!",
+        Base.url_encode64("not-json", padding: false),
+        cursor(%{}),
+        cursor(%{inserted_at: "bad", id: ctx.activity.id}),
+        cursor(%{inserted_at: NaiveDateTime.to_iso8601(ctx.activity.inserted_at), id: "bad"})
+      ]
+
+      for value <- invalid do
+        assert {400, _} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, value))
+      end
+    end
+  end
+
+  defp feed_ids(person, inputs) do
+    {:ok, scope_id} = OperatelyWeb.Api.Companies.ListActivities.decode_scope_id(inputs)
+    OperatelyWeb.Api.Companies.ListActivities.build_query(person, scope_id, inputs) |> Repo.all() |> Enum.map(& &1.id)
+  end
+
+  defp populate_activities(activity, count, opts \\ []) do
+    copies =
+      for index <- Enum.drop(0..(count - 1), 1) do
+        timestamp = if opts[:tied], do: activity.inserted_at, else: NaiveDateTime.add(activity.inserted_at, -index)
+        copy_activity(activity, timestamp)
+      end
+
+    [activity | copies]
+  end
+
+  defp copy_activity(activity, timestamp) do
+    %Activity{
+      author_id: activity.author_id,
+      action: activity.action,
+      content: activity.content,
+      access_context_id: activity.access_context_id,
+      inserted_at: timestamp,
+      updated_at: timestamp
+    }
+    |> Repo.insert!()
+  end
+
+  defp cursor(value), do: value |> Jason.encode!() |> Base.url_encode64(padding: false)
+
+  defp scope_id(ctx, :task), do: Paths.task_id(ctx.task)
+  defp scope_id(ctx, :milestone), do: Paths.milestone_id(ctx.milestone)
 
   defp create_milestone(ctx) do
     ctx =

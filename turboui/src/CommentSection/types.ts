@@ -1,10 +1,11 @@
 import { MilestoneActivity } from "../Timeline/types";
-import { RichEditorHandlers } from "../RichEditor/useEditor";
+import type { RichEditorHandlers } from "../RichEditor/useEditor";
+import { RichTextHandlers } from "../RichContent/types";
 import { Reactions } from "../Reactions";
 import type { AvatarPerson } from "../Avatar";
 import type { FormattedTimePreferences } from "../FormattedTime";
 
-export type CommentAppearance = "flat" | "card";
+export type CommentAppearance = "flat" | "card" | "inline";
 
 export interface Person {
   id: string;
@@ -52,12 +53,14 @@ export interface CommentFormState {
 }
 
 export interface CommentItemProps {
+  initiallyEditing?: boolean;
+  editDisabled?: boolean;
   comment: Comment;
   form: CommentFormState;
   commentParentType: string;
   canComment: boolean;
   onEdit?: () => void;
-  richTextHandlers: RichEditorHandlers;
+  richTextHandlers: RichTextHandlers;
   currentUserId?: string;
   onAddReaction?: (commentId: string, emoji: string) => void | Promise<void>;
   onRemoveReaction?: (commentId: string, reactionId: string) => void | Promise<void>;
@@ -68,6 +71,11 @@ export interface CommentItemProps {
 }
 
 export interface CommentInputProps {
+  compact?: boolean;
+  hideToolbar?: boolean;
+  initiallyActive?: boolean;
+  waitForSuccess?: boolean;
+  submitDisabled?: boolean;
   form: CommentFormState;
   onSubmit?: () => void;
   onCancel?: () => void;
@@ -94,7 +102,7 @@ export interface CommentSectionProps {
   onAddReaction?: (commentId: string, emoji: string) => void | Promise<void>;
   onRemoveReaction?: (commentId: string, reactionId: string) => void | Promise<void>;
 
-  richTextHandlers: RichEditorHandlers;
+  richTextHandlers: RichTextHandlers;
   formattedTimePreferences: FormattedTimePreferences;
 
   commentParentType?: string;

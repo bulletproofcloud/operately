@@ -20,9 +20,11 @@ defmodule Operately.People.Person do
 
     field :full_name, :string
     field :title, :string
+    field :title_setup_pending, :boolean, default: false
     field :avatar_url, :string
     field :email, :string
     field :timezone, :string
+    field :language, :string
     field :description, :map
 
     embeds_one :preferences, Preferences, on_replace: :update, defaults_to_struct: true
@@ -47,14 +49,15 @@ defmodule Operately.People.Person do
     changeset(%__MODULE__{}, attrs)
   end
 
-  @doc false
   def changeset(person, attrs) do
     person
     |> cast(attrs, [
       :full_name,
       :title,
+      :title_setup_pending,
       :avatar_url,
       :timezone,
+      :language,
       :email,
       :account_id,
       :company_id,
@@ -66,10 +69,23 @@ defmodule Operately.People.Person do
       :type
     ])
     |> cast_embed(:preferences, with: &Preferences.changeset/2)
+    |> complete_title_setup_on_title_change()
+    |> validate_inclusion(:language, Operately.I18n.Languages.supported())
     |> validate_required([:full_name, :company_id])
     |> foreign_key_constraint(:avatar_blob_id, name: :people_avatar_blob_id_fkey)
     |> unique_constraint([:company_id, :account_id], name: :people_company_id_account_id_index, message: "Email has already been taken")
   end
+
+  defp complete_title_setup_on_title_change(changeset) do
+    if changeset.data.title_setup_pending and changed?(changeset, :title) do
+      put_change(changeset, :title_setup_pending, false)
+    else
+      changeset
+    end
+  end
+
+  def active?(%__MODULE__{suspended: false, suspended_at: nil}), do: true
+  def active?(_), do: false
 
   def notification_preferences(%__MODULE__{preferences: %Preferences{notifications: %NotificationPreferences{} = notifications}}), do: notifications
   def notification_preferences(_), do: %NotificationPreferences{}
@@ -83,6 +99,9 @@ defmodule Operately.People.Person do
 
   def time_format(%__MODULE__{preferences: %Preferences{time_format: time_format}}) when not is_nil(time_format), do: time_format
   def time_format(_), do: Preferences.default_time_format()
+
+  def language(%__MODULE__{language: language}), do: language
+  def language(_), do: nil
 
   def dismissed_product_release_id(%__MODULE__{preferences: %Preferences{dismissed_product_release_id: id}}), do: id
   def dismissed_product_release_id(_), do: nil
@@ -112,6 +131,10 @@ defmodule Operately.People.Person do
     from p in query, where: p.company_id == ^company_id
   end
 
+  def scope_active(query) do
+    from p in query, where: p.suspended == false and is_nil(p.suspended_at)
+  end
+
   #
   # Custom prealoads
   #
@@ -126,7 +149,13 @@ defmodule Operately.People.Person do
   end
 
   def load_permissions(person = %__MODULE__{}, company_read_only \\ false) do
-    perms = Operately.People.Permissions.calculate(person.request_info.access_level, company_read_only: company_read_only)
+    access_level =
+      case person.request_info.requester do
+        %{id: id} when id == person.id -> Operately.Access.Binding.full_access()
+        _ -> person.request_info.access_level
+      end
+
+    perms = Operately.People.Permissions.calculate(access_level, company_read_only: company_read_only)
     Map.put(person, :permissions, perms)
   end
 end

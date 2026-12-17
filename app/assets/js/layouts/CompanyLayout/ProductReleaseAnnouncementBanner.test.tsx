@@ -1,45 +1,33 @@
+/** @jest-environment <rootDir>/../turboui/node_modules/jest-environment-jsdom */
 import React from "react";
+import { MemoryRouter } from "react-router";
+import { applyLanguage } from "@/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import Api from "@/api";
 import { useMe } from "@/contexts/CurrentCompanyContext";
-import {
-  persistDismissedProductRelease,
-  ProductReleaseAnnouncementBanner,
-} from "./ProductReleaseAnnouncementBanner";
+import { ProductReleaseAnnouncementBanner } from "./ProductReleaseAnnouncementBanner";
 
+jest.mock("../../../../../turboui/node_modules/react", () => jest.requireActual("react"));
+jest.mock("../../../../../turboui/node_modules/react-router", () => jest.requireActual("react-router"));
+jest.mock("../../../../../turboui/node_modules/react-i18next", () => jest.requireActual("react-i18next"));
+jest.mock("../../../../../turboui/node_modules/i18next", () => jest.requireActual("i18next"));
+jest.mock("../../../../../turboui/src/icons", () => ({ IconX: () => null, IconSparkles: () => null }));
 jest.mock("@/contexts/CurrentCompanyContext", () => ({
   useMe: jest.fn(),
 }));
 
-jest.mock("@/api", () => ({
-  __esModule: true,
-  default: {
-    product_releases: {
-      dismiss: jest.fn(),
-    },
-  },
+jest.mock("@/models/productReleases/productReleaseLifecycle", () => ({
+  useDismissProductRelease: () => ({
+    mutateAsync: jest.fn(),
+  }),
 }));
 
 jest.mock("turboui", () => ({
-  ProductReleaseAnnouncement: ({
-    release,
-    onDismiss,
-  }: {
-    release: { title: string };
-    onDismiss: () => void;
-  }) => (
-    <div data-test-id="product-release-toast">
-      <span>{release.title}</span>
-      <button type="button" data-test-id="product-release-toast-dismiss" onClick={onDismiss}>
-        Dismiss
-      </button>
-    </div>
-  ),
+  ...jest.requireActual("../../../../../turboui/src/ProductReleaseAnnouncement"),
+  i18nOptions: jest.requireActual("../../../../../turboui/src/i18nOptions").i18nOptions,
 }));
 
-const mockUseMe = useMe as jest.Mock;
-const mockDismiss = Api.product_releases.dismiss as jest.Mock;
+const mockUseMe = jest.mocked(useMe);
 
 const release = {
   __typename: "product_release" as const,
@@ -48,8 +36,16 @@ const release = {
   publishedAt: "2026-07-17T00:00:00Z",
 };
 
-function renderBanner(productRelease: typeof release | null = release) {
-  return renderToStaticMarkup(<ProductReleaseAnnouncementBanner productRelease={productRelease} />);
+function stubMe(dismissedProductReleaseId: string | null) {
+  mockUseMe.mockReturnValue({ dismissedProductReleaseId } as ReturnType<typeof useMe>);
+}
+
+function renderBanner(productRelease: typeof release | null = release, canAnnounce = true) {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <ProductReleaseAnnouncementBanner productRelease={productRelease} canAnnounce={canAnnounce} />
+    </MemoryRouter>,
+  );
 }
 
 describe("ProductReleaseAnnouncementBanner", () => {
@@ -58,31 +54,46 @@ describe("ProductReleaseAnnouncementBanner", () => {
   });
 
   it("does not render when there is no release", () => {
-    mockUseMe.mockReturnValue({ dismissedProductReleaseId: null });
+    stubMe(null);
 
     expect(renderBanner(null)).toBe("");
   });
 
   it("does not render when the current person already dismissed the release", () => {
-    mockUseMe.mockReturnValue({ dismissedProductReleaseId: release.id });
+    stubMe(release.id);
 
     expect(renderBanner()).toBe("");
   });
 
+  it("does not render when the release is ineligible for announcement", () => {
+    stubMe(null);
+
+    expect(renderBanner(release, false)).not.toContain("product-release-toast");
+  });
+
   it("renders the toast when the release has not been dismissed", () => {
-    mockUseMe.mockReturnValue({ dismissedProductReleaseId: null });
+    stubMe(null);
 
     const markup = renderBanner();
 
     expect(markup).toContain("product-release-toast");
     expect(markup).toContain(release.title);
   });
+});
 
-  it("persists the dismissed release id through the API", async () => {
-    mockDismiss.mockResolvedValue({ success: true });
+afterEach(async () => {
+  await applyLanguage("en");
+});
 
-    await persistDismissedProductRelease(release.id);
+test.each([
+  ["pt-BR", "Ver versão"],
+  ["en", "View release"],
+])("release controls follow the selected language: %s", async (language, label) => {
+  await applyLanguage(language);
+  stubMe(null);
 
-    expect(mockDismiss).toHaveBeenCalledWith({ id: release.id });
-  });
+  const markup = renderBanner();
+
+  expect(markup).toContain(label);
+  expect(markup).toContain(release.title);
 });

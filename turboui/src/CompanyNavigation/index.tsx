@@ -1,5 +1,8 @@
 import * as React from "react";
+import { autoUpdate } from "@floating-ui/dom";
+import { useTranslation } from "react-i18next";
 
+import { UnstyledButton } from "../Button/UnstalyedButton";
 import { GlobalSearch } from "../GlobalSearch";
 import {
   IconBell,
@@ -10,6 +13,8 @@ import {
   IconDoorExit,
   IconHome2,
   IconMenu2,
+  IconPlus,
+  IconShieldLock,
   IconSwitch,
   IconUser,
   IconUserCircle,
@@ -49,19 +54,32 @@ export function CompanyNavigation(props: CompanyNavigation.Props) {
   return <DesktopNavigation {...props} />;
 }
 
-function MobileNavigation({ companyName, links, onLogOut }: CompanyNavigation.Props) {
+function MobileNavigation({ companyName, companyCount, isSiteAdmin, links, onLogOut }: CompanyNavigation.Props) {
+  const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  const headerRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
   const displayName = truncateCompanyName(companyName);
 
+  React.useLayoutEffect(() => {
+    const header = headerRef.current;
+    const panel = panelRef.current;
+    if (!open || !header || !panel) return;
+
+    return autoUpdate(header, panel, () => {
+      panel.style.height = `max(0px, calc(100dvh - ${panel.getBoundingClientRect().top}px))`;
+    });
+  }, [open]);
+
   return (
-    <div className="transition-all z-50 py-2 bg-base border-b border-surface-outline">
-      <div className="flex items-center justify-between px-4">
-        <div className="flex items-center gap-3">
-          <DivLink className="flex items-center gap-2 cursor-pointer" to={links.home}>
+    <div ref={headerRef} className="relative transition-all z-50 py-2 bg-base border-b border-surface-outline">
+      <div className="flex items-center justify-between gap-3 px-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <DivLink className="flex items-center gap-2 cursor-pointer shrink-0" to={links.home}>
             <OperatelyLogo />
           </DivLink>
           <DivLink
-            className="font-bold cursor-pointer"
+            className="font-bold cursor-pointer truncate"
             to={links.home}
             title={displayName === companyName ? undefined : companyName}
           >
@@ -69,54 +87,69 @@ function MobileNavigation({ companyName, links, onLogOut }: CompanyNavigation.Pr
           </DivLink>
         </div>
 
-        <div className="">
-          <IconMenu2 size={24} onClick={() => setOpen(!open)} />
-        </div>
+        <UnstyledButton
+          className="shrink-0 p-2 -m-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-1"
+          ariaLabel={t("Navigation menu")}
+          aria-expanded={open}
+          onClick={() => setOpen((isOpen) => !isOpen)}
+        >
+          <IconMenu2 size={24} />
+        </UnstyledButton>
       </div>
 
       {open && (
         <div
-          className="flex flex-col bg-base absolute inset-0 top-10 bg-surface-bg border-t border-surface-outline"
+          ref={panelRef}
+          className="flex flex-col bg-base absolute inset-x-0 top-full overflow-y-auto bg-surface-bg border-t border-surface-outline"
           onClick={() => setOpen(false)}
         >
           <MobileSectionLink to={links.home} icon={IconHome2}>
-            Home
+            {t("Home")}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.workMap} icon={IconBuildingEstate}>
-            Company
+            {t("Company", { context: "navigation" })}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.profile} icon={IconBriefcase}>
-            My work
+            {t("My work")}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.review} icon={IconCoffee}>
-            Review
+            {t("Review")}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.people} icon={IconUserCircle}>
-            People
+            {t("People", { context: "navigation" })}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.notifications} icon={IconBell}>
-            Notifications
+            {t("Notifications")}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.account} icon={IconUser}>
-            Account
+            {t("Account")}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.companyAdmin} icon={IconCircleKey}>
-            Company Admin
+            {t("Company Admin")}
           </MobileSectionLink>
 
-          <MobileSectionLink to={links.lobby} icon={IconSwitch}>
-            Switch Company
+          <MobileSectionLink
+            to={companyCount === 1 ? links.newCompany : links.lobby}
+            icon={companyCount === 1 ? IconPlus : IconSwitch}
+          >
+            {companyCount === 1 ? t("Create Company") : t("Switch Company")}
           </MobileSectionLink>
+
+          {isSiteAdmin && (
+            <MobileSectionLink to={links.adminPanel} icon={IconShieldLock}>
+              {t("Saas Admin Panel")}
+            </MobileSectionLink>
+          )}
 
           <MobileSectionAction onClick={onLogOut} icon={IconDoorExit}>
-            Log Out
+            {t("Log Out")}
           </MobileSectionAction>
         </div>
       )}
@@ -157,6 +190,7 @@ function MobileSectionAction({
 }
 
 function DesktopNavigation(props: CompanyNavigationProps) {
+  const { t } = useTranslation();
   const { companyName, links, canAddGoal, canAddProject, canAddSpace, canInvitePeople } = props;
 
   return (
@@ -172,22 +206,24 @@ function DesktopNavigation(props: CompanyNavigationProps) {
           <div className="border-l border-surface-outline px-2.5 ml-4">
             <CompanyDropdown
               companyName={companyName}
+              companyCount={props.companyCount}
               links={links}
               canViewCompanyDirectory={props.canViewCompanyDirectory}
+              isSiteAdmin={props.isSiteAdmin}
             />
           </div>
 
           <div className="flex items-center gap-1 lg:gap-2.5 border-l border-surface-outline px-4">
             <SectionLink to={links.home} icon={IconHome2}>
-              Home
+              {t("Home")}
             </SectionLink>
 
             <SectionLink to={links.workMap} icon={IconBuildingEstate} testId="company-work-map-link">
-              Company
+              {t("Company", { context: "navigation" })}
             </SectionLink>
 
             <SectionLink to={links.profile} icon={IconBriefcase}>
-              My work
+              {t("My work")}
             </SectionLink>
           </div>
 

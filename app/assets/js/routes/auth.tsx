@@ -1,13 +1,40 @@
-type LogOutResult = { result: "success" | "failure"; redirectUrl: string | null };
+import { internalReturnPath } from "./paths";
+import { disablePreloading } from "./preloading/preloadSession";
+import { beginLogoutTransition } from "./logoutTransition";
+import { queryClient } from "@/api/queryClient";
+
+import { resetAnalytics } from "@/analytics/session";
+import { teardownApplication } from "@/applicationTeardown";
+
+type LogOutResult = "success" | "failure";
 type LogInResult = "success" | "failure";
 
 export async function logOut(): Promise<LogOutResult> {
+  return (await endSession()) ? "success" : "failure";
+}
+
+async function endSession() {
   const res = await fetch("/accounts/log_out", { method: "DELETE", headers: autheaders() });
 
-  if (res.status !== 200) return { result: "failure", redirectUrl: null };
+  if (res.status !== 200) {
+    return null;
+  }
 
-  const body = await res.json().catch(() => ({}));
-  return { result: "success", redirectUrl: typeof body.redirect_url === "string" ? body.redirect_url : null };
+  resetAnalytics();
+  disablePreloading();
+  beginLogoutTransition();
+  teardownApplication();
+  queryClient.clear();
+
+  return res;
+}
+
+export async function logOutAndRedirect() {
+  const response = await endSession();
+  if (!response) return;
+
+  const body = await response.json().catch(() => null);
+  window.location.href = typeof body?.redirect_url === "string" ? body.redirect_url : "/";
 }
 
 interface LogInOptions {
@@ -23,13 +50,16 @@ export async function logIn(email: string, password: string, options: LogInOptio
   const res = await fetch("/accounts/log_in", { method: "POST", headers: autheaders(), body: JSON.stringify(data) });
 
   if (res.status === 200) {
+    disablePreloading();
+    queryClient.clear();
+
     if (onSuccess) {
       await onSuccess();
     }
 
     if (!skipRedirect) {
       if (redirectTo) {
-        window.location.href = redirectTo;
+        window.location.href = internalReturnPath(redirectTo) || "/";
       } else if (res.redirected) {
         window.location.href = res.url;
       } else {

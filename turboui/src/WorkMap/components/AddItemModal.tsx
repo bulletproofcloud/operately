@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import React from "react";
 import Modal from "../../Modal";
 
@@ -23,7 +24,7 @@ export namespace AddItemModal {
   export interface Props {
     isOpen: boolean;
     close: () => void;
-    space: SpaceField.Space;
+    space?: SpaceField.Space;
     parentGoal: { id: string; name: string } | null;
     spaceSearch: SpaceField.SearchSpaceFn;
     save: (props: SaveProps) => Promise<{ id: string }>;
@@ -34,6 +35,7 @@ export namespace AddItemModal {
     keepOpenAfterSave?: boolean;
     onSaved?: (type: ItemType, id: string) => void | Promise<void>;
     templates?: ProjectTemplateSelection.Template[];
+    onCreateProjectTemplate?: (spaceId: string) => void;
   }
 
   export type ItemType = "goal" | "project";
@@ -54,19 +56,34 @@ export namespace AddItemModal {
 }
 
 export function AddItemModal(props: AddItemModal.Props) {
+  const { t } = useTranslation();
   const state = useAddItemModalState(props);
-  const showTemplates =
-    state.itemType === "project" && Boolean(state.space?.id);
+  const selectedSpaceId = state.space?.id;
+  const showTemplates = state.itemType === "project" && Boolean(selectedSpaceId);
+  const handleCreateTemplate =
+    props.onCreateProjectTemplate && selectedSpaceId
+      ? () => props.onCreateProjectTemplate?.(selectedSpaceId)
+      : undefined;
 
   return (
-    <Modal isOpen={props.isOpen} onClose={props.close} size="large" closeOnBackdropClick={false} testId="add-item-modal">
+    <Modal
+      isOpen={props.isOpen}
+      onClose={props.close}
+      size="large"
+      closeOnBackdropClick={false}
+      testId="add-item-modal"
+    >
       <div className="p-4">
-        <h1 className="font-bold text-xl w-52">Add {state.itemType === "goal" ? "goal" : "project"}</h1>
+        <h1 className="font-bold text-xl w-52">{state.itemType === "goal" ? t("Add goal") : t("Add project")}</h1>
 
         <div className="mb-2">
           {props.parentGoal && (
             <div className="text-xs text-content-dimmed mb-1">
-              Adding under <span className="font-medium">{props.parentGoal.name}</span>
+              <Trans
+                i18nKey="Adding under <goal>{{goalName}}</goal>"
+                values={{ goalName: props.parentGoal.name }}
+                components={{ goal: <span className="font-medium" /> }}
+              />
             </div>
           )}
         </div>
@@ -76,13 +93,13 @@ export function AddItemModal(props: AddItemModal.Props) {
             options={[
               {
                 value: "goal",
-                label: "Goal",
-                description: "big-picture outcome",
+                label: t("Goal"),
+                description: t("big-picture outcome"),
               },
               {
                 value: "project",
-                label: "Project",
-                description: "concrete actions or deliverables",
+                label: t("Project"),
+                description: t("concrete actions or deliverables"),
               },
             ]}
             value={state.itemType}
@@ -100,10 +117,11 @@ export function AddItemModal(props: AddItemModal.Props) {
           <div className="flex flex-col gap-4">
             <TextField
               autofocus
-              label="Name"
+              inputRef={state.nameInputRef}
+              label={t("Name")}
               variant="form-field"
               placeholder={
-                state.itemType === "goal" ? "e.g. Increase user acquisition" : "e.g. Implement new website design"
+                state.itemType === "goal" ? t("e.g. Increase user acquisition") : t("e.g. Implement new website design")
               }
               text={state.name}
               onChange={state.setName}
@@ -112,7 +130,7 @@ export function AddItemModal(props: AddItemModal.Props) {
             />
 
             <SpaceField
-              label="Space"
+              label={t("Space")}
               space={state.space}
               setSpace={state.setSpace}
               search={state.spaceSearch}
@@ -123,13 +141,14 @@ export function AddItemModal(props: AddItemModal.Props) {
 
             {showTemplates && (
               <ProjectTemplateFields
-                spaceId={state.space!.id}
+                spaceId={selectedSpaceId}
                 templates={props.templates ?? []}
                 templateId={state.templateId}
                 onTemplateIdChange={state.setTemplateId}
                 startDate={state.startDate}
                 onStartDateChange={state.setStartDate}
                 startDateError={state.startDateError}
+                onCreateTemplate={handleCreateTemplate}
               />
             )}
 
@@ -138,24 +157,24 @@ export function AddItemModal(props: AddItemModal.Props) {
               setAccessLevels={state.setAccessLevels}
               resourceType={state.itemType}
               variant="form-field"
-              label="Privacy"
+              label={t("Privacy")}
               hideCompanyAccess={Boolean(props.hideCompanyAccess)}
             />
           </div>
 
           <div className="flex items-center mt-8">
             {!props.hideCreateMore && (
-              <SwitchToggle value={state.createMore} setValue={state.setCreateMore} label="Create more" />
+              <SwitchToggle value={state.createMore} setValue={state.setCreateMore} label={t("Create more")} />
             )}
 
             <div className="flex-1"></div>
             <div className="flex space-x-3">
               <SecondaryButton type="button" data-testid="cancel" size="sm" onClick={props.close}>
-                Cancel
+                {t("Cancel")}
               </SecondaryButton>
 
               <PrimaryButton type="submit" loading={state.submitting} testId="submit" size="sm">
-                Add {state.itemType === "goal" ? "Goal" : "Project"}
+                {state.itemType === "goal" ? t("Add Goal") : t("Add Project")}
               </PrimaryButton>
             </div>
           </div>
@@ -166,6 +185,8 @@ export function AddItemModal(props: AddItemModal.Props) {
 }
 
 function useAddItemModalState(props: AddItemModal.Props) {
+  const { t } = useTranslation();
+  const nameInputRef = React.useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const [itemType, setItemType] = React.useState<"goal" | "project">(props.initialItemType || "goal");
   const [name, setName] = React.useState("");
   const [space, setSpace] = React.useState<SpaceField.Space | null>(props.space || null);
@@ -225,21 +246,21 @@ function useAddItemModalState(props: AddItemModal.Props) {
     let ok = true;
 
     if (name.trim() === "") {
-      setNameError("Cannot be empty");
+      setNameError(t("Cannot be empty"));
       ok = false;
     } else {
       setNameError(undefined);
     }
 
     if (!space) {
-      setSpaceError("Please select a space");
+      setSpaceError(t("Please select a space"));
       ok = false;
     } else {
       setSpaceError(undefined);
     }
 
     if (itemType === "project" && templateId && !startDate) {
-      setStartDateError("Select a project start date.");
+      setStartDateError(t("Select a project start date."));
       ok = false;
     } else {
       setStartDateError(undefined);
@@ -261,22 +282,25 @@ function useAddItemModalState(props: AddItemModal.Props) {
         space: space!,
         accessLevels: props.hideCompanyAccess ? { ...accessLevels, company: "no_access" } : accessLevels,
         parentId: props.parentGoal ? props.parentGoal.id : null,
-        ...(itemType === "project" && templateId
-          ? { templateId, startDate }
-          : {}),
+        ...(itemType === "project" && templateId ? { templateId, startDate } : {}),
       });
 
       setName("");
-      setSpace(props.space || null);
-      setTemplateId("");
-      setStartDate("");
       setNameError(undefined);
       setSpaceError(undefined);
       setStartDateError(undefined);
 
+      if (!createMore) {
+        setSpace(props.space || null);
+        setTemplateId("");
+        setStartDate("");
+      }
+
       await props.onSaved?.(itemType, result.id);
 
-      if (!createMore && !props.keepOpenAfterSave) {
+      if (createMore) {
+        requestAnimationFrame(() => nameInputRef.current?.focus());
+      } else if (!props.keepOpenAfterSave) {
         props.close();
       }
 
@@ -285,7 +309,17 @@ function useAddItemModalState(props: AddItemModal.Props) {
       }
     } catch (error) {
       console.error("Failed to create item:", error);
-      showErrorToast("Network error", "Failed to create the " + itemType + ".");
+      const failureMessage = itemType === "goal" ? t("Failed to create the goal.") : t("Failed to create the project.");
+      if (isPermissionDenied(error)) {
+        showErrorToast(
+          failureMessage,
+          t(
+            "You don't have permission to create goals or projects in this space. Choose another space or ask a space manager for Edit access.",
+          ),
+        );
+      } else {
+        showErrorToast(t("Network error"), failureMessage);
+      }
       setSubmitting(false);
     }
   };
@@ -294,6 +328,7 @@ function useAddItemModalState(props: AddItemModal.Props) {
     createMore,
     setCreateMore,
 
+    nameInputRef,
     name,
     setName,
     itemType,
@@ -313,6 +348,12 @@ function useAddItemModalState(props: AddItemModal.Props) {
     submit,
     submitting,
   };
+}
+
+function isPermissionDenied(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("response" in error)) return false;
+  const response = error.response;
+  return !!response && typeof response === "object" && "status" in response && response.status === 403;
 }
 
 interface RadioCardOption {

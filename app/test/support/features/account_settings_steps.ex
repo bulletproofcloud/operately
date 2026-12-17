@@ -9,25 +9,24 @@ defmodule Operately.Support.Features.AccountSettingsSteps do
   end
 
   step :change_theme, ctx, theme do
-    ctx =
-      try do
-        # If we're already on the account page, use the settings entry there.
-        UI.find(ctx, UI.query(testid: "my-account-page"), fn el ->
-          UI.click(el, testid: "settings-link")
-        end)
-      rescue
-        _ ->
-          # Otherwise open the account menu and navigate through Settings.
-          ctx
-          |> UI.click(testid: "account-menu")
-          |> UI.click(testid: "settings-link")
-      end
-
     ctx
-    |> UI.click(testid: "appearance")
-    |> UI.click(testid: "color-mode-#{theme}")
+    |> open_preferences()
+    |> UI.click(testid: "theme-#{theme}")
+    |> save_preferences()
+  end
+
+  step :open_preferences, ctx do
+    ctx
+    |> UI.click(testid: "account-menu")
+    |> UI.click(testid: "settings-link")
+    |> UI.assert_has(testid: "account-settings-page")
+  end
+
+  step :save_preferences, ctx do
+    ctx
     |> UI.click(testid: "submit")
-    |> UI.assert_has(testid: "my-account-page")
+    |> UI.assert_has(css: "[role='status'] .text-callout-success-content")
+    |> UI.assert_has(css: "button[data-test-id='submit']:not([disabled])")
   end
 
   step :assert_person_has_theme, ctx, theme do
@@ -36,9 +35,15 @@ defmodule Operately.Support.Features.AccountSettingsSteps do
   end
 
   step :open_account_settings, ctx do
-    ctx
-    |> UI.click(testid: "account-menu")
-    |> UI.click(testid: "profile-link")
+    if Wallaby.Browser.has?(ctx.session, UI.query(testid: "my-account-page")) do
+      UI.find(ctx, UI.query(testid: "my-account-page"), fn el ->
+        UI.click(el, testid: "profile-link")
+      end)
+    else
+      ctx
+      |> UI.click(testid: "account-menu")
+      |> UI.click(testid: "profile-link")
+    end
   end
 
   step :change_name, ctx, name do
@@ -68,31 +73,64 @@ defmodule Operately.Support.Features.AccountSettingsSteps do
   step :change_timezone, ctx, props do
     ctx
     |> UI.select(testid: "timezone", option: props[:label])
-    |> UI.click(testid: "submit")
-    |> UI.assert_has(testid: "my-account-page")
+    |> save_preferences()
   end
 
   step :assert_person_timezone_changed, ctx, props do
     assert Operately.People.get_person!(ctx.person.id).timezone == props[:value]
 
     ctx
-    |> UI.find(UI.query(testid: "my-account-page"), fn el ->
-      UI.click(el, testid: "profile-link")
-    end)
+    |> UI.visit(Paths.account_path(ctx.company) <> "/settings")
     |> UI.assert_text(props[:label])
   end
 
   step :change_time_format, ctx, option do
     ctx
     |> UI.select(testid: "time-format", option: option)
-    |> UI.click(testid: "submit")
-    |> UI.assert_has(testid: "my-account-page")
+    |> save_preferences()
   end
 
   step :assert_person_time_format_changed, ctx, time_format do
     assert Operately.People.Person.time_format(Operately.People.get_person!(ctx.person.id)) == time_format
 
     ctx
+  end
+
+  step :reload_home, ctx do
+    UI.visit(ctx, Paths.home_path(ctx.company))
+  end
+
+  step :assert_language_selector_visible, ctx do
+    ctx
+    |> UI.assert_has(testid: "language")
+  end
+
+  step :change_language, ctx, option do
+    ctx
+    |> UI.select(testid: "language", option: option)
+    |> save_preferences()
+  end
+
+  step :assert_saved_language, ctx, language do
+    assert Operately.People.get_person!(ctx.person.id).language == language
+    ctx
+  end
+
+  step :assert_interface_in_portuguese, ctx do
+    assert Operately.People.get_person!(ctx.person.id).language == "pt-BR"
+
+    ctx
+    |> UI.assert_text("Início")
+    |> UI.assert_text("Meu trabalho")
+    |> UI.refute_text("My work")
+  end
+
+  step :assert_interface_in_english, ctx do
+    ctx
+    |> UI.assert_text("Home")
+    |> UI.assert_text("My work")
+    |> UI.refute_text("Início")
+    |> UI.refute_text("Meu trabalho")
   end
 
   step :given_a_person_exists_in_company, ctx, manager_name do
@@ -198,8 +236,7 @@ defmodule Operately.Support.Features.AccountSettingsSteps do
   step :navigate_to_notification_settings_page, ctx do
     ctx
     |> UI.click(testid: "account-menu")
-    |> UI.click(testid: "settings-link")
-    |> UI.click(testid: "notification-settings")
+    |> UI.click(testid: "notifications-link")
     |> UI.assert_has(testid: "account-notification-settings-page")
   end
 
@@ -244,7 +281,7 @@ defmodule Operately.Support.Features.AccountSettingsSteps do
   step :save_notification_settings, ctx do
     ctx
     |> UI.click(testid: "save-notification-settings")
-    |> UI.assert_has(testid: "account-settings-page")
+    |> UI.assert_has(testid: "my-account-page")
   end
 
   step :assert_notification_preferences_saved, ctx, attrs do

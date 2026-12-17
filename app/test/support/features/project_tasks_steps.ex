@@ -99,7 +99,7 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     project = Operately.Repo.get!(Operately.Projects.Project, ctx.project.id)
 
     filtered_statuses =
-      project.task_statuses
+      Operately.Projects.Project.task_statuses(project)
       |> Enum.reject(fn status -> status.color == :green end)
       |> Enum.map(fn status ->
         %{
@@ -203,8 +203,11 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
   end
 
   step :open_task_slide_in, ctx, title do
+    task_title_id = UI.testid(["task-title", Paths.task_id(ctx.task)])
+
     ctx
-    |> UI.click_text(title)
+    |> UI.assert_text(title, testid: task_title_id)
+    |> UI.click(testid: task_title_id)
   end
 
   step :assert_task_slide_in_open, ctx, title do
@@ -312,6 +315,38 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     |> UI.sleep(300)
   end
 
+  step :edit_task_description_referencing_project, ctx do
+    ctx
+    |> UI.click_text("Add notes about this task...")
+    |> UI.fill_rich_text("Depends on #Destination Pro")
+    |> UI.assert_has(testid: UI.testid(["mention-resource", "project", Paths.project_id(ctx.destination_project)]))
+    |> UI.click(testid: UI.testid(["mention-resource", "project", Paths.project_id(ctx.destination_project)]))
+    |> UI.click_button("Save")
+    |> UI.assert_has(testid: "edit-description")
+  end
+
+  step :assert_project_reference_persisted, ctx do
+    saved = Repo.reload!(ctx.task).description
+    [paragraph | _] = saved["content"]
+    url = Paths.project_path(ctx.company, ctx.destination_project)
+    assert Enum.any?(paragraph["content"], fn node ->
+      node["text"] == url and Enum.any?(node["marks"] || [], &(&1["type"] == "link" && &1["attrs"]["href"] == url))
+    end)
+    refute Jason.encode!(saved) =~ "operatelyResourceLink"
+    refute Jason.encode!(saved) =~ "\"type\":\"mention\""
+    ctx
+  end
+
+  step :assert_project_reference_visible, ctx do
+    UI.assert_has(ctx, Wallaby.Query.css("a[href='#{Paths.project_path(ctx.company, ctx.destination_project)}']", text: ctx.destination_project.name))
+  end
+
+  step :follow_project_reference, ctx do
+    ctx
+    |> UI.click(css: "a[href='#{Paths.project_path(ctx.company, ctx.destination_project)}']")
+    |> UI.assert_has(testid: "project-page")
+  end
+
   step :edit_task_assignee, ctx, name do
     ctx
     |> UI.find(UI.query(testid: "task-sidebar"), fn el ->
@@ -406,7 +441,7 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     |> UI.select(testid: "move-task-destination-type", option: "Space")
     |> UI.click(testid: "move-task-space-field")
     |> UI.click(testid: destination_space_result)
-    |> UI.click(testid: "confirm-move-task")
+    |> UI.click(css: "[data-test-id='confirm-move-task']:not([disabled])")
     |> UI.sleep(400)
   end
 
@@ -434,6 +469,7 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
   step :assert_only_destination_project_shown, ctx do
     destination_project_result =
       UI.testid(["move-task-project-field-search-result", ctx.destination_project.name])
+
     original_project_result =
       UI.testid(["move-task-project-field-search-result", ctx.project.name])
 
@@ -502,7 +538,7 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     assert task.task_status.color == :green
   end
 
-   step :assert_task_status_in_header, ctx, label do
+  step :assert_task_status_in_header, ctx, label do
     ctx
     |> UI.assert_text(label)
   end
@@ -561,7 +597,9 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
   end
 
   step :assert_task_added, ctx, title do
-    UI.assert_text(ctx, title)
+    UI.find(ctx, Wallaby.Query.css("[data-task-row-id]", text: title), fn row ->
+      UI.assert_text(row, title)
+    end)
 
     task = Task.get!(:system, name: title)
 
@@ -640,6 +678,15 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
   step :assert_redirected_to_destination_space_kanban, ctx do
     task_path = Paths.space_kanban_path(ctx.company, ctx.destination_space)
     UI.assert_page(ctx, task_path)
+  end
+
+  step :assert_redirected_to_destination_space_task, ctx do
+    task_path =
+      Paths.space_kanban_path(ctx.company, ctx.destination_space) <> "?taskId=#{Paths.task_id(ctx.task)}"
+
+    ctx
+    |> UI.assert_location(task_path)
+    |> UI.assert_has(testid: "task-slide-in")
   end
 
   step :assert_redirected_to_destination_project_task, ctx do
@@ -1110,11 +1157,11 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
   step :assert_task_in_kanban_column, ctx, opts do
     task = Map.fetch!(ctx, Keyword.fetch!(opts, :task_key))
     status_value = Keyword.fetch!(opts, :status_value)
+    column_id = UI.testid(["kanban-column", status_value])
+    card_id = UI.testid(["kanban-card", Paths.task_id(task)])
 
     ctx
-    |> UI.find([testid: UI.testid(["kanban-column", status_value])], fn ctx ->
-      UI.assert_has(ctx, testid: UI.testid(["kanban-card", Paths.task_id(task)]))
-    end)
+    |> UI.wait_until_has(css: "[data-test-id='#{column_id}'] [data-test-id='#{card_id}']")
   end
 
   step :open_kanban_task_slide_in, ctx, task_key do

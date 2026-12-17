@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.GoalTimeframeEditingEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
   alias Operately.{Repo, Goals}
 
@@ -14,7 +15,7 @@ defmodule OperatelyEmail.Emails.GoalTimeframeEditingEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: goal.name, who: author, action: "edited the timeframe")
+    |> subject(gettext("(%{goal_name}) %{author} edited the timeframe", goal_name: goal.name, author: Operately.People.Person.short_name(author)))
     |> assign(:author, author)
     |> assign(:goal, goal)
     |> assign(:old_timeframe, activity.content.old_timeframe)
@@ -33,7 +34,7 @@ defmodule OperatelyEmail.Emails.GoalTimeframeEditingEmail do
       parent_id: goal.id,
       parent_type: :goal,
       parent_name: goal.name,
-      headline: "updated the goal's timeframe",
+      headline: gettext("updated the goal's timeframe"),
       excerpt_html: nil,
       excerpt_text: nil,
       item_url: OperatelyWeb.Paths.goal_activity_path(company, activity) |> OperatelyWeb.Paths.to_url(),

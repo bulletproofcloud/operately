@@ -1,4 +1,6 @@
+import type { TaskListInteraction } from "../RichEditor/taskLists";
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   IconCircleCheck,
@@ -17,7 +19,10 @@ import { AboutMe, Colleagues, Contact, PageHeader } from "./components";
 import type { FormattedTimePreferences } from "../FormattedTime";
 import { WorkMap, WorkMapTable } from "../WorkMap";
 import { processPersonalItems } from "../WorkMap/utils/itemProcessor";
-import { sortItemsByClosedDate, sortItemsByDueDate, sortTasksByDueDateAndAssignmentDate } from "../WorkMap/utils/sort";
+import { sortItemsByClosedDate, sortItemsByDueDate } from "../WorkMap/utils/sort";
+import { sortPersonalTasks } from "./taskOrdering";
+import { compareIds } from "../utils/ids";
+import { showErrorToast } from "../Toasts";
 import { PersonCard } from "../PersonCard";
 import { isContentEmpty } from "../RichContent";
 import { MentionedPersonLookupFn } from "../RichEditor/useEditor";
@@ -36,6 +41,10 @@ export namespace ProfilePage {
 
     workMap: WorkMap.Item[];
     reviewerWorkMap: WorkMap.Item[];
+    taskOrdering: string[];
+    onTaskOrderingChange: (taskIds: string[]) => Promise<void>;
+    taskOrderingSaving: boolean;
+    onTaskStatusChange?: WorkMap.TaskStatusChangeFn;
 
     activityFeed: React.ReactNode;
 
@@ -46,6 +55,7 @@ export namespace ProfilePage {
 
     aboutMe?: string | null;
     mentionedPersonLookup: MentionedPersonLookupFn;
+    taskList: TaskListInteraction;
     formattedTimePreferences: FormattedTimePreferences;
   }
 
@@ -53,7 +63,27 @@ export namespace ProfilePage {
 }
 
 export function ProfilePage(props: ProfilePage.Props) {
-  const { tabs, items } = useTabsWithItems(props.workMap, props.reviewerWorkMap);
+  const { t } = useTranslation();
+  const { tabs, items } = useTabsWithItems(props.workMap, props.reviewerWorkMap, props.taskOrdering);
+  const canReorder = tabs.active === "tasks" && compareIds(props.viewer?.id, props.person.id);
+
+  const saveOrdering = async (ids: string[]) => {
+    if (!canReorder || props.taskOrderingSaving) return;
+    try {
+      await props.onTaskOrderingChange(ids);
+    } catch {
+      showErrorToast(t("Error"), t("Could not save task order. Please try again."));
+    }
+  };
+
+  const reorderTask = (id: string, newIndex: number) => {
+    const ids = items.tasks.map((task) => task.id);
+    const oldIndex = ids.indexOf(id);
+    if (oldIndex < 0 || oldIndex === newIndex || newIndex < 0 || newIndex >= ids.length) return;
+    ids.splice(oldIndex, 1);
+    ids.splice(newIndex, 0, id);
+    void saveOrdering(ids);
+  };
 
   const workMapColumnOptions = React.useMemo(() => {
     return match(tabs.active)
@@ -69,9 +99,9 @@ export function ProfilePage(props: ProfilePage.Props) {
 
   const zeroStateMessage = React.useMemo(() => {
     return match(tabs.active)
-      .with("tasks", () => "Assigned tasks will appear here.")
+      .with("tasks", () => t("Assigned tasks will appear here."))
       .otherwise(() => undefined);
-  }, [tabs.active]);
+  }, [tabs.active, t]);
 
   return (
     <PageNew title={props.title} size="fullwidth">
@@ -80,6 +110,9 @@ export function ProfilePage(props: ProfilePage.Props) {
 
       {["tasks", "assigned", "reviewing", "paused", "completed"].includes(tabs.active) && (
         <WorkMapTable
+          onReorder={canReorder ? reorderTask : undefined}
+          onTaskStatusChange={tabs.active === "tasks" ? props.onTaskStatusChange : undefined}
+          reorderingDisabled={props.taskOrderingSaving}
           items={items[tabs.active]}
           tab={["completed", "paused"].includes(tabs.active) ? (tabs.active as WorkMap.Filter) : "all"}
           profileUser={props.person}
@@ -95,7 +128,8 @@ export function ProfilePage(props: ProfilePage.Props) {
   );
 }
 
-function useTabsWithItems(workMap: WorkMap.Item[], reviewerWorkMap: WorkMap.Item[]) {
+function useTabsWithItems(workMap: WorkMap.Item[], reviewerWorkMap: WorkMap.Item[], taskOrdering: string[]) {
+  const { t } = useTranslation();
   const { tasks, assigned, reviewing, paused, completed } = React.useMemo(() => {
     const tasks = workMap.filter((i) => i.type === "task");
 
@@ -106,22 +140,43 @@ function useTabsWithItems(workMap: WorkMap.Item[], reviewerWorkMap: WorkMap.Item
     const reviewerData = processPersonalItems(reviewerWorkMapWithoutTasks);
 
     return {
-      tasks: sortTasksByDueDateAndAssignmentDate(tasks.map((t) => ({ ...t, children: [] }))),
+      tasks: sortPersonalTasks(
+        tasks.map((t) => ({ ...t, children: [] })),
+        taskOrdering,
+      ),
       assigned: sortItemsByDueDate(assignedData.ongoingItems),
       reviewing: sortItemsByDueDate(reviewerData.ongoingItems),
       paused: sortItemsByDueDate([...assignedData.pausedItems, ...reviewerData.pausedItems]),
       completed: sortItemsByClosedDate([...assignedData.completedItems, ...reviewerData.completedItems]),
     };
-  }, [workMap, reviewerWorkMap]);
+  }, [workMap, reviewerWorkMap, taskOrdering]);
 
   const tabs = useTabs("tasks", [
-    { id: "tasks", label: "Tasks", icon: <IconChecklist size={14} />, count: tasks.length },
-    { id: "assigned", label: "Assigned", icon: <IconClipboardCheck size={14} />, count: assigned.length },
-    { id: "reviewing", label: "Reviewing", icon: <IconEye size={14} />, count: reviewing.length },
-    { id: "paused", label: "Paused", icon: <IconPlayerPause size={14} />, count: paused.length },
-    { id: "completed", label: "Completed", icon: <IconCircleCheck size={14} />, count: completed.length },
-    { id: "activity", label: "Activity", icon: <IconLogs size={14} /> },
-    { id: "about", label: "About", icon: <IconUserCircle size={14} /> },
+    { id: "tasks", testId: "tasks", label: t("Tasks"), icon: <IconChecklist size={14} />, count: tasks.length },
+    {
+      id: "assigned",
+      testId: "assigned",
+      label: t("Assigned"),
+      icon: <IconClipboardCheck size={14} />,
+      count: assigned.length,
+    },
+    {
+      id: "reviewing",
+      testId: "reviewing",
+      label: t("Reviewing"),
+      icon: <IconEye size={14} />,
+      count: reviewing.length,
+    },
+    { id: "paused", testId: "paused", label: t("Paused"), icon: <IconPlayerPause size={14} />, count: paused.length },
+    {
+      id: "completed",
+      testId: "completed",
+      label: t("Completed"),
+      icon: <IconCircleCheck size={14} />,
+      count: completed.length,
+    },
+    { id: "activity", testId: "activity", label: t("Activity"), icon: <IconLogs size={14} /> },
+    { id: "about", testId: "about", label: t("About"), icon: <IconUserCircle size={14} /> },
   ]);
 
   return {
@@ -131,9 +186,10 @@ function useTabsWithItems(workMap: WorkMap.Item[], reviewerWorkMap: WorkMap.Item
 }
 
 function ActivityFeed(props: ProfilePage.Props) {
+  const { t } = useTranslation();
   return (
     <div className="p-4 max-w-5xl mx-auto my-6">
-      <div className="font-bold text-lg mb-4">Recent activity</div>
+      <div className="font-bold text-lg mb-4">{t("Recent activity")}</div>
       {props.activityFeed}
     </div>
   );
@@ -145,7 +201,13 @@ function About(props: ProfilePage.Props) {
   return (
     <div className="p-4 max-w-5xl mx-auto my-6">
       <div className="flex flex-col gap-y-6">
-        {showAboutMe && <AboutMe content={props.aboutMe} mentionedPersonLookup={props.mentionedPersonLookup} />}
+        {showAboutMe && (
+          <AboutMe
+            taskList={props.taskList}
+            content={props.aboutMe}
+            mentionedPersonLookup={props.mentionedPersonLookup}
+          />
+        )}
         <Contact person={props.person} />
         <Colleagues {...props} />
       </div>

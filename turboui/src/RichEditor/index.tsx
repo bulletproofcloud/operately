@@ -1,6 +1,7 @@
 import React from "react";
 
 import { Toolbar } from "./components/Toolbar";
+import { TableControls } from "./components/TableControls";
 import { EditorContext, TipTapEditorContent } from "./EditorContext";
 import { useLinkEditFormClose } from "./LinkEditForm";
 import { EditorState } from "./useEditor";
@@ -9,6 +10,7 @@ import classNames from "../utils/classnames";
 export { useEditor } from "./useEditor";
 export type { MentionedPersonLookupFn } from "./useEditor";
 export { hasLocalDraft } from "./localDrafts";
+export type { TaskListInteraction, TaskItemChange } from "./taskLists";
 
 interface EditorProps {
   editor: EditorState;
@@ -64,6 +66,7 @@ function EditorContent(props: EditorProps): JSX.Element {
 
       <div onClick={handleFocus} className="ProseMirror cursor-text text-content-accent relative">
         <TipTapEditorContent className={contentClassName} />
+        <TableControls />
       </div>
     </div>
   );
@@ -83,3 +86,5 @@ export function Content({ editor, className = "" }: EditorProps): JSX.Element {
     </EditorContext.Provider>
   );
 }
+
+export type { InlineCommentRange, InlineCommentSelection, InlineCommentsOptions } from "./extensions/InlineComments";

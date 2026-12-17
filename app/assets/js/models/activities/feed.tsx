@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import {
   Activity,
   ActivityContentTaskAdding,
@@ -8,6 +9,7 @@ import {
   ActivityContentTaskMilestoneUpdating,
   ActivityContentTaskNameUpdating,
   ActivityContentTaskStatusUpdating,
+  ActivityContentTaskArchiveUpdating,
 } from "@/api";
 import { compareIds, Paths } from "@/routes/paths";
 import {
@@ -18,6 +20,7 @@ import {
   TaskDueDateActivity,
   TaskMilestoneActivity,
   TaskStatusChangeActivity,
+  TaskArchiveActivity,
   TaskTitleActivity,
 } from "turboui";
 import { parseContextualDate } from "../contextualDates";
@@ -34,6 +37,7 @@ export const TASK_ACTIVITY_TYPES = [
   "task_due_date_updating",
   "task_milestone_updating",
   "task_status_updating",
+  "task_archive_updating",
 ];
 
 export const MILESTONE_ACTIVITY_TYPES = [
@@ -114,6 +118,18 @@ function parseActivityForTurboUi(paths: Paths, activity: Activity, pageContext: 
         activity.content as ActivityContentTaskMilestoneUpdating,
         pageContext,
       );
+    case "task_archive_updating": {
+      const content = activity.content as ActivityContentTaskArchiveUpdating;
+      return {
+        id: activity.id,
+        type: "task_archive_updating",
+        author,
+        insertedAt: activity.insertedAt,
+        archived: content.archived,
+        taskName: content.name,
+        page: pageContext,
+      } satisfies TaskArchiveActivity;
+    }
     case "task_status_updating":
       return parseTaskStatusUpdatingActivity(
         author,
@@ -144,7 +160,7 @@ function parseTaskCommentDeletingActivity(
     type: "task_comment_deleting" as const,
     author,
     insertedAt: activity.insertedAt,
-    taskName: content.task?.name || content.taskName || "a task",
+    taskName: content.task?.name || content.taskName || i18n.t("a task"),
     page: pageContext,
   };
 }
@@ -195,7 +211,7 @@ function parseTaskDescriptionChangeActivity(
     author,
     insertedAt: activity.insertedAt,
     hasContent: content.hasDescription,
-    taskName: content.task?.name || "a task",
+    taskName: content.task?.name || i18n.t("a task"),
     page: pageContext,
   };
 }
@@ -224,7 +240,7 @@ function parseTaskAssigneeUpdatingActivity(
     insertedAt: activity.insertedAt,
     assignee,
     action: addedAssignee ? "assigned" : "unassigned",
-    taskName: content.task?.name || "a task",
+    taskName: content.task?.name || i18n.t("a task"),
     page: pageContext,
   };
 }

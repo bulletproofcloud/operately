@@ -32,6 +32,16 @@ defmodule OperatelyEE.AdminApi.Mutations.ArchiveBillingPlanDefinitionTest do
       |> Factory.log_in_account(:account)
     end
 
+    test "translates validation for the operator and restores English after changing preferences", ctx do
+      {:ok, _} = Operately.People.update_person(ctx.creator, %{language: "pt-BR"})
+      free_plan = Enum.find(Billing.list_plan_definitions(), &(&1.plan_key == "free"))
+      input = %{id: OperatelyWeb.Paths.billing_plan_definition_id(free_plan)}
+
+      assert {400, %{message: "O plano gratuito não pode ser arquivado"}} = admin_mutation(ctx.conn, :archive_billing_plan_definition, input)
+      {:ok, _} = Operately.People.update_person(ctx.creator, %{language: "en"})
+      assert {400, %{message: "The free plan cannot be archived"}} = admin_mutation(ctx.conn, :archive_billing_plan_definition, input)
+    end
+
     test "archives a non-free plan", ctx do
       team_plan =
         Billing.list_plan_definitions()

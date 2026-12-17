@@ -1,24 +1,36 @@
+import { useCallback } from "react";
+import { useQuerySearch } from "@/models/search/useQuerySearch";
 import * as api from "@/api";
 import * as Time from "@/utils/time";
 
 import Api from "@/api";
+import { useQuery } from "@tanstack/react-query";
 import { Paths } from "../../routes/paths";
 export type Person = api.Person;
+export { useUpdateProfile, useUpdateProfilePicture } from "./profileLifecycle";
+export { useUpdateTaskOrdering } from "./taskOrderingLifecycle";
 
-export { useGetTheme } from "@/api";
+export { useGetTheme, useUpdateTheme } from "./themeLifecycle";
 export type { AccountTheme, InviteLink } from "@/api";
 export { usePersonFieldSearch } from "./usePersonFieldSearch";
 export { useMentionedPersonSearch } from "./useMentionedPersonSearch";
 export { usePossibleManagersSearch } from "./usePossibleManagersSearch";
 
-export const getPeople = Api.people.list;
-export const getPerson = Api.people.get;
-export const updateProfile = Api.people.update;
-export const updateProfilePicture = Api.people.updatePicture;
-export const getMe = Api.people.getMe;
-export const useGetMe = Api.people.useGetMe;
-export const useGetPeople = Api.people.useList;
-export const updateTheme = Api.people.updateTheme;
+export function useGetPeople(input: api.PeopleListInput) {
+  return useQuery(Api.people.listQueryOptions(input));
+}
+
+export function useGetBinded(input: api.PeopleGetBindedInput) {
+  return useQuery(Api.people.getBindedQueryOptions(input));
+}
+
+export function useGetMe(input: api.PeopleGetMeInput) {
+  return useQuery(Api.people.getMeQueryOptions(input));
+}
+
+export function useGetAccount() {
+  return useQuery(Api.people.getAccountQueryOptions({}));
+}
 
 export type SearchScope =
   | { type: "company"; id?: undefined }
@@ -32,36 +44,18 @@ export const CompanyWideSearchScope = { type: "company" } as SearchScope;
 export const NoneSearchScope = { type: "none" } as SearchScope;
 
 export function usePeopleSearch(scope: SearchScope) {
-  //
-  // There are multiple components that use this hook. Some of them
-  // pass in a string, others pass in an object with a query property.
-  // These components are not maintained in this repo, so we can't
-  // change them easily to all use the same format.
-  //
-  // This is a bit of a hack to make it work with both.
-  //
-  return async (arg: string | { query: string; ignoredIds?: string[] }): Promise<Person[]> => {
-    if (scope.type === "none") return [];
+  const search = useQuerySearch((arg: string | { query: string; ignoredIds?: string[] }) => {
+    const { query, ignoredIds = [] } = typeof arg === "string" ? { query: arg } : arg;
+    return Api.people.searchQueryOptions({ query, ignoredIds, searchScopeType: scope.type, searchScopeId: scope.id });
+  }, "");
 
-    let query = "";
-    let ignoredIds: string[] = [];
-
-    if (typeof arg === "string") {
-      query = arg;
-      ignoredIds = [];
-    } else {
-      query = arg.query;
-      ignoredIds = arg.ignoredIds || [];
-    }
-
-    const res = await Api.people.search({
-      query,
-      ignoredIds,
-      searchScopeType: scope.type,
-      searchScopeId: scope.id,
-    });
-    return res.people as Person[];
-  };
+  return useCallback(
+    async (arg: string | { query: string; ignoredIds?: string[] }): Promise<Person[]> => {
+      if (scope.type === "none") return [];
+      return (await search(arg)).people ?? [];
+    },
+    [search, scope.type],
+  );
 }
 
 export function parsePeopleForTurboUi(paths: Paths, people: Person[]) {
@@ -85,8 +79,11 @@ export function parsePersonForTurboUi(paths: Paths, person: Person | null | unde
   }
 }
 
-export function firstName(person: Pick<Person, "fullName">): string {
-  return person.fullName!.split(" ")[0]!;
+export function firstName(person: Pick<Person, "fullName"> | null | undefined): string {
+  const name = person?.fullName?.trim();
+  if (!name) return "";
+
+  return name.split(" ")[0]!;
 }
 
 export function shortName(person: Pick<Person, "fullName">): string {
@@ -112,19 +109,6 @@ export function formattedName(person: Pick<Person, "fullName">, nameFormat: Name
   }
 
   return person.fullName!;
-}
-
-export function namesListToString(members: Person[]) {
-  const names = members.map((person) => shortName(person));
-
-  if (names.length === 2) {
-    return `${names[0]} and ${names[1]}`;
-  } else if (names.length > 2) {
-    const last = names.pop();
-    return `${names.join(", ")} and ${last}`;
-  } else {
-    return names[0]!;
-  }
 }
 
 export function sortByName(people: Person[]): Person[] {

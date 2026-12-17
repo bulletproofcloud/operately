@@ -1,3 +1,5 @@
+import { Trans } from "../Translate";
+import { useTranslation } from "react-i18next";
 import React from "react";
 import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 
@@ -66,6 +68,7 @@ export namespace GoalTargetList {
   export interface Props {
     targets: Target[];
 
+    canReorder?: boolean;
     showEditButton?: boolean;
     showUpdateButton?: boolean;
 
@@ -94,9 +97,12 @@ function TargetList({ state }: { state: State }) {
     return [...state.targets].sort((a, b) => a.index - b.index);
   }, [state.targets]);
 
-  const { draggedItemId, destination, draggedItemDimensions } = useBoardDnD(({ itemId, destination }) => {
-    state.reorder(itemId, destination.index);
-  });
+  const { draggedItemId, destination, draggedItemDimensions } = useBoardDnD(
+    ({ itemId, destination }) => {
+      state.reorder(itemId, destination.index);
+    },
+    { enabled: state.canReorder },
+  );
 
   const { items: projectedTargets, placeholderIndex } = React.useMemo(
     () =>
@@ -116,7 +122,7 @@ function TargetList({ state }: { state: State }) {
 
   React.useEffect(() => {
     const element = containerRef.current;
-    if (!element) return;
+    if (!element || !state.canReorder) return;
 
     return dropTargetForElements({
       element,
@@ -125,7 +131,7 @@ function TargetList({ state }: { state: State }) {
         index: targetsWithIndex.length,
       }),
     });
-  }, [containerId, targetsWithIndex.length]);
+  }, [containerId, targetsWithIndex.length, state.canReorder]);
 
   const placeholderHeight = draggedItemDimensions?.height ?? null;
 
@@ -163,6 +169,7 @@ function TargetList({ state }: { state: State }) {
 }
 
 function TargetListHeader() {
+  const { t } = useTranslation();
   const className = classNames(
     "flex items-center px-2 py-2",
     "border-t border-stroke-base font-semibold text-xs text-content-dimmed uppercase tracking-wider",
@@ -170,8 +177,8 @@ function TargetListHeader() {
 
   return (
     <div className={className}>
-      <div className="flex-1">Name</div>
-      <div className="w-40 text-right">Current value</div>
+      <div className="flex-1">{t("Name")}</div>
+      <div className="w-40 text-right">{t("Current value")}</div>
     </div>
   );
 }
@@ -197,6 +204,8 @@ function TargetCard({ state, target, containerId }: { state: State; target: Targ
 }
 
 function TargetAdd({ state }: { state: State }) {
+  const { t } = useTranslation();
+  const textValidation = useTargetTextValidation();
   const [createMore, setCreateMore] = React.useState(false);
 
   const {
@@ -213,7 +222,7 @@ function TargetAdd({ state }: { state: State }) {
     },
   });
 
-  const onSubmit = (data: any) => {
+  const onSubmit = (data: { name: string; from: string; to: string; unit: string }) => {
     state.addTarget({
       name: data.name,
       from: parseFloat(data.from),
@@ -233,49 +242,49 @@ function TargetAdd({ state }: { state: State }) {
       <form onSubmit={handleSubmit(onSubmit)}>
         <Textarea
           testId="target-name"
-          label="Name"
+          label={t("Name")}
           autoFocus
-          placeholder="e.g. Increase monthly signup count"
-          error={errors.name?.message as string}
-          {...register("name", { required: "Can't be empty" })}
+          placeholder={t("e.g. Increase monthly signup count")}
+          error={errors.name?.message}
+          {...register("name", textValidation)}
         />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
           <Textfield
             testId={"target-from"}
-            label="Start"
+            label={t("Start")}
             error={errors.from?.message as string}
             {...register("from", {
-              required: "Can't be empty",
-              validate: (v) => !isNaN(Number(v)) || "Must be a number",
+              required: t("Can't be empty"),
+              validate: (v) => !isNaN(Number(v)) || t("Must be a number"),
             })}
-            placeholder="e.g. 10000"
+            placeholder={t("e.g. 10000")}
           />
           <Textfield
             testId={"target-to"}
-            label="Target"
+            label={t("Target")}
             error={errors.to?.message as string}
             {...register("to", {
-              required: "Can't be empty",
-              validate: (v) => !isNaN(Number(v)) || "Must be a number",
+              required: t("Can't be empty"),
+              validate: (v) => !isNaN(Number(v)) || t("Must be a number"),
             })}
-            placeholder="e.g. 15000"
+            placeholder={t("e.g. 15000")}
           />
           <Textfield
             testId={"target-unit"}
-            label="Unit"
-            error={errors.unit?.message as string}
-            {...register("unit", { required: "Can't be empty" })}
-            placeholder="e.g. users"
+            label={t("Unit")}
+            error={errors.unit?.message}
+            {...register("unit", textValidation)}
+            placeholder={t("e.g. users")}
           />
         </div>
         <div className="flex items-center gap-2 mt-4">
-          <SwitchToggle value={createMore} setValue={setCreateMore} label="Create more" />
+          <SwitchToggle value={createMore} setValue={setCreateMore} label={t("Create more")} />
           <div className="flex-1"></div>
           <SecondaryButton size="xs" onClick={() => state.cancelAdd()} type="button" testId="cancel">
-            Cancel
+            {t("Cancel")}
           </SecondaryButton>
           <PrimaryButton size="xs" type="submit" testId="save">
-            Add Target
+            {t("Add Target")}
           </PrimaryButton>
         </div>
       </form>
@@ -284,6 +293,7 @@ function TargetAdd({ state }: { state: State }) {
 }
 
 function TargetUpdate({ state, target }: { state: State; target: TargetState }) {
+  const { t } = useTranslation();
   const {
     register,
     handleSubmit,
@@ -300,27 +310,29 @@ function TargetUpdate({ state, target }: { state: State; target: TargetState }) 
 
   return (
     <InlineModal index={target.index}>
-      <p className="mb-4 font-medium">Update {target.name}</p>
+      <p className="mb-4 font-medium">
+        <Trans i18nKey="Update {{name}}" values={{ name: target.name }} />
+      </p>
 
       <form onSubmit={handleSubmit(onSubmit)}>
         <Textfield
           testId="target-value"
           autoFocus
-          label="New Value"
+          label={t("New Value")}
           error={errors.value?.message as string}
           addonRight={target.unit}
           textRight
           {...register("value", {
-            required: "Can't be empty",
-            validate: (v) => !isNaN(Number(v)) || "Must be a number",
+            required: t("Can't be empty"),
+            validate: (v) => !isNaN(Number(v)) || t("Must be a number"),
           })}
         />
         <div className="flex items-center gap-2 justify-end mt-4">
           <SecondaryButton size="xs" onClick={() => state.cancelEdit(target.id)} type="button" testId="cancel">
-            Cancel
+            {t("Cancel")}
           </SecondaryButton>
           <PrimaryButton size="xs" type="submit" testId="save">
-            Save
+            {t("Save")}
           </PrimaryButton>
         </div>
       </form>
@@ -329,6 +341,8 @@ function TargetUpdate({ state, target }: { state: State; target: TargetState }) 
 }
 
 function TargetEdit({ state, target }: { state: State; target: TargetState }) {
+  const { t } = useTranslation();
+  const textValidation = useTargetTextValidation();
   const {
     register,
     handleSubmit,
@@ -342,7 +356,7 @@ function TargetEdit({ state, target }: { state: State; target: TargetState }) {
     },
   });
 
-  const onSubmit = (data: any) => {
+  const onSubmit = (data: { name: string; from: string; to: string; unit: string }) => {
     state.saveEdit(target.id, {
       name: data.name,
       from: parseFloat(data.from),
@@ -355,41 +369,45 @@ function TargetEdit({ state, target }: { state: State; target: TargetState }) {
     <InlineModal index={target.index}>
       <form onSubmit={handleSubmit(onSubmit)}>
         <Textarea
-          label="Name"
+          testId="target-name"
+          label={t("Name")}
           autoFocus
-          error={errors.name?.message as string}
-          {...register("name", { required: "Can't be empty" })}
+          error={errors.name?.message}
+          {...register("name", textValidation)}
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
           <Textfield
-            label="Start"
+            testId="target-from"
+            label={t("Start")}
             error={errors.from?.message as string}
             {...register("from", {
-              required: "Can't be empty",
-              validate: (v) => !isNaN(Number(v)) || "Must be a number",
+              required: t("Can't be empty"),
+              validate: (v) => !isNaN(Number(v)) || t("Must be a number"),
             })}
           />
           <Textfield
-            label="Target"
+            testId="target-to"
+            label={t("Target")}
             error={errors.to?.message as string}
             {...register("to", {
-              required: "Can't be empty",
-              validate: (v) => !isNaN(Number(v)) || "Must be a number",
+              required: t("Can't be empty"),
+              validate: (v) => !isNaN(Number(v)) || t("Must be a number"),
             })}
           />
           <Textfield
-            label="Unit"
-            error={errors.unit?.message as string}
-            {...register("unit", { required: "Can't be empty" })}
+            testId="target-unit"
+            label={t("Unit")}
+            error={errors.unit?.message}
+            {...register("unit", textValidation)}
           />
         </div>
         <div className="flex items-center gap-2 justify-end mt-4">
           <SecondaryButton size="xs" onClick={() => state.cancelEdit(target.id)} type="button">
-            Cancel
+            {t("Cancel")}
           </SecondaryButton>
-          <PrimaryButton size="xs" type="submit">
-            Save
+          <PrimaryButton size="xs" type="submit" testId="save">
+            {t("Save")}
           </PrimaryButton>
         </div>
       </form>
@@ -397,19 +415,34 @@ function TargetEdit({ state, target }: { state: State; target: TargetState }) {
   );
 }
 
+function useTargetTextValidation() {
+  const { t } = useTranslation();
+
+  return {
+    validate: (value: string) => {
+      if (!value.trim()) return t("Can't be empty");
+      // Match PostgreSQL's character limit, including emoji and combining characters.
+      return Array.from(value).length <= 255 || t("Must be at most {{maxLength}} characters long", { maxLength: 255 });
+    },
+  };
+}
+
 function TargetDelete({ state, target }: { state: State; target: TargetState }) {
+  const { t } = useTranslation();
   return (
     <InlineModal index={target.index}>
-      <div className="mb-2 font-bold">Delete {target.name} target?</div>
-      <p>This will remove your target and all associated progress tracking.</p>
+      <div className="mb-2 font-bold">
+        <Trans i18nKey="Delete {{name}} target?" values={{ name: target.name }} />
+      </div>
+      <p>{t("This will remove your target and all associated progress tracking.")}</p>
 
       <div className="flex items-center gap-2 justify-end mt-6">
         <SecondaryButton size="xs" onClick={() => state.cancelDelete(target.id)}>
-          Cancel
+          {t("Cancel")}
         </SecondaryButton>
 
         <DangerButton size="xs" onClick={() => state.deleteTarget(target.id)} testId="confirm">
-          Yes, Delete
+          {t("Yes, Delete")}
         </DangerButton>
       </div>
     </InlineModal>
@@ -433,7 +466,8 @@ function InlineModal({ index, children }: { index: number; children: React.React
 
 function TargetView({ state, target, containerId }: { state: State; target: TargetState; containerId: string }) {
   const { ref, dragHandleRef, isDragging } = useSortableItem({
-    itemId: target.id!,
+    itemId: target.id,
+    disabled: !state.canReorder,
     index: target.index,
     containerId,
   });
@@ -452,7 +486,8 @@ function TargetView({ state, target, containerId }: { state: State; target: Targ
     "grid-cols-[1fr_auto_14px]": !target.updateButtonVisible,
   });
 
-  const groupClass = classNames("group relative flex items-start w-[calc(100% + 16px)] -ml-[16px]", {
+  const groupClass = classNames("group relative flex items-start", {
+    "w-[calc(100% + 16px)] -ml-[16px]": state.canReorder,
     "opacity-40": isDragging,
   });
 
@@ -462,9 +497,11 @@ function TargetView({ state, target, containerId }: { state: State; target: Targ
       ref={ref as React.RefObject<HTMLDivElement>}
       data-test-id={createTestId("target", target.name)}
     >
-      <div ref={dragHandleRef as React.RefObject<HTMLDivElement>}>
-        <DragHandle isDragging={isDragging} className="mr-1 mt-[14px]" />
-      </div>
+      {state.canReorder && (
+        <div ref={dragHandleRef as React.RefObject<HTMLDivElement>}>
+          <DragHandle isDragging={isDragging} className="mr-1 mt-[14px]" />
+        </div>
+      )}
 
       <div className={outerClass}>
         <div onClick={toggleExpand} className={innerClass}>
@@ -510,33 +547,54 @@ function TargetValue({ target }: { target: GoalTargetList.Target }) {
 }
 
 function TargetDetails({ state, target }: { state: State; target: TargetState }) {
+  const { t } = useTranslation();
   const { from, to, unit, value } = target;
   const progress = calculateTargetProgress(target, false);
-  const directionText = from! > to! ? "down to" : "to";
+  const decreasing = (from ?? 0) > (to ?? 0);
 
   return (
     <div className="text-sm ml-6 rounded-lg my-2">
       <div className="flex items-center gap-2">
-        <div className="w-20 font-semibold">Target</div>
+        <div className="w-20 font-semibold">{t("Target")}</div>
         <div>
-          From <span className="font-semibold">{formatNumber(from!)}</span> {directionText}{" "}
-          <span className="font-semibold">{formatNumber(to!)}</span>
-          {unit === "%" ? "%" : ` ${unit}`}
+          {decreasing ? (
+            <Trans
+              i18nKey="From <from>{{from}}</from> down to <to>{{to}}</to>{{unit}}"
+              values={{
+                from: formatNumber(from ?? 0),
+                to: formatNumber(to ?? 0),
+                unit: unit === "%" ? "%" : ` ${unit}`,
+              }}
+              components={{ from: <span className="font-semibold" />, to: <span className="font-semibold" /> }}
+            />
+          ) : (
+            <Trans
+              i18nKey="From <from>{{from}}</from> to <to>{{to}}</to>{{unit}}"
+              values={{
+                from: formatNumber(from ?? 0),
+                to: formatNumber(to ?? 0),
+                unit: unit === "%" ? "%" : ` ${unit}`,
+              }}
+              components={{ from: <span className="font-semibold" />, to: <span className="font-semibold" /> }}
+            />
+          )}
         </div>
       </div>
 
       <div className="flex items-center gap-2 mt-1">
-        <div className="w-20 font-semibold">Current</div>
+        <div className="w-20 font-semibold">{t("Current")}</div>
         <div>
           {formatValueAndUnit(value, unit)}{" "}
           <span className={progress < 0 ? "text-red-500" : ""}>({progress.toFixed(1)}%)</span>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 mt-4">
-        <EditButton state={state} target={target} />
-        <DeleteButton state={state} target={target} />
-      </div>
+      {target.editButtonVisible && (
+        <div className="flex items-center gap-2 mt-4">
+          <EditButton state={state} target={target} />
+          <DeleteButton state={state} target={target} />
+        </div>
+      )}
     </div>
   );
 }

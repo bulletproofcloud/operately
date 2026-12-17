@@ -2,12 +2,17 @@ import React from "react";
 import ErrorPage from "./ErrorPage";
 
 import pages from "@/pages";
+import { legacyLoader as legacyKanbanLoader } from "@/pages/SpaceKanbanPage/legacyLoader";
 
 import { createBrowserRouter, ShouldRevalidateFunction } from "react-router";
 import { companyLoader } from "./companyLoader";
 import { pageRoute } from "./pageRoute";
+import { useLogoutTransition } from "./logoutTransition";
+import { CompanyDataBoundary } from "./useCompanyLoaderData";
 
 import { CurrentCompanyProvider } from "@/contexts/CurrentCompanyContext";
+import { LanguageProvider } from "@/contexts/LanguageContext";
+import { RouteLanguageProvider } from "@/contexts/RouteLanguageProvider";
 import { TimezoneProvider } from "@/contexts/TimezoneContext";
 
 import { saasAdminRoutes } from "@/ee/routes";
@@ -15,14 +20,25 @@ import CompanyLayout from "@/layouts/CompanyLayout";
 import NonCompanyLayout from "@/layouts/NonCompanyLayout";
 
 function NonCompanyRoutes() {
-  return <NonCompanyLayout />;
+  return (
+    <RouteLanguageProvider>
+      <NonCompanyLayout />
+    </RouteLanguageProvider>
+  );
 }
 
 function CompanyRoutes() {
+  const loggingOut = useLogoutTransition();
+  if (loggingOut) return null;
+
   return (
     <CurrentCompanyProvider>
       <TimezoneProvider>
-        <CompanyLayout />
+        <LanguageProvider>
+          <CompanyDataBoundary>
+            <CompanyLayout />
+          </CompanyDataBoundary>
+        </LanguageProvider>
       </TimezoneProvider>
     </CurrentCompanyProvider>
   );
@@ -33,8 +49,13 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
     {
       path: "/",
       element: <NonCompanyRoutes />,
-      errorElement: <ErrorPage />,
+      errorElement: (
+        <RouteLanguageProvider>
+          <ErrorPage />
+        </RouteLanguageProvider>
+      ),
       children: [
+        pageRoute("/public/documents/:token", pages.PublicDocumentPage, { auth: false, preload: false }),
         pageRoute("/log_in", pages.LoginPage, { auth: false }),
         pageRoute("/logged_out", pages.LoggedOutPage, { auth: false }),
         pageRoute("/sign_up", pages.SignUpPage, { auth: false }),
@@ -42,14 +63,15 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("/forgot-password", pages.ForgotPasswordPage, { auth: false }),
         pageRoute("/reset-password", pages.ResetPasswordPage, { auth: false }),
 
-        pageRoute("", pages.LobbyPage),
-        pageRoute("/company-import", pages.CompanyImportPage),
-        pageRoute("/billing/pick-company", pages.BillingPickCompanyPage),
+        pageRoute("", pages.LobbyPage, { preload: false }),
+        pageRoute("/company-import", pages.CompanyImportPage, { preload: false }),
+        pageRoute("/billing/pick-company", pages.BillingPickCompanyPage, { preload: false }),
         pageRoute("/new", pages.NewCompanyPage),
-        pageRoute("/setup", pages.SetupPage, { auth: false }),
-        pageRoute("/join", pages.JoinPage, { auth: false }),
-        pageRoute("/join/:token", pages.InviteLinkJoinPage, { auth: false }),
-        pageRoute("/join/:token/full", pages.InviteLinkFullPage, { auth: false }),
+        pageRoute("/templates/:templateId/use", pages.CuratedTemplateEntryPage, { preload: false }),
+        pageRoute("/setup", pages.SetupPage, { auth: false, preload: false }),
+        pageRoute("/join", pages.JoinPage, { auth: false, preload: false }),
+        pageRoute("/join/:token", pages.InviteLinkJoinPage, { auth: false, preload: false }),
+        pageRoute("/join/:token/full", pages.InviteLinkFullPage, { auth: false, preload: false }),
       ],
     },
     saasAdminRoutes(),
@@ -58,20 +80,25 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
       path: "/:companyId",
       loader: companyLoader,
       element: <CompanyRoutes />,
-      errorElement: <ErrorPage />,
+      errorElement: (
+        <RouteLanguageProvider>
+          <ErrorPage />
+        </RouteLanguageProvider>
+      ),
       shouldRevalidate: companyShouldRevalidate,
       children: [
         pageRoute("", pages.HomePage),
+        pageRoute("templates/:templateId/use", pages.CuratedTemplateUsePage),
         pageRoute("search", pages.SearchPage),
-        pageRoute("invite-team", pages.InviteTeamPage),
+        pageRoute("invite-team", pages.InviteTeamPage, { preload: false }),
         pageRoute("invite-people", pages.MemberTypeSelectionPage),
         pageRoute("review", pages.ReviewPage),
         pageRoute("notifications", pages.NotificationsPage),
 
         pageRoute("admin", pages.CompanyAdminPage),
-        pageRoute("admin/billing", pages.CompanyBillingPage),
-        pageRoute("admin/billing/plans", pages.CompanyBillingPlanSelectionPage),
-        pageRoute("admin/billing/cancel", pages.CompanyBillingCancellationPage),
+        pageRoute("admin/billing", pages.CompanyBillingPage, { preload: false }),
+        pageRoute("admin/billing/plans", pages.CompanyBillingPlanSelectionPage, { preload: false }),
+        pageRoute("admin/billing/cancel", pages.CompanyBillingCancellationPage, { preload: false }),
         pageRoute("admin/export-company", pages.CompanyExportPage),
         pageRoute("admin/manage-admins", pages.CompanyAdminManageAdminsPage),
         pageRoute("admin/manage-people", pages.CompanyAdminManagePeoplePage),
@@ -82,7 +109,6 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("admin/rename", pages.CompanyRenamePage),
 
         pageRoute("account", pages.AccountPage),
-        pageRoute("account/appearance", pages.AccountAppearancePage),
         pageRoute("account/settings", pages.AccountSettingsPage),
         pageRoute("account/settings/notifications", pages.AccountNotificationSettingsPage),
         pageRoute("account/security", pages.AccountSecurityPage),
@@ -90,6 +116,7 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("account/security/api-tokens/usage", pages.AccountApiTokensUsagePage),
         pageRoute("account/security/mcp-connections", pages.AccountMcpConnectionsPage),
         pageRoute("account/security/change-password", pages.AccountChangePasswordPage),
+        pageRoute("account/security/change-email", pages.AccountChangeEmailPage),
 
         pageRoute("people", pages.PeoplePage),
         pageRoute("people/org-chart", pages.PeopleOrgChartPage),
@@ -109,10 +136,13 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("spaces/:id/edit/general-access", pages.SpaceEditGeneralAccessPage),
         pageRoute("spaces/:id/add-members", pages.SpaceAddMembersPage),
         pageRoute("spaces/:id/work-map", pages.SpaceWorkMapPage),
-        pageRoute("spaces/:id/kanban", pages.SpaceKanbanPage),
+        pageRoute("spaces/:id/boards/:boardId", pages.SpaceKanbanPage),
         pageRoute("spaces/:id/kpis", pages.SpaceKpisPage),
         pageRoute("spaces/:id/kpis/:kpiId", pages.SpaceKpisPage),
         pageRoute("spaces/:id/project-templates", pages.ProjectTemplatesPage),
+
+        // Redirect legacy kanban links to the space's default board, preserving query parameters such as taskId.
+        pageRoute("spaces/:id/kanban", { ...pages.SpaceKanbanPage, loader: legacyKanbanLoader }, { preload: false }),
 
         pageRoute("resource-hubs/:id", pages.ResourceHubPage),
         pageRoute("resource-hubs/:id/drafts", pages.ResourceHubDraftsPage),
@@ -186,7 +216,6 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("project-activities/:id", pages.ProjectActivityPage),
 
         pageRoute("milestones/:id", pages.MilestonePage),
-        pageRoute("milestones/:id/kanban", pages.MilestoneKanbanPage),
 
         pageRoute("*", pages.NotFoundPage),
       ],

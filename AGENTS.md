@@ -34,13 +34,24 @@
 
 - Elixir: `mix format` with `app/.formatter.exs` (line_length 200). Modules under `Operately.*`. Tests end with `_test.exs`.
 - Always write clean code: work test-first by default, then keep names clear, functions focused, side effects explicit, control flow shallow, and error handling useful.
-- Agents should not wrap Elixir macros with parentheses unless explicitly requested. Keep keyword-style macro calls such as `field`, `field?`, `object`, `enum`, `plug`, etc. in their existing form (e.g., `field :company, :company`) across schemas, API modules, and similar contexts. Example of what not to do: do not rewrite `field :company, :company` to `field(:company, :company)` or `object :task` to `object(:task), do: ...`.
+- Preserve declaration-style macro calls without parentheses where that is the established local convention, especially `object`, `field`, and `field?` declarations in TurboConnect types, API `inputs`/`outputs` blocks, and Ecto schemas. For example, keep `field :company, :company` and `object :task do ... end` in that form. Follow the surrounding declarations when adding new ones.
+- Other macro calls follow their established local style. Parentheses are appropriate for expression-style calls such as `gettext(...)`, `ngettext(...)`, and `list_of(...)`, including nested calls, and for declarations already written as `primitive(...)` or `enum(...)`. Do not flag or rewrite a call solely because it is a macro with parentheses.
 - Agents should not format Elixir code beyond the scope of the requested change or bug fix; only format the lines directly related to the current work.
 - TypeScript/JS: Prettier (`printWidth: 120`, `trailingComma: all`). Check: `npm --prefix app run prettier:check`; fix: `make js.fmt.fix`.
-- When TypeScript warns that a value may be `null` or `undefined` (common in activity handlers under `app/assets/js/features/activities`), do not silence the warning with the non-null assertion operator (`!`) or with helpers like `assertPresent`. Add the guards or type refinements needed so the compiler is satisfied without risking runtime errors.
+- Frontend backend requests use TanStack Query. Follow the **tanstack-query** skill (`.agents/skills/tanstack-query/SKILL.md`). New pages, loaders, and mutations must use generated `*Query` / `*MutationOptions` helpers. When changing an existing page or feature, migrate that surface's API calls to TanStack in the same change.
+- Check the declared type before adding presence checks. Do not assert fields that are already non-nullable (for example, `Company.id`, `Company.name`, `Company.__typename`, or `Account.fullName`). For values that may be `null` or `undefined`, prefer safe handling when the feature can continue correctly: `company.admins ?? []` for optional lists, `permissions?.canCreateSpace ?? false` for permissions, or `if (!generalSpace) return null` only when hiding that component is valid. Use `assertPresent(value, message)` only when the value may be absent, is essential to the operation, and has no safe fallback; prefer it over an inline null check that throws. Do not use the non-null assertion operator (`!`) to bypass nullable types.
 - Locale-aware formatting: do not hard-code `"en-US"` or manually format user-facing dates, times, or numbers. Use shared formatting helpers and keep timezone, locale, and explicit display preferences as separate concerns. Timezone controls which local time is shown; locale/preferences control how dates, times, and numbers are displayed. Use TurboUI `FormattedTime` everywhere: import from `turboui` and spread `useFormattedTimePreferences()` from `@/hooks/useFormattedTimePreferences` (reads `TimezoneContext`). TurboUI page components (e.g. `TaskPage`, `GoalPage`, `WorkMapPage`) require `formattedTimePreferences` on their props; bridge pages pass the hook result through. Do not hard-code `"en-US"` inside date/time rendering.
 - Components and pages: PascalCase for React components; filenames `ComponentName.tsx`. Tests: `*.test.ts(x)`.
 - TurboUI component architecture and patterns: `turboui/AGENTS.md`.
+
+## Internationalization
+
+- Use the [internationalization skill](.agents/skills/internationalization/SKILL.md) for copy/translation changes and adding languages. Its [new-language reference](.agents/skills/internationalization/references/adding-a-language.md) defines the glossary-first workflow.
+- **Hardcoded system-authored, user-visible text is forbidden.** All new or changed copy must use the shared translation infrastructure, include translations for every supported language, and regenerate catalogs and resources in the same PR.
+- This covers app/shared UI, tooltips, accessibility labels, validation and errors, notifications, activity feeds, exports, server-rendered pages, and email subjects and HTML/plain-text bodies.
+- Follow [docs/internationalization.md](docs/internationalization.md) and its linked language glossaries. Use complete sentences, named placeholders, language-aware plurals, and the shared `Trans` adapter for rich frontend text. Escape user content and translate activity presentation at render time, not stored payloads.
+- User-authored content, machine identifiers/protocol fields, developer-only diagnostics/logs, and proper names that need no translation are exceptions. Diagnostics displayed to users require translated presentation.
+- Edit translations in PO files and run `make gen.i18n`; never edit generated JSON manually. Runtime English fallback is a safeguard, not a substitute for translations.
 
 ## UI Pattern Checklist
 
@@ -79,7 +90,7 @@ Embedded Ecto schema with `use Operately.Activities.Content`. Module name is Pas
 
 ### Type Definition
 
-Add `object :activity_content_[action_name]` to `app/lib/operately_web/api/types.ex`. Use `field` for required, `field?` for optional. Keep macro style without parentheses.
+Add `object :activity_content_[action_name]` to `app/lib/operately_web/api/types.ex`. Use `field` for required, `field?` for optional. Keep these `object`, `field`, and `field?` declarations without parentheses.
 
 **Examples:** Search for `activity_content_` in `app/lib/operately_web/api/types.ex`
 
@@ -137,6 +148,7 @@ end
 For writing, organizing, and running tests, use the **writing-tests** skill
 (`.agents/skills/writing-tests/SKILL.md`).
 
+- Keep new coverage proportionate to the change. Each test must protect a credible regression that existing coverage does not catch. Test shared behavior at its owning component or module; add handler or page-context cases only for distinct behavior or integration risks. Follow the skill's guidance on fixtures and test boundaries.
 - When testing behavior or page state, assert stable outcomes, semantic state, or `data-test-id` selectors instead of exact UI copy. Assert exact text only when the wording itself is the behavior under test; do not use user-facing prose as a proxy for application state.
 
 ### Feature Test Notes
@@ -154,7 +166,8 @@ For writing, organizing, and running tests, use the **writing-tests** skill
 
 - DCO required: all commits must be signed off. Agents should always use `git commit -s` or `git commit --signoff` when committing. Example: `git commit -s -m "feat: add goal editor"` (see `docs/commit_sign-off.md`).
 - PR title format enforced: `feat: ...`, `fix: ...`, `chore: ...`, or `docs: ...` (checked by `scripts/pr-name-check`).
-- PRs should include: clear description, screenshots for UI changes, migration notes if DB changes, and linked issues.
+- PRs should include: concise summary of changes in ASD-STE100 Simplified Technical English, screenshots for UI changes, migration notes if DB changes, and linked issues.
+- Screenshots captured for review are temporary artifacts. Attach them to the PR or link to them through an available artifact service; do not commit them to the repository. If no attachment or artifact route is available, explain that limitation in the PR.
 
 ## Security & Configuration Tips
 

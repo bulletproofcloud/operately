@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { tn } from "../../i18n";
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { projectItemsWithPlaceholder, SubtleDropPlaceholder } from "../../utils/PragmaticDragAndDrop";
@@ -13,11 +15,12 @@ import { StatusSelector } from "../../StatusSelector";
 import { TaskWithIndex } from "../types";
 
 export interface TaskListProps {
+  onTaskMilestoneChange?: Types.TaskBoardProps["onTaskMilestoneChange"];
   tasks: Types.Task[];
   milestoneId: string;
-  onTaskAssigneeChange: (taskId: string, assignees: Types.Person[]) => void;
-  onTaskDueDateChange: (taskId: string, dueDate: DateField.ContextualDate | null) => void;
-  onTaskStatusChange: (taskId: string, status: Types.Status | null) => void;
+  onTaskAssigneeChange?: (taskId: string, assignees: Types.Person[]) => void;
+  onTaskDueDateChange?: (taskId: string, dueDate: DateField.ContextualDate | null) => void;
+  onTaskStatusChange?: (taskId: string, status: Types.Status | null) => void;
   assigneePersonSearch?: PersonField.SearchData;
   statusOptions: StatusSelector.StatusOption[];
   /** Whether to show the hidden tasks toggle (ghost row) */
@@ -41,6 +44,7 @@ export interface TaskListProps {
  */
 export function TaskList({
   tasks,
+  onTaskMilestoneChange,
   showHiddenTasksToggle = false,
   milestoneId,
   onTaskAssigneeChange,
@@ -57,6 +61,7 @@ export function TaskList({
   onTaskClick,
   onTaskOpen,
 }: TaskListProps) {
+  const { t } = useTranslation();
   const [hiddenTasksExpanded, setHiddenTasksExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -101,7 +106,7 @@ export function TaskList({
 
   useEffect(() => {
     const element = containerRef.current;
-    if (!element) return;
+    if (!element || !onTaskMilestoneChange) return;
 
     return dropTargetForElements({
       element,
@@ -110,7 +115,7 @@ export function TaskList({
         index: visibleTasksProjected.length,
       }),
     });
-  }, [milestoneId, visibleTasksProjected.length]);
+  }, [milestoneId, visibleTasksProjected.length, onTaskMilestoneChange]);
 
   // Count hidden tasks for the ghost row
   const totalHiddenCount = hiddenTasks.length;
@@ -143,7 +148,7 @@ export function TaskList({
                 onTaskStatusChange={onTaskStatusChange}
                 assigneePersonSearch={assigneePersonSearch}
                 statusOptions={statusOptions}
-                draggingDisabled={false}
+                draggingDisabled={!onTaskMilestoneChange}
                 selected={task.id === selectedTaskId}
                 onTaskClick={onTaskClick}
                 onTaskOpen={onTaskOpen}
@@ -170,8 +175,8 @@ export function TaskList({
           showHiddenTasksToggle &&
           !suppressEmptyStateWhenOnlyHiddenTasks && (
             <div className="py-3 px-4 text-left text-content-subtle text-sm bg-surface-base sm:text-center">
-              <span className="sm:hidden">Tap + to add a task.</span>
-              <span className="hidden sm:inline">Click + or press c to add a task, or drag a task here.</span>
+              <span className="sm:hidden">{t("Tap + to add a task.")}</span>
+              <span className="hidden sm:inline">{t("Click + or press c to add a task, or drag a task here.")}</span>
             </div>
           )}
       </div>
@@ -188,18 +193,22 @@ export function TaskList({
             </div>
             {hiddenTasksExpanded ? (
               <>
-                <span className="sm:hidden">Hide completed</span>
+                <span className="sm:hidden">{t("Hide completed")}</span>
                 <span className="hidden sm:inline">
-                  {totalHiddenCount} completed task{totalHiddenCount !== 1 ? "s" : ""} (click to collapse)
+                  {tn(
+                    "1 completed task (click to collapse)",
+                    "{{count}} completed tasks (click to collapse)",
+                    totalHiddenCount,
+                  )}
                 </span>
               </>
             ) : (
               <>
                 <span className="sm:hidden">
-                  {totalHiddenCount} completed task{totalHiddenCount !== 1 ? "s" : ""}
+                  {tn("1 completed task", "{{count}} completed tasks", totalHiddenCount)}
                 </span>
                 <span className="hidden sm:inline">
-                  Show {totalHiddenCount} completed task{totalHiddenCount !== 1 ? "s" : ""}
+                  {tn("Show 1 completed task", "Show {{count}} completed tasks", totalHiddenCount)}
                 </span>
               </>
             )}

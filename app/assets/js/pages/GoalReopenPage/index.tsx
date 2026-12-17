@@ -1,37 +1,24 @@
+import { useTranslation } from "react-i18next";
 import * as Pages from "@/components/Pages";
 import * as Paper from "@/components/PaperContainer";
-import * as Goals from "@/models/goals";
 import { PageModule } from "@/routes/types";
 import * as React from "react";
 
 import { Form } from "./Form";
+import { loader, useLoadedData } from "./loader";
 
 import { usePaths } from "@/routes/paths";
 export default { name: "GoalReopenPage", loader, Page } as PageModule;
 
-interface LoaderResult {
-  goal: Goals.Goal;
-}
-
-async function loader({ params }): Promise<LoaderResult> {
-  return {
-    goal: await Goals.getGoal({
-      id: params.goalId,
-      includeChampion: true,
-      includeReviewer: true,
-      includePotentialSubscribers: true,
-    }).then((data) => data.goal!),
-  };
-}
-
 function Page() {
+  const { t } = useTranslation();
   const paths = usePaths();
-  const { goal } = Pages.useLoadedData<LoaderResult>();
+  const { goal } = useLoadedData();
 
   return (
-    <Pages.Page title={"Reopen " + goal.name}>
+    <Pages.Page title={t("Reopen {{name}}", { name: goal.name })}>
       <Paper.Root>
-        <Paper.Navigation items={[{ to: paths.goalPath(goal.id!), label: goal.name! }]} />
+        <Paper.Navigation items={[{ to: paths.goalPath(goal.id), label: goal.name }]} />
 
         <Paper.Body>
           <Title />
@@ -43,5 +30,6 @@ function Page() {
 }
 
 function Title() {
-  return <div className="text-content-accent text-3xl font-extrabold">Reopening Goal</div>;
+  const { t } = useTranslation();
+  return <div className="text-content-accent text-3xl font-extrabold">{t("Reopening Goal")}</div>;
 }

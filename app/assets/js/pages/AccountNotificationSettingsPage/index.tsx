@@ -1,5 +1,6 @@
 import * as People from "@/models/people";
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 
 import { emptyLoader } from "@/components/Pages";
 import { useMe } from "@/contexts/CurrentCompanyContext";
@@ -13,6 +14,7 @@ import { buildNotificationSettingsUpdateInput, getNotificationSettingsFormState 
 export default { name: "AccountNotificationSettingsPage", loader: emptyLoader, Page } as PageModule;
 
 function Page() {
+  const { t } = useTranslation();
   const me = useMe()!;
   const navigate = useNavigate();
   const paths = usePaths();
@@ -35,6 +37,8 @@ function Page() {
     ],
   );
 
+  const { mutateAsync: updateProfile } = People.useUpdateProfile();
+
   const [notifyOnMention, setNotifyOnMention] = React.useState(initialState.notifyOnMention);
   const [emailWindowMinutes, setEmailWindowMinutes] = React.useState(initialState.emailWindowMinutes);
   const [sendDailySummary, setSendDailySummary] = React.useState(initialState.sendDailySummary);
@@ -54,7 +58,7 @@ function Page() {
     setIsSubmitting(true);
 
     try {
-      await People.updateProfile(
+      await updateProfile(
         buildNotificationSettingsUpdateInput(me.id, {
           notifyOnMention,
           emailWindowMinutes,
@@ -64,9 +68,9 @@ function Page() {
         }),
       );
 
-      navigate(paths.accountSettingsPath());
+      navigate(paths.accountPath());
     } catch {
-      showErrorToast("Error", "Failed to update notification settings");
+      showErrorToast(t("Error"), t("Failed to update notification settings"));
     } finally {
       setIsSubmitting(false);
     }
@@ -79,6 +83,8 @@ function Page() {
     sendDailySummary,
     dailySummaryDeliveryTime,
     notifyAboutAssignments,
+    t,
+    updateProfile,
   ]);
 
   return (
@@ -94,10 +100,10 @@ function Page() {
       notifyAboutAssignments={notifyAboutAssignments}
       onNotifyAboutAssignmentsChange={setNotifyAboutAssignments}
       onSubmit={handleSubmit}
-      onCancel={() => navigate(paths.accountSettingsPath())}
+      onCancel={() => navigate(paths.accountPath())}
       isSubmitting={isSubmitting}
       homePath={paths.homePath()}
-      settingsPath={paths.accountSettingsPath()}
+      accountPath={paths.accountPath()}
     />
   );
 }

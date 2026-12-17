@@ -1,10 +1,13 @@
 import * as React from "react";
+import { Link } from "turboui";
 
 import type { ActivityContentKpiCreated } from "@/api";
 import type { Activity } from "@/models/activities";
-import type { ActivityHandler } from "../interfaces";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
-import { feedTitle, spaceLink } from "../feedItemLinks";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { activityAuthorName, spaceLink } from "../feedItemLinks";
 
 const KpiCreated: ActivityHandler = {
   pageHtmlTitle(_activity: Activity) {
@@ -34,18 +37,38 @@ const KpiCreated: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const data = content(activity);
 
     if (page === "space") {
-      return feedTitle(activity, "created a KPI");
+      return <Trans i18nKey="{{author}} created a KPI" values={{ author: activityAuthorName(activity) }} />;
     }
 
-    return feedTitle(activity, "created a KPI in the", spaceLink(data.space), "space");
+    return (
+      <Trans
+        i18nKey="{{author}} created a KPI in the <space>{{spaceName}}</space> space"
+        values={{ author: activityAuthorName(activity), spaceName: data.space.name }}
+        components={{ space: spaceLink(paths, data.space) }}
+      />
+    );
   },
 
-  FeedItemContent({ activity }: { activity: Activity }) {
-    return <>KPI: {content(activity).kpiName}</>;
+  FeedItemContent({ activity, paths }: FeedItemProps) {
+    const data = content(activity);
+    const spaceId = data.space?.id;
+    const kpiId = data.kpi?.id;
+
+    if (!spaceId || !kpiId) {
+      return <Trans i18nKey="KPI: {{kpiName}}" values={{ kpiName: data.kpiName }} />;
+    }
+
+    return (
+      <Trans
+        i18nKey="KPI: <kpi>{{kpiName}}</kpi>"
+        values={{ kpiName: data.kpiName }}
+        components={{ kpi: <Link to={paths.spaceKpiPath(spaceId, kpiId)} /> }}
+      />
+    );
   },
 
   feedItemAlignment(_activity: Activity): "items-start" | "items-center" {
@@ -61,7 +84,7 @@ const KpiCreated: ActivityHandler = {
   },
 
   NotificationTitle({ activity }: { activity: Activity }) {
-    return `Created KPI: ${content(activity).kpiName}`;
+    return i18n.t("Created KPI: {{kpiName}}", { kpiName: content(activity).kpiName });
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {

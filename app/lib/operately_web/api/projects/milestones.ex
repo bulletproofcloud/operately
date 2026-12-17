@@ -56,6 +56,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
       |> Steps.check_task_permissions(:can_edit)
       |> Steps.update_milestone_kanban_state(inputs.status, inputs.kanban_state)
       |> Steps.commit()
+      |> Steps.broadcast_project_update()
       |> Steps.broadcast_review_count_update()
       |> Steps.respond(fn changes ->
         %{task: Serializer.serialize(changes.updated_task_with_preloads, level: :full)}
@@ -97,6 +98,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
         }
       end)
       |> Steps.commit()
+      |> Steps.broadcast_project_update()
       |> Steps.respond(fn changes ->
         %{milestone: Serializer.serialize(changes.updated_milestone)}
       end)
@@ -138,6 +140,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
         }
       end)
       |> Steps.commit()
+      |> Steps.broadcast_project_update()
       |> Steps.respond(fn changes ->
         %{milestone: Serializer.serialize(changes.updated_milestone)}
       end)
@@ -179,6 +182,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
         }
       end)
       |> Steps.commit()
+      |> Steps.broadcast_project_update()
       |> Steps.broadcast_review_count_update()
       |> Steps.respond(fn changes ->
         %{milestone: Serializer.serialize(changes.updated_milestone)}
@@ -218,6 +222,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
       |> Steps.delete_milestone()
       |> Steps.remove_milestone_from_ordering_state()
       |> Steps.commit()
+      |> Steps.broadcast_project_update()
       |> Steps.broadcast_review_count_update()
       |> Steps.respond(fn _ -> %{success: true} end)
     end
@@ -247,6 +252,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
       |> Steps.validate_ordering_state(inputs.ordering_state)
       |> Steps.update_project_ordering_state()
       |> Steps.commit()
+      |> Steps.broadcast_project_update()
       |> Steps.respond(fn changes ->
         %{project: Serializer.serialize(changes.updated_project, level: :full)}
       end)
@@ -254,6 +260,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
   end
 
   defmodule SharedMultiSteps do
+    use Gettext, backend: OperatelyWeb.Gettext
     import Ecto.Query, only: [from: 2]
     require Logger
     alias Operately.Projects.OrderingState
@@ -270,9 +277,9 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
 
     def find_project(multi, project_id) do
       Ecto.Multi.run(multi, :project, fn _repo, %{me: me} ->
-        case Operately.Projects.Project.get(me, id: project_id, opts: [preload: [:access_context, :milestones]]) do
+        case Operately.Projects.Project.get(me, id: project_id, opts: [preload: [:access_context, :milestones, :task_board]]) do
           {:ok, project} -> {:ok, project}
-          {:error, _} -> {:error, {:not_found, "Project not found"}}
+          {:error, _} -> {:error, {:not_found, gettext("Project not found")}}
         end
       end)
     end
@@ -281,7 +288,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
       Ecto.Multi.run(multi, :milestone, fn _repo, %{me: me} ->
         case Operately.Projects.Milestone.get(me, id: milestone_id, opts: [preload: [project: :champion]]) do
           {:ok, milestone} -> {:ok, milestone}
-          {:error, _} -> {:error, {:not_found, "Milestone not found"}}
+          {:error, _} -> {:error, {:not_found, gettext("Milestone not found")}}
         end
       end)
       |> Ecto.Multi.run(:project, fn _repo, %{milestone: milestone} ->
@@ -293,7 +300,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
       Ecto.Multi.run(multi, :task, fn _repo, %{me: me} ->
         case Operately.Tasks.Task.get(me, id: task_id, opts: [preload: [:assigned_people]]) do
           {:ok, task} -> {:ok, task}
-          {:error, _} -> {:error, {:not_found, "Task not found"}}
+          {:error, _} -> {:error, {:not_found, gettext("Task not found")}}
         end
       end)
     end
@@ -343,7 +350,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
             {:ok, completed_state}
 
           _invalid ->
-            {:error, {:bad_request, "Some milestone IDs do not belong to this project"}}
+            {:error, {:bad_request, gettext("Some milestone IDs do not belong to this project")}}
         end
       end)
     end
@@ -360,7 +367,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
     def update_milestone_title(multi, new_title) do
       Ecto.Multi.run(multi, :validate_title, fn _repo, _changes ->
         if String.trim(new_title) == "" do
-          {:error, "Title cannot be empty"}
+          {:error, gettext("Title cannot be empty")}
         else
           {:ok, new_title}
         end
@@ -453,6 +460,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
             preload: [:assigned_people, :milestone, subscription_list: [subscriptions: :person]]
           )
           |> Operately.Repo.all()
+          |> Operately.Tasks.Task.load_comments_count()
 
         {:ok, tasks}
       end)
@@ -481,6 +489,15 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
         e ->
           error_callback.(e)
       end
+    end
+
+    def broadcast_project_update(result) do
+      OperatelyWeb.Api.Subscriptions.ProjectUpdated.broadcast_result(result, fn changes ->
+        case changes[:project] do
+          %Operately.Projects.Project{id: id} -> id
+          _ -> nil
+        end
+      end)
     end
 
     def broadcast_review_count_update(result) do

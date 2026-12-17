@@ -6,6 +6,10 @@ import { MemoryRouter } from "react-router";
 import { ContinueEditingDrafts } from "./ContinueEditingDrafts";
 import type { ResourceHubNode } from "./types";
 
+import { i18n, setupTestCatalog } from "../../test/i18n";
+
+setupTestCatalog();
+
 const draftNode: ResourceHubNode = {
   __typename: "resource_hub_node",
   id: "node-1",
@@ -17,7 +21,7 @@ const draftNode: ResourceHubNode = {
     resourceHubId: "hub-1",
     parentFolderId: "folder-1",
     name: "Draft",
-    content: "{\"type\":\"doc\",\"content\":[]}",
+    content: '{"type":"doc","content":[]}',
     state: "draft",
     insertedAt: "2024-01-01T00:00:00Z",
     publishedAt: null,
@@ -26,37 +30,40 @@ const draftNode: ResourceHubNode = {
 };
 
 describe("ContinueEditingDrafts", () => {
-  test("links a single draft to its edit path", () => {
-    render(
+  test.each([0, 1, 3])("shows the expected draft label and list destination for %i drafts", (count) => {
+    const { container } = render(
       <MemoryRouter>
-        <ContinueEditingDrafts
-          drafts={[draftNode]}
-          draftsPath="/drafts"
-          getDraftEditPath={() => "/documents/doc-1/edit"}
-          getNodePath={() => "/documents/doc-1"}
-        />
+        <ContinueEditingDrafts drafts={Array.from({ length: count }, () => draftNode)} draftsPath="/drafts" />
       </MemoryRouter>,
     );
-
-    const link = screen.getByText("Continue writing your draft document…").closest("a");
-
-    expect(link).toHaveAttribute("href", "/documents/doc-1/edit");
+    if (count === 0) {
+      expect(container).toBeEmptyDOMElement();
+    } else {
+      const link = screen.getByRole("link");
+      expect(link).toHaveAttribute("href", "/drafts");
+      expect(link).toHaveAccessibleName(`Your drafts (${count})`);
+    }
   });
+});
 
-  test("links multiple drafts to the drafts page", () => {
-    render(
-      <MemoryRouter>
-        <ContinueEditingDrafts
-          drafts={[draftNode, { ...draftNode, id: "node-2", document: { ...draftNode.document!, id: "doc-2" } }]}
-          draftsPath="/drafts"
-          getDraftEditPath={() => "/documents/doc-1/edit"}
-          getNodePath={() => "/documents/doc-1"}
-        />
-      </MemoryRouter>,
-    );
+it.each([0, 1, 3])("uses Portuguese plural resources for %i drafts", async (count) => {
+  await i18n.changeLanguage("pt-BR");
+  const { container } = render(
+    <MemoryRouter>
+      <ContinueEditingDrafts drafts={Array.from({ length: count }, () => draftNode)} draftsPath="/drafts" />
+    </MemoryRouter>,
+  );
+  if (count === 0) expect(container).toBeEmptyDOMElement();
+  else expect(screen.getByRole("link")).toHaveAccessibleName(`Seus rascunhos (${count})`);
+});
 
-    const link = screen.getByText("Continue writing your 2 draft documents…").closest("a");
-
-    expect(link).toHaveAttribute("href", "/drafts");
-  });
+it.each([1, 3])("falls back using English plurals for %i drafts", async (count) => {
+  i18n.removeResourceBundle("pt-BR", "translation");
+  await i18n.changeLanguage("pt-BR");
+  render(
+    <MemoryRouter>
+      <ContinueEditingDrafts drafts={Array.from({ length: count }, () => draftNode)} draftsPath="/drafts" />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("link")).toHaveAccessibleName(`Your drafts (${count})`);
 });

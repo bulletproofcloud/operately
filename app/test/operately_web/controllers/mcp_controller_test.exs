@@ -1,6 +1,8 @@
 defmodule OperatelyWeb.McpControllerTest do
   use OperatelyWeb.ConnCase
 
+  import Mock
+
   import Operately.CompaniesFixtures
   import Operately.GoalsFixtures
   import Operately.GroupsFixtures
@@ -56,7 +58,7 @@ defmodule OperatelyWeb.McpControllerTest do
     assert conn.status == 401
     challenge = get_resp_header(conn, "www-authenticate") |> List.first()
     assert challenge =~ "resource_metadata="
-    assert challenge =~ ~s(scope="mcp:read")
+    assert challenge =~ ~s(scope="mcp:read mcp:write")
     refute challenge =~ "error="
   end
 
@@ -231,6 +233,54 @@ defmodule OperatelyWeb.McpControllerTest do
       })
 
     assert closed_ping_conn.status == 404
+  end
+
+  for {stage, module, function} <- [
+        {:execution, OperatelyWeb.Api.Companies.Get, :call},
+        {:inputs, OperatelyWeb.Api.RichContent.Preparation, :prepare_inputs},
+        {:output, OperatelyWeb.Api.RichContent.Preparation, :prepare_response}
+      ] do
+    test "queue failure during tool #{stage} returns a protocol error and reports once", ctx do
+      %{access_token: access_token} = authorize_and_issue_tokens(ctx.account, ctx.company, ctx.client)
+      {_conn, session_id} = initialize_session(access_token)
+      owner = self()
+      error = %DBConnection.ConnectionError{reason: :queue_timeout, message: "private diagnostic"}
+
+      with_mocks [
+        {unquote(module), [:passthrough], [{unquote(function), fn _, _ -> raise error end}]},
+        {Sentry, [:passthrough],
+         [
+           capture_exception: fn exception, opts ->
+             send(owner, {:captured, exception, opts, Sentry.Context.get_all()})
+             {:ok, "event"}
+           end
+         ]}
+      ] do
+        conn =
+          build_conn()
+          |> session_headers(access_token, session_id)
+          |> post("/mcp", %{
+            "jsonrpc" => "2.0",
+            "id" => "queue-failure",
+            "method" => "tools/call",
+            "params" => %{"name" => "get_current_company"}
+          })
+
+        assert conn.status == 200
+        body = Jason.decode!(conn.resp_body)
+        assert body["id"] == "queue-failure"
+        assert body["result"]["isError"] == true
+        refute Map.has_key?(body["result"], "structuredContent")
+        refute conn.resp_body =~ "private diagnostic"
+        assert_received {:captured, ^error, opts, context}
+        assert opts[:stacktrace] != []
+        assert opts[:tags][:mcp_tool] == "get_current_company"
+        assert context.tags.error_code == "database_connection_queue_timeout"
+        assert context.extra.endpoint == "/mcp"
+        assert context.extra.request_id == hd(get_resp_header(conn, "x-request-id"))
+        refute_received {:captured, _, _, _}
+      end
+    end
   end
 
   test "executes get_current_company through tools/call", %{account: account, company: company, client: client} do
@@ -729,6 +779,62 @@ defmodule OperatelyWeb.McpControllerTest do
 
     assert OperatelyWeb.Paths.project_id(current_project) in project_ids
     refute OperatelyWeb.Paths.project_id(other_project) in project_ids
+  end
+
+  test "protocol rejections include the reason, HTTP status, and supplied version", %{account: account, company: company, client: client} do
+    %{access_token: access_token} = authorize_and_issue_tokens(account, company, client)
+    session = create_session(access_token)
+    closed_session = create_session(access_token)
+    {:ok, _} = Mcp.close_session(closed_session)
+
+    handler_id = "mcp-protocol-rejections-#{System.unique_integer([:positive])}"
+
+    :ok =
+      :telemetry.attach_many(
+        handler_id,
+        [[:operately, :mcp, :rpc, :stop], [:operately, :mcp, :tools_call, :stop]],
+        fn event, _measurements, metadata, pid -> send(pid, {:protocol_telemetry, event, metadata}) end,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    scenarios = [
+      {nil, Mcp.latest_protocol_version(), "missing_session", 400},
+      {Ecto.UUID.generate(), Mcp.latest_protocol_version(), "unknown_session", 404},
+      {closed_session.id, Mcp.latest_protocol_version(), "unknown_session", 404},
+      {session.id, nil, "unsupported_protocol_version", 400},
+      {session.id, "2024-11-05", "unsupported_protocol_version", 400}
+    ]
+
+    for method <- ["tools/list", "ping", "notifications/initialized", "tools/call"],
+        {session_id, version, reason, status} <- scenarios do
+      conn = build_conn() |> authenticated_mcp_headers(access_token)
+      conn = if session_id, do: put_req_header(conn, "mcp-session-id", session_id), else: conn
+      conn = if version, do: put_req_header(conn, "mcp-protocol-version", version), else: conn
+
+      conn = post(conn, "/mcp", %{"jsonrpc" => "2.0", "id" => 0, "method" => method, "params" => %{"name" => "get_current_company"}})
+
+      assert conn.status == status
+      assert conn.resp_body == ""
+      event = if method == "tools/call", do: [:operately, :mcp, :tools_call, :stop], else: [:operately, :mcp, :rpc, :stop]
+      assert_receive {:protocol_telemetry, ^event, metadata}
+      assert metadata.outcome == "protocol_error"
+      assert metadata.reason == reason
+      assert metadata.http_status == status
+      assert metadata.protocol_version == (version || "missing")
+      assert metadata.company_id == company.id
+      assert metadata.client_id == client.client_id
+      refute Map.has_key?(metadata, :session_id)
+      refute Map.has_key?(metadata, :access_token)
+
+      if method == "tools/call" do
+        assert metadata.tool == "get_current_company"
+        assert is_integer(metadata.duration_ms)
+      else
+        assert metadata.method == method
+      end
+    end
   end
 
   test "requires session and protocol version for tools/call", %{account: account, company: company, client: client} do

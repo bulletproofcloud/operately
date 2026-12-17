@@ -1,22 +1,37 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import { ResourceHubDraftsPage } from "turboui";
-import { getNodePath } from "@/models/resourceHubs";
+import { getDraftEditPath, getNodePath, resourceHubLandingPath, useDeleteDocument } from "@/models/resourceHubs";
 
+import { useFormattedTimePreferences } from "@/hooks/useFormattedTimePreferences";
 import { useLoadedData } from "./loader";
 
 import { usePaths } from "@/routes/paths";
 import { buildDraftsPageNavigation } from "./navigation";
 
 export function Page() {
+  const { t } = useTranslation();
   const { resourceHub, draftNodes } = useLoadedData();
   const paths = usePaths();
+  const formattedTimePreferences = useFormattedTimePreferences();
+
+  const mutationScope = { spaceId: resourceHub.space?.id, resourceHubId: resourceHub.id, parentFolderId: undefined };
+  const { mutateAsync: deleteDocument } = useDeleteDocument(mutationScope);
 
   const props: ResourceHubDraftsPage.Props = {
-    title: ["Drafts", resourceHub.name ?? "Resource Hub"],
+    title: [t("Drafts"), resourceHub.name ?? t("Resource Hub")],
     navigation: buildDraftsPageNavigation(resourceHub, paths),
     nodes: draftNodes,
-    getNodePath: (node) => getNodePath(paths, node),
+    resourceHubPath: resourceHubLandingPath(paths, resourceHub),
+    formattedTimePreferences,
+    getNodePath: (node) =>
+      resourceHub.permissions?.canEditDocument ? getDraftEditPath(paths, node) : getNodePath(paths, node),
+    onDelete: resourceHub.permissions?.canDeleteDocument
+      ? async (documentId) => {
+          await deleteDocument({ documentId });
+        }
+      : undefined,
   };
 
   return <ResourceHubDraftsPage {...props} />;

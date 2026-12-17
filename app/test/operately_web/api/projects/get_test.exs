@@ -12,9 +12,50 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
   alias Operately.Access.Binding
   alias Operately.Billing
 
+  test "web and external responses include accessible titles in rich text", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_api_token(:token, :creator)
+      |> Factory.log_in_person(:creator)
+
+    source = Operately.Support.RichText.resource_link(Paths.project_path(ctx.company, ctx.project))
+    ctx.project |> Ecto.Changeset.change(description: source) |> Repo.update!()
+
+    assert {200, %{project: web}} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(ctx.project)})
+    assert {200, %{project: external}} = external_query(Phoenix.ConnTest.build_conn(), ctx.token, "projects/get", %{id: Paths.project_id(ctx.project)})
+    assert web.description == external.description
+
+    doc = Jason.decode!(web.description)
+
+    assert get_in(doc, ["content", Access.at(0), "content", Access.at(0), "text"]) == ctx.project.name
+    assert Operately.RichContent.LinkEnrichment.restore_source(doc) == source
+    assert Repo.reload!(ctx.project).description == source
+  end
+
   describe "security" do
     test "it requires authentication", ctx do
       assert {401, _} = query(ctx.conn, [:projects, :get], %{})
+    end
+
+    test "returns 400 for an authenticated request without a company header", ctx do
+      ctx =
+        ctx
+        |> Factory.setup()
+        |> Factory.add_space(:space)
+        |> Factory.add_project(:project, :space)
+        |> Factory.log_in_person(:creator)
+
+      conn = Plug.Conn.delete_req_header(ctx.conn, "x-company-id")
+
+      assert {400, %{code: "missing_company_context"}} = query(conn, [:projects, :get], %{id: Paths.project_id(ctx.project)})
+    end
+
+    test "returns 400 for extra query keys that are not existing atoms", ctx do
+      assert {400, result} = query(ctx.conn, [:projects, :get], %{"zzq_unknown_input_field" => "1", id: "1"})
+      assert result.message == "Unknown input field: zzq_unknown_input_field"
     end
 
     test "it is not possible to get a project from another company", ctx do
@@ -49,7 +90,7 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       p = create_project(ctx, company_access_level: Binding.view_access())
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(p)})
-      expected = Serializer.serialize(p, level: :full) |> normalize_serialized_project()
+      expected = p |> Repo.preload(:task_board) |> Serializer.serialize(level: :full) |> normalize_serialized_project()
       assert res.project == expected
     end
 
@@ -66,7 +107,7 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       p = create_project(ctx, space_access_level: Binding.view_access())
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(p)})
-      expected = Serializer.serialize(p, level: :full) |> normalize_serialized_project()
+      expected = p |> Repo.preload(:task_board) |> Serializer.serialize(level: :full) |> normalize_serialized_project()
       assert res.project == expected
     end
 
@@ -169,7 +210,7 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       project = create_project(ctx)
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(project)})
-      expected = Serializer.serialize(project, level: :full) |> normalize_serialized_project()
+      expected = project |> Repo.preload(:task_board) |> Serializer.serialize(level: :full) |> normalize_serialized_project()
       assert res.project == expected
     end
 
@@ -346,9 +387,8 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       assert res.project.reviewer == Serializer.serialize(person, level: :essential)
     end
 
-    test "include_archived", ctx do
-      project = create_project(ctx)
-      {:ok, project} = Operately.Projects.archive_project(ctx.person, project)
+    test "includes historically archived projects", ctx do
+      project = create_project(ctx) |> Repo.soft_delete!()
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(project)})
       assert res.project.is_archived == true

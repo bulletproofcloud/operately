@@ -2,11 +2,12 @@ import * as React from "react";
 
 import type { ActivityContentDiscussionPosting } from "@/api";
 import type { Activity } from "@/models/activities";
-import type { ActivityHandler } from "../interfaces";
+import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
-import { usePaths } from "@/routes/paths";
 import { Link, Summary } from "turboui";
-import { feedTitle, spaceLink } from "./../feedItemLinks";
+import { Trans } from "../i18n";
+import i18n from "@/i18n";
+import { activityAuthorName, spaceLink } from "./../feedItemLinks";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 
 const DiscussionPosting: ActivityHandler = {
@@ -30,17 +31,29 @@ const DiscussionPosting: ActivityHandler = {
     return null;
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
-    const paths = usePaths();
+  FeedItemTitle({ activity, page, paths }: FeedItemProps) {
     const discussion = content(activity).discussion!;
 
     const path = paths.discussionPath(discussion.id!);
     const link = <Link to={path}>{discussion.title!}</Link>;
 
     if (page === "space") {
-      return feedTitle(activity, "posted", link);
+      return (
+        <Trans
+          i18nKey="{{author}} posted <discussion>{{title}}</discussion>"
+          values={{ author: activityAuthorName(activity), title: discussion.title }}
+          components={{ discussion: link }}
+        />
+      );
     } else {
-      return feedTitle(activity, "posted", link, "in the", spaceLink(content(activity).space!));
+      const space = content(activity).space;
+      return (
+        <Trans
+          i18nKey="{{author}} posted <discussion>{{title}}</discussion> in the <space>{{spaceName}}</space>"
+          values={{ author: activityAuthorName(activity), title: discussion.title, spaceName: space?.name }}
+          components={{ discussion: link, space: space ? spaceLink(paths, space) : <span /> }}
+        />
+      );
     }
   },
 
@@ -64,7 +77,7 @@ const DiscussionPosting: ActivityHandler = {
   },
 
   NotificationTitle({ activity }: { activity: Activity }) {
-    return "Posted: " + content(activity).discussion!.title!;
+    return i18n.t("Posted: {{title}}", { title: content(activity).discussion?.title });
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import React from "react";
 import { Editor, useEditor } from "./index";
 import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
@@ -19,6 +20,25 @@ export default meta;
 
 type Story = StoryObj<typeof Editor>;
 
+async function openMarkdownHelp({ canvasElement }: { canvasElement: HTMLElement }) {
+  const canvas = within(canvasElement);
+  const overflow = canvas.queryByRole("button", { name: "More formatting options" });
+  if (overflow) await userEvent.click(overflow);
+  await userEvent.click(canvas.getByRole("button", { name: "Markdown shortcuts" }));
+
+  const dialog = within(canvasElement.ownerDocument.body).getByRole("dialog", { name: "Markdown shortcuts" });
+  await expect(dialog).toBeVisible();
+  await waitFor(() => {
+    const bounds = dialog.getBoundingClientRect();
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(bounds.top).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+  });
+}
+
 export const Default: Story = {
   render: () => {
     const editor = useEditor({
@@ -28,6 +48,74 @@ export const Default: Story = {
 
     return <Editor editor={editor} />;
   },
+};
+
+export const ResourceReferences: Story = {
+  parameters: {
+    docs: {
+      description: { story: "Type # followed by at least two characters to search for goals, projects, and tasks." },
+    },
+  },
+  render: () => {
+    const handlers = React.useMemo(() => {
+      const handlers = createMockRichEditorHandlers();
+      handlers.resourceSearch = async (query) =>
+        [
+          { id: "goal", title: "Launch goal", type: "goal" as const, context: "Planning", url: "/acme/goals/goal" },
+          {
+            id: "project",
+            title: "Website launch",
+            type: "project" as const,
+            context: "Marketing",
+            url: "/acme/projects/project",
+          },
+          {
+            id: "task",
+            title: "Publish announcement",
+            type: "task" as const,
+            context: "Website launch",
+            url: "/acme/tasks/task",
+          },
+        ].filter((item) => item.title.toLowerCase().includes(query.toLowerCase()));
+      handlers.resolveResourceLinks = async (urls) => urls.map((url) => ({ url, title: "Website launch" }));
+      return handlers;
+    }, []);
+    const editor = useEditor({ content: "<p>Depends on </p>", handlers });
+    return <Editor editor={editor} />;
+  },
+};
+
+export const ResourceReferencesLongList: Story = {
+  render: () => {
+    const handlers = React.useMemo(() => {
+      const handlers = createMockRichEditorHandlers();
+      handlers.resourceSearch = async () =>
+        Array.from({ length: 15 }, (_, index) => ({
+          id: `task-${index}`,
+          title: `Work item ${index + 1}`,
+          type: "task" as const,
+          context: "Website launch",
+          url: `/acme/tasks/task-${index}`,
+        }));
+      return handlers;
+    }, []);
+    const editor = useEditor({ handlers });
+    return <Editor editor={editor} />;
+  },
+};
+
+export const MarkdownShortcuts: Story = {
+  render: () => {
+    const editor = useEditor({ handlers: createMockRichEditorHandlers() });
+    return <Editor editor={editor} />;
+  },
+  play: openMarkdownHelp,
+};
+
+export const DarkMarkdownShortcuts: Story = {
+  ...MarkdownShortcuts,
+  globals: { theme: "dark" },
+  play: openMarkdownHelp,
 };
 
 export const WithContent: Story = {
@@ -52,6 +140,28 @@ export const WithContent: Story = {
     });
 
     return <Editor editor={editor} />;
+  },
+};
+
+export const Headings: Story = {
+  render: () => {
+    const editor = useEditor({
+      content: "<h2>Heading 2</h2><h3>Heading 3</h3><h4>Heading 4</h4><p></p>",
+      handlers: createMockRichEditorHandlers(),
+    });
+
+    return <Editor editor={editor} />;
+  },
+};
+
+export const CompactHeadings: Story = {
+  render: () => {
+    const editor = useEditor({
+      content: "<h2>Heading 2</h2><h3>Heading 3</h3><h4>Heading 4</h4><p></p>",
+      handlers: createMockRichEditorHandlers(),
+    });
+
+    return <Editor editor={editor} compactToolbar />;
   },
 };
 
@@ -86,5 +196,68 @@ export const WithLocalDraft: Story = {
         {savedContent && <div className="text-xs text-content-dimmed">Saved in story state</div>}
       </div>
     );
+  },
+};
+
+export const TaskLists: Story = {
+  render: () => {
+    const editor = useEditor({
+      handlers: createMockRichEditorHandlers(),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "taskList",
+            content: [
+              {
+                type: "taskItem",
+                attrs: { checked: true },
+                content: [{ type: "paragraph", content: [{ type: "text", text: "Draft the announcement" }] }],
+              },
+              {
+                type: "taskItem",
+                attrs: { checked: false },
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "Review before publishing" }] },
+                  {
+                    type: "taskList",
+                    content: [
+                      {
+                        type: "taskItem",
+                        attrs: { checked: false },
+                        content: [{ type: "paragraph", content: [{ type: "text", text: "Check the links" }] }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    return <Editor editor={editor} />;
+  },
+};
+
+export const ResourceLinkTitles: Story = {
+  render: () => {
+    const handlers = React.useMemo(
+      () => ({
+        ...createMockRichEditorHandlers(),
+        resolveResourceLinks: async (urls: string[]) => {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          return urls
+            .filter((url) => url.endsWith("/projects/website"))
+            .map((url) => ({ url, title: "Website launch" }));
+        },
+      }),
+      [],
+    );
+    const editor = useEditor({
+      handlers,
+      content: `<p><a href="${window.location.origin}/acme/projects/website">${window.location.origin}/acme/projects/website</a></p>`,
+    });
+    return <Editor editor={editor} />;
   },
 };

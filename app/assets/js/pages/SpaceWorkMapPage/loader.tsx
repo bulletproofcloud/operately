@@ -1,42 +1,74 @@
-import { getSpace, Space } from "@/models/spaces";
-import { getWorkMap, WorkMapItem } from "@/models/workMap";
-import { PageCache } from "@/routes/PageCache";
-import { fetchAll } from "@/utils/async";
-import Api, { Company, type ProjectTemplate } from "@/api";
+import Api, { type ProjectTemplate, type Space, type WorkMapItem } from "@/api";
+import { useLoadedQuery } from "@/api/queryClient";
+import * as Pages from "@/components/Pages";
+import { useQuery } from "@tanstack/react-query";
+import { assertPresent } from "@/utils/assertions";
 
-interface LoaderResult {
+export interface ReadyData {
+  status: "ready";
   data: {
     workMap: WorkMapItem[];
     space: Space;
-    company: Company;
     templates: ProjectTemplate[];
+    editableSpaces: Space[];
   };
-  cacheVersion: number;
+  creationData: {
+    isLoading: boolean;
+    error: Error | null;
+    retry: () => Promise<void>;
+  };
 }
 
-export async function loader({ params, refreshCache = false }): Promise<LoaderResult> {
-  return PageCache.fetch({
-    cacheKey: `v7-SpaceWorkMap.space-${params.id}`,
-    refreshCache,
-    fetchFn: async () => {
-      const company = await Api.companies.get({}).then((d) => d.company!);
+type LoadedData = { status: "pending" } | ReadyData;
 
-      const { workMap, space, templates } = await fetchAll({
-        workMap: getWorkMap({ spaceId: params.id }).then((d) => d.workMap),
-        space: getSpace({ id: params.id, includeAccessLevels: true, includePermissions: true }),
-        templates: Api.project_templates.list({ archiveStatus: "active" }).then((data) => data.templates ?? []),
-      });
+export async function loader({ params }) {
+  const workMapInput = { spaceId: params.id };
+  const spaceInput = { id: params.id, includeAccessLevels: true, includePermissions: true };
+  const templatesInput = { archiveStatus: "active" as const };
+  const editableSpacesInput = { query: "", accessLevel: "edit_access" as const };
 
-      return {
-        workMap,
-        space,
-        company,
-        templates,
-      };
+  await Promise.all([Api.companies.getWorkMapQuery(workMapInput), Api.spaces.getQuery(spaceInput)]);
+
+  return { workMapInput, spaceInput, templatesInput, editableSpacesInput };
+}
+
+type LoaderResult = Awaited<ReturnType<typeof loader>>;
+
+export function useLoadedData(): LoadedData {
+  const { workMapInput, spaceInput, templatesInput, editableSpacesInput } = Pages.useLoadedData<LoaderResult>();
+  const workMapQuery = useLoadedQuery(Api.companies.getWorkMapQueryOptions(workMapInput));
+  const spaceQuery = useLoadedQuery(Api.spaces.getQueryOptions(spaceInput));
+  const templatesQuery = useQuery({ ...Api.project_templates.listQueryOptions(templatesInput), retry: 2 });
+  const editableSpacesQuery = useQuery({ ...Api.spaces.searchQueryOptions(editableSpacesInput), retry: 2 });
+
+  if (workMapQuery.isPending || spaceQuery.isPending) return { status: "pending" };
+
+  const workMapData = workMapQuery.data;
+  const spaceData = spaceQuery.data;
+  assertPresent(workMapData, `Work Map data is unavailable for space "${spaceInput.id}"`);
+  assertPresent(spaceData?.space, `Work Map space is unavailable for space "${spaceInput.id}"`);
+
+  const missingQueries = [
+    ...(!templatesQuery.data ? [templatesQuery] : []),
+    ...(!editableSpacesQuery.data ? [editableSpacesQuery] : []),
+  ];
+  const failedQuery = missingQueries.find((query) => !query.isFetching && !query.isPending);
+  const error = failedQuery ? (failedQuery.error ?? new Error("Work Map creation data is unavailable")) : null;
+
+  return {
+    status: "ready",
+    data: {
+      workMap: workMapData.workMap,
+      space: spaceData.space,
+      templates: templatesQuery.data?.templates ?? [],
+      editableSpaces: editableSpacesQuery.data?.spaces ?? [],
     },
-  });
-}
-
-export function useLoadedData(): LoaderResult {
-  return PageCache.useData(loader);
+    creationData: {
+      isLoading: missingQueries.length > 0 && !error,
+      error,
+      retry: async () => {
+        await Promise.all(missingQueries.map((query) => query.refetch()));
+      },
+    },
+  };
 }

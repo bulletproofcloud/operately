@@ -1,21 +1,27 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
-import { links } from "@/models/resourceHubs";
+import { useUpdateLink } from "@/models/resourceHubs";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { usePaths } from "@/routes/paths";
 import { assertPresent } from "@/utils/assertions";
-import { LinkEditPage, showErrorToast } from "turboui";
-import type { LinkEditPage as LinkEditPageTypes } from "turboui/LinkEditPage/types";
+import { LinkEditPage, showErrorToast, type LinkEditPageTypes } from "turboui";
 
 import { useLoadedData } from "./loader";
 import { buildEditLinkPageNavigation } from "./navigation";
 
 export function Page() {
+  const { t } = useTranslation();
   const { link } = useLoadedData();
   const paths = usePaths();
   const navigate = useNavigate();
-  const [edit] = links.useUpdate();
+  const mutationScope = {
+    spaceId: link.space?.id,
+    resourceHubId: link.resourceHubId,
+    parentFolderId: link.parentFolderId,
+  };
+  const { mutateAsync: edit } = useUpdateLink(mutationScope);
 
   assertPresent(link.name, "name must be present in link");
   assertPresent(link.url, "url must be present in link");
@@ -40,14 +46,14 @@ export function Page() {
       navigate(cancelLink);
       return true;
     } catch {
-      showErrorToast("Link not updated", "Check the form and try again.");
+      showErrorToast(t("Link not updated"), t("Check the form and try again."));
       return false;
     }
   }
 
   return (
     <LinkEditPage
-      pageTitle="Edit Link"
+      pageTitle={t("Edit Link")}
       navigation={buildEditLinkPageNavigation(link, paths)}
       testId="resource-hub-edit-link-page"
       richTextHandlers={richTextHandlers}

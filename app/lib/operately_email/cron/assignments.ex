@@ -18,7 +18,9 @@ defmodule OperatelyEmail.Cron.Assignments do
 
     Enum.each(people, fn person ->
       catch_and_log_errors(fn ->
-        OperatelyEmail.Emails.AssignmentsEmail.send(person, mode: mode)
+        Operately.I18n.EffectiveLanguage.with_locale(person, fn ->
+          OperatelyEmail.Emails.AssignmentsEmail.send(person, mode: mode)
+        end)
       end)
     end)
 
@@ -46,6 +48,7 @@ defmodule OperatelyEmail.Cron.Assignments do
       where: not is_nil(a.email),
       where: fragment("COALESCE((?->'notifications'->>'notify_about_assignments')::boolean, true)", p.preferences)
     )
+    |> Person.scope_active()
     |> Repo.all()
     |> Repo.preload([:account])
     |> Repo.preload([:company])

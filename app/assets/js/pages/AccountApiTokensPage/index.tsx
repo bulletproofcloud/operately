@@ -1,6 +1,7 @@
+import { loader, useLoadedData } from "./loader";
 import * as Accounts from "@/models/accounts";
-import * as Pages from "@/components/Pages";
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 
 import { PageModule } from "@/routes/types";
 import { usePaths } from "@/routes/paths";
@@ -11,23 +12,16 @@ export default { name: "AccountApiTokensPage", loader, Page } as PageModule;
 
 type PendingAction = "toggling" | "deleting" | "renaming";
 
-interface LoaderResult {
-  apiTokens: Accounts.ApiToken[];
-}
-
-async function loader(): Promise<LoaderResult> {
-  const data = await Accounts.listApiTokens();
-
-  return {
-    apiTokens: (data.apiTokens || []) as Accounts.ApiToken[],
-  };
-}
-
 function Page() {
+  const { t } = useTranslation();
   const paths = usePaths();
   const formattedTimePreferences = useFormattedTimePreferences();
-  const refresh = Pages.useRefresh();
-  const { apiTokens } = Pages.useLoadedData<LoaderResult>();
+  const { apiTokens } = useLoadedData();
+  const { mutateAsync: createToken } = Accounts.useCreateApiToken();
+  const { mutateAsync: deleteToken } = Accounts.useDeleteApiToken();
+  const { mutateAsync: setReadOnly } = Accounts.useSetApiTokenReadOnly();
+  const { mutateAsync: updateName } = Accounts.useUpdateApiTokenName();
+
   const [tokens, setTokens] = React.useState<Accounts.ApiToken[]>(apiTokens);
 
   const [creatingToken, setCreatingToken] = React.useState(false);
@@ -57,16 +51,18 @@ function Page() {
     setCreatingToken(true);
 
     try {
-      const result = await Accounts.createApiToken({ readOnly: newTokenReadOnly });
+      const result = await createToken({ readOnly: newTokenReadOnly });
       setNewlyCreatedToken(result.token);
-      showSuccessToast("API Token Created", "Copy the token now. For security reasons, it will only be shown once.");
-      refresh();
+      showSuccessToast(
+        t("API Token Created"),
+        t("Copy the token now. For security reasons, it will only be shown once."),
+      );
     } catch {
-      showErrorToast("Failed To Create Token", "Please try again.");
+      showErrorToast(t("Failed To Create Token"), t("Please try again."));
     } finally {
       setCreatingToken(false);
     }
-  }, [creatingToken, newTokenReadOnly, refresh]);
+  }, [creatingToken, newTokenReadOnly, createToken, t]);
 
   const handleToggleReadOnly = React.useCallback(
     async (tokenId: string, readOnly: boolean) => {
@@ -79,18 +75,18 @@ function Page() {
       setTokens((prev) => prev.map((token) => (token.id === tokenId ? { ...token, readOnly } : token)));
 
       try {
-        await Accounts.setApiTokenReadOnly(tokenId, readOnly);
-        showSuccessToast("Token Updated", readOnly ? "Token is now read-only." : "Token now has full access.");
+        await setReadOnly({ id: tokenId, readOnly });
+        showSuccessToast(t("Token Updated"), readOnly ? t("Token is now read-only.") : t("Token now has full access."));
       } catch {
         setTokens((prev) =>
           prev.map((token) => (token.id === tokenId ? { ...token, readOnly: previousToken.readOnly } : token)),
         );
-        showErrorToast("Failed To Update Token", "Please try again.");
+        showErrorToast(t("Failed To Update Token"), t("Please try again."));
       } finally {
         setPendingTokenAction(tokenId, null);
       }
     },
-    [pendingTokenActions, setPendingTokenAction, tokens],
+    [pendingTokenActions, setPendingTokenAction, tokens, setReadOnly, t],
   );
 
   const handleDeleteToken = React.useCallback(
@@ -106,20 +102,20 @@ function Page() {
       setTokens((prev) => prev.filter((token) => token.id !== tokenId));
 
       try {
-        await Accounts.deleteApiToken(tokenId);
-        showSuccessToast("Token Deleted", "The API token was removed.");
+        await deleteToken({ id: tokenId });
+        showSuccessToast(t("Token Deleted"), t("The API token was removed."));
       } catch {
         setTokens((prev) => {
           const next = [...prev];
           next.splice(previousIndex, 0, deletedToken);
           return next;
         });
-        showErrorToast("Failed To Delete Token", "Please try again.");
+        showErrorToast(t("Failed To Delete Token"), t("Please try again."));
       } finally {
         setPendingTokenAction(tokenId, null);
       }
     },
-    [pendingTokenActions, setPendingTokenAction, tokens],
+    [pendingTokenActions, setPendingTokenAction, tokens, deleteToken, t],
   );
 
   const handleUpdateName = React.useCallback(
@@ -136,20 +132,20 @@ function Page() {
       setTokens((prev) => prev.map((token) => (token.id === tokenId ? { ...token, name: nextName } : token)));
 
       try {
-        await Accounts.updateApiTokenName(tokenId, name);
-        showSuccessToast("Token Updated", "Token name updated.");
+        await updateName({ id: tokenId, name });
+        showSuccessToast(t("Token Updated"), t("Token name updated."));
         return true;
       } catch {
         setTokens((prev) =>
           prev.map((token) => (token.id === tokenId ? { ...token, name: previousToken.name } : token)),
         );
-        showErrorToast("Failed To Update Token", "Please try again.");
+        showErrorToast(t("Failed To Update Token"), t("Please try again."));
         return false;
       } finally {
         setPendingTokenAction(tokenId, null);
       }
     },
-    [pendingTokenActions, setPendingTokenAction, tokens],
+    [pendingTokenActions, setPendingTokenAction, tokens, updateName, t],
   );
 
   return (

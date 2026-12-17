@@ -16,7 +16,7 @@ import { mockTasks } from "../TaskBoard/tests/mockData";
 import * as TaskBoardTypes from "../TaskBoard/types";
 import { useMockMilestoneOrdering } from "../utils/storybook/milestones";
 import { generatePermissions } from "../utils/storybook/permissions";
-import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
+import { createMockRichTextHandlers } from "../utils/storybook/richEditor";
 import { defaultFormattedTimePreferences } from "../utils/storybook/formattedTime";
 import { asRichText } from "../utils/storybook/richContent";
 import { spaceSearchFn } from "../utils/storybook/spaceSearchFn";
@@ -104,10 +104,7 @@ export function ProjectPageWithDocsAndFilesStory({
   );
   const [space, setSpace] = useState(storyData.defaultSpace);
   const subscriptions = useMockSubscriptions({ entityType: "project" });
-  const docsAndFiles = useMockProjectDocsAndFiles(
-    { id: "project-1", name: "Mobile App Redesign" },
-    { includeDrafts },
-  );
+  const docsAndFiles = useMockProjectDocsAndFiles({ id: "project-1", name: "Mobile App Redesign" }, { includeDrafts });
 
   const handleMilestoneCreate = (newMilestoneData: ProjectPage.NewMilestonePayload) => {
     const milestoneId = `milestone-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -149,7 +146,6 @@ export function ProjectPageWithDocsAndFilesStory({
       closeLink="#"
       reopenLink="#"
       pauseLink="#"
-      showMilestoneKanbanLink={true}
       project={{ id: "project-1", name: "Mobile App Redesign" }}
       childrenCount={{
         tasksCount: tasks.length,
@@ -194,7 +190,7 @@ export function ProjectPageWithDocsAndFilesStory({
       getTaskPageProps={taskActions.getTaskPageProps}
       onMilestoneUpdate={handleMilestoneUpdate}
       onMilestoneReorder={reorderMilestones}
-      richTextHandlers={createMockRichEditorHandlers()}
+      richTextHandlers={createMockRichTextHandlers()}
       formattedTimePreferences={defaultFormattedTimePreferences}
       filters={filters}
       onFiltersChange={setFilters}
@@ -359,7 +355,6 @@ function useMockProjectDocsAndFiles(
     drafts: {
       nodes: draftNodes,
       draftsPath: `/resource-hubs/${resourceHub.id}/drafts`,
-      getDraftEditPath: (node) => (node.document?.id ? `/resource-hub/documents/${node.document.id}/edit` : undefined),
     },
     newFileModals: sharedListProps.newFileModals,
     addFileWidgetProps: sharedListProps.addFileWidgetProps,

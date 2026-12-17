@@ -1,8 +1,7 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { Space, SpaceTools } from "@/models/spaces";
-import * as Companies from "@/models/companies";
-import { useCompanyLoaderData } from "@/routes/useCompanyLoaderData";
 
 import { GoalsAndProjects } from "./GoalsAndProjects";
 import { Discussions } from "./Discussions";
@@ -17,15 +16,12 @@ interface ToolsSectionPros {
 }
 
 export function ToolsSection({ space, tools }: ToolsSectionPros) {
-  const { company } = useCompanyLoaderData();
-  const kpisFeatureEnabled = Companies.hasFeature(company, "space_kpis");
-  const showKpis = kpisFeatureEnabled && tools.kpisEnabled;
-  const showTemplates = tools.templatesEnabled;
+  const { t } = useTranslation();
   return (
     <div className="mt-6 py-6">
       <div className="flex justify-center items-start flex-wrap gap-4">
         <GoalsAndProjects
-          title="Goals & Projects"
+          title={t("Goals & Projects")}
           space={space}
           goals={tools.goals ?? []}
           projects={tools.projects ?? []}
@@ -39,11 +35,11 @@ export function ToolsSection({ space, tools }: ToolsSectionPros) {
         {tools.resourceHubEnabled &&
           (tools.resourceHubs ?? []).map((hub) => <ResourceHub resourceHub={hub} key={hub.id} />)}
 
-        {tools.tasksEnabled && <Tasks space={space} tasks={tools.tasks ?? []} />}
+        {tools.tasksEnabled && <Tasks spaceId={space.id} boards={tools.taskBoards ?? []} tasks={tools.tasks ?? []} />}
 
-        {showKpis && <Kpis space={space} kpis={tools.kpis ?? []} />}
+        {tools.kpisEnabled && <Kpis space={space} kpis={tools.kpis ?? []} />}
 
-        {showTemplates && <Templates space={space} templates={tools.templates ?? []} />}
+        {tools.templatesEnabled && <Templates space={space} templates={tools.templates ?? []} />}
       </div>
     </div>
   );

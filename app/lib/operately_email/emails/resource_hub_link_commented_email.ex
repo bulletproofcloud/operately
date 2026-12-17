@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.ResourceHubLinkCommentedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias OperatelyEmail.Emails.ResourceHubEmail
@@ -16,7 +17,7 @@ defmodule OperatelyEmail.Emails.ResourceHubLinkCommentedEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: parent.name, who: author, action: "commented on: #{link.name}")
+    |> subject(gettext("(%{location}) %{author} commented on: %{link_name}", location: parent.name, author: Operately.People.Person.short_name(author), link_name: link.name))
     |> assign(:author, author)
     |> assign(:comment, comment)
     |> assign(:name, link.name)
@@ -36,7 +37,7 @@ defmodule OperatelyEmail.Emails.ResourceHubLinkCommentedEmail do
       parent_id: parent.id,
       parent_type: parent.type,
       parent_name: parent.name,
-      headline: "commented on the link \"#{link.name}\"",
+      headline: gettext("commented on the link \"%{link_name}\"", link_name: link.name),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: Paths.link_path(company, link, comment) |> Paths.to_url(),

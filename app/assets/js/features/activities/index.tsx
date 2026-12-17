@@ -1,3 +1,4 @@
+import ResourceHubDocumentInlineThreadResolutionChanged from "./ResourceHubDocumentInlineThreadResolutionChanged";
 import * as React from "react";
 import * as interfaces from "./interfaces";
 
@@ -40,12 +41,12 @@ const ActivityHandler: interfaces.ActivityHandler = {
     return React.createElement(handler(activity).PageOptions, { activity });
   },
 
-  FeedItemContent({ activity, page }: { activity: Activity; page: any }) {
-    return React.createElement(handler(activity).FeedItemContent, { activity, page });
+  FeedItemContent({ activity, page, paths }: interfaces.FeedItemProps) {
+    return React.createElement(handler(activity).FeedItemContent, { activity, page, paths });
   },
 
-  FeedItemTitle({ activity, page }: { activity: Activity; page: any }) {
-    return React.createElement(handler(activity).FeedItemTitle, { activity, page });
+  FeedItemTitle({ activity, page, paths }: interfaces.FeedItemProps) {
+    return React.createElement(handler(activity).FeedItemTitle, { activity, page, paths });
   },
 
   feedItemAlignment(activity: Activity) {
@@ -65,7 +66,12 @@ export default ActivityHandler;
 
 export const DISPLAYED_IN_FEED = [
   "kpi_created",
+  "kpi_deleted",
+  "kpi_entry_logged",
+  "kpi_edited",
   "kpi_entry_commented",
+  "kpi_entry_edited",
+  "kpi_entry_deleted",
   "kpi_annotation_added",
   "goal_check_toggled",
   "goal_check_removing",
@@ -141,6 +147,7 @@ export const DISPLAYED_IN_FEED = [
   "task_adding",
   "task_name_updating",
   "task_status_updating",
+  "task_archive_updating",
   "task_deleting",
   "task_description_change",
   "task_due_date_updating",
@@ -153,8 +160,10 @@ export const DISPLAYED_IN_FEED = [
   "milestone_deleting",
   "resource_hub_document_created",
   "resource_hub_document_edited",
+  "resource_hub_document_public_sharing_changed",
   "resource_hub_document_version_restored",
   "resource_hub_document_commented",
+  "resource_hub_document_inline_thread_resolution_changed",
   "resource_hub_document_deleted",
   "resource_hub_file_created",
   "resource_hub_file_edited",
@@ -164,6 +173,13 @@ export const DISPLAYED_IN_FEED = [
   "resource_hub_folder_created",
   "resource_hub_folder_deleted",
   "resource_hub_folder_renamed",
+  "resource_hub_deleted",
+  "resource_hub_renamed",
+  "task_board_created",
+  "task_board_renamed",
+  "task_board_default_changed",
+  "task_board_restored",
+  "task_board_archived",
   "resource_hub_link_created",
   "resource_hub_link_edited",
   "resource_hub_link_deleted",
@@ -210,7 +226,12 @@ import GoalCheckInCommented from "@/features/activities/GoalCheckInCommented";
 import GoalClosing from "@/features/activities/GoalClosing";
 import GoalCreated from "@/features/activities/GoalCreated";
 import KpiCreated from "@/features/activities/KpiCreated";
+import KpiDeleted from "@/features/activities/KpiDeleted";
+import KpiEntryLogged from "@/features/activities/KpiEntryLogged";
+import KpiEdited from "@/features/activities/KpiEdited";
 import KpiEntryCommented from "@/features/activities/KpiEntryCommented";
+import KpiEntryEdited from "@/features/activities/KpiEntryEdited";
+import KpiEntryDeleted from "@/features/activities/KpiEntryDeleted";
 import KpiAnnotationAdded from "@/features/activities/KpiAnnotationAdded";
 import KpiAnnotationEdited from "@/features/activities/KpiAnnotationEdited";
 import KpiAnnotationDeleted from "@/features/activities/KpiAnnotationDeleted";
@@ -235,6 +256,7 @@ import ProjectDiscussionSubmitted from "@/features/activities/ProjectDiscussionS
 import ProjectDescriptionChanged from "@/features/activities/ProjectDescriptionChanged";
 import TaskAdding from "@/features/activities/TaskAdding";
 import TaskNameUpdating from "@/features/activities/TaskNameUpdating";
+import TaskArchiveUpdating from "@/features/activities/TaskArchiveUpdating";
 import TaskStatusUpdating from "@/features/activities/TaskStatusUpdating";
 import TaskDescriptionChange from "@/features/activities/TaskDescriptionChange";
 import TaskDueDateUpdating from "@/features/activities/TaskDueDateUpdating";
@@ -265,6 +287,7 @@ import ResourceHubDocumentCreated from "@/features/activities/ResourceHubDocumen
 import ResourceHubDocumentDeleted from "@/features/activities/ResourceHubDocumentDeleted";
 import ResourceHubDocumentEdited from "@/features/activities/ResourceHubDocumentEdited";
 import ResourceHubDocumentVersionRestored from "@/features/activities/ResourceHubDocumentVersionRestored";
+import ResourceHubDocumentPublicSharingChanged from "@/features/activities/ResourceHubDocumentPublicSharingChanged";
 import ResourceHubFileCommented from "@/features/activities/ResourceHubFileCommented";
 import ResourceHubFileCreated from "@/features/activities/ResourceHubFileCreated";
 import ResourceHubFileDeleted from "@/features/activities/ResourceHubFileDeleted";
@@ -273,6 +296,13 @@ import ResourceHubFolderCopied from "@/features/activities/ResourceHubFolderCopi
 import ResourceHubFolderCreated from "@/features/activities/ResourceHubFolderCreated";
 import ResourceHubFolderDeleted from "@/features/activities/ResourceHubFolderDeleted";
 import ResourceHubFolderRenamed from "@/features/activities/ResourceHubFolderRenamed";
+import ResourceHubDeleted from "@/features/activities/ResourceHubDeleted";
+import ResourceHubRenamed from "@/features/activities/ResourceHubRenamed";
+import TaskBoardCreated from "@/features/activities/TaskBoardCreated";
+import TaskBoardRenamed from "@/features/activities/TaskBoardRenamed";
+import TaskBoardDefaultChanged from "@/features/activities/TaskBoardDefaultChanged";
+import TaskBoardRestored from "@/features/activities/TaskBoardRestored";
+import TaskBoardArchived from "@/features/activities/TaskBoardArchived";
 import ResourceHubLinkCommented from "@/features/activities/ResourceHubLinkCommented";
 import ResourceHubLinkCreated from "@/features/activities/ResourceHubLinkCreated";
 import ResourceHubLinkDeleted from "@/features/activities/ResourceHubLinkDeleted";
@@ -330,7 +360,12 @@ function handler(activity: Activity) {
     .with("goal_closing", () => GoalClosing)
     .with("goal_created", () => GoalCreated)
     .with("kpi_created", () => KpiCreated)
+    .with("kpi_deleted", () => KpiDeleted)
+    .with("kpi_entry_logged", () => KpiEntryLogged)
+    .with("kpi_edited", () => KpiEdited)
     .with("kpi_entry_commented", () => KpiEntryCommented)
+    .with("kpi_entry_edited", () => KpiEntryEdited)
+    .with("kpi_entry_deleted", () => KpiEntryDeleted)
     .with("kpi_annotation_added", () => KpiAnnotationAdded)
     .with("kpi_annotation_edited", () => KpiAnnotationEdited)
     .with("kpi_annotation_deleted", () => KpiAnnotationDeleted)
@@ -366,7 +401,12 @@ function handler(activity: Activity) {
     .with("project_timeline_edited", () => ProjectTimelineEdited)
     .with("resource_hub_document_created", () => ResourceHubDocumentCreated)
     .with("resource_hub_document_edited", () => ResourceHubDocumentEdited)
+    .with("resource_hub_document_public_sharing_changed", () => ResourceHubDocumentPublicSharingChanged)
     .with("resource_hub_document_version_restored", () => ResourceHubDocumentVersionRestored)
+    .with(
+      "resource_hub_document_inline_thread_resolution_changed",
+      () => ResourceHubDocumentInlineThreadResolutionChanged,
+    )
     .with("resource_hub_document_commented", () => ResourceHubDocumentCommented)
     .with("resource_hub_document_deleted", () => ResourceHubDocumentDeleted)
     .with("resource_hub_file_created", () => ResourceHubFileCreated)
@@ -377,6 +417,13 @@ function handler(activity: Activity) {
     .with("resource_hub_folder_created", () => ResourceHubFolderCreated)
     .with("resource_hub_folder_deleted", () => ResourceHubFolderDeleted)
     .with("resource_hub_folder_renamed", () => ResourceHubFolderRenamed)
+    .with("resource_hub_deleted", () => ResourceHubDeleted)
+    .with("resource_hub_renamed", () => ResourceHubRenamed)
+    .with("task_board_created", () => TaskBoardCreated)
+    .with("task_board_renamed", () => TaskBoardRenamed)
+    .with("task_board_default_changed", () => TaskBoardDefaultChanged)
+    .with("task_board_restored", () => TaskBoardRestored)
+    .with("task_board_archived", () => TaskBoardArchived)
     .with("resource_hub_link_created", () => ResourceHubLinkCreated)
     .with("resource_hub_link_edited", () => ResourceHubLinkEdited)
     .with("resource_hub_link_deleted", () => ResourceHubLinkDeleted)
@@ -400,6 +447,7 @@ function handler(activity: Activity) {
     .with("task_adding", () => TaskAdding)
     .with("task_name_updating", () => TaskNameUpdating)
     .with("task_status_updating", () => TaskStatusUpdating)
+    .with("task_archive_updating", () => TaskArchiveUpdating)
     .with("task_deleting", () => TaskDeleting)
     .with("task_description_change", () => TaskDescriptionChange)
     .with("task_due_date_updating", () => TaskDueDateUpdating)

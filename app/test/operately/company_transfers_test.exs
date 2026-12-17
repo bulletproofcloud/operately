@@ -132,12 +132,40 @@ defmodule Operately.CompanyTransfersTest do
     assert run.error_message == "We couldn't create the export package. Please try again. If it keeps failing, contact support."
   end
 
+  test "export worker marks the run as failed when package upload returns an error", ctx do
+    assert {:ok, run} = CompanyTransfers.create_export_run(ctx.company, ctx.account, %{}, dispatch: false)
+
+    with_mock Operately.CompanyTransfers.BlobIO, [:passthrough], create_and_upload_company_file: fn _company, _person, _path, _content_type -> {:error, :timeout} end do
+      assert :ok = perform_job(ExportWorker, %{export_run_id: run.id})
+    end
+
+    run = CompanyTransfers.get_export_run!(run.id)
+
+    assert run.status == :failed
+    assert run.completed_at != nil
+    assert run.error_message == "We couldn't create the export package. Please try again. If it keeps failing, contact support."
+  end
+
   test "import worker imports a staged relational package", ctx do
     ctx =
       ctx
       |> Factory.add_space(:space)
       |> Factory.add_project(:project, :space)
       |> Factory.add_company_member(:member)
+      |> Factory.add_resource_hub(:chosen_hub, :space, :creator, name: "Chosen hub")
+      |> Factory.add_resource_hub(:tied_hub1, :space, :creator, name: "Tied hub 1")
+      |> Factory.add_resource_hub(:tied_hub2, :space, :creator, name: "Tied hub 2")
+
+    ctx.space |> Ecto.Changeset.change(default_resource_hub_id: ctx.chosen_hub.id) |> Repo.update!()
+
+    ctx.chosen_hub |> Ecto.Changeset.change(position: 8) |> Repo.update!()
+    original_hub = Repo.get!(Operately.ResourceHubs.ResourceHub, ctx.space.default_resource_hub_id)
+
+    for hub <- [original_hub, ctx.tied_hub1, ctx.tied_hub2] do
+      hub |> Ecto.Changeset.change(position: 3, inserted_at: ~N[2020-01-01 00:00:00]) |> Repo.update!()
+    end
+
+    source_hubs = Repo.all(from h in Operately.ResourceHubs.ResourceHub, where: h.space_id == ^ctx.space.id, order_by: [h.position, h.inserted_at, h.id])
 
     short_id = 2_000_000 + System.unique_integer([:positive])
 
@@ -181,6 +209,17 @@ defmodule Operately.CompanyTransfersTest do
     imported_company = Repo.get!(Company, run.company_id)
     imported_people = Repo.all(from p in Person, where: p.company_id == ^imported_company.id)
 
+    imported_space = Repo.get_by!(Operately.Groups.Group, company_id: imported_company.id, name: ctx.space.name)
+    imported_hub = Repo.get!(Operately.ResourceHubs.ResourceHub, imported_space.default_resource_hub_id)
+    assert imported_hub.space_id == imported_space.id
+    assert imported_hub.name == "Chosen hub"
+    refute imported_hub.id == ctx.chosen_hub.id
+    assert imported_hub.position == 8
+    imported_hubs = Repo.all(from h in Operately.ResourceHubs.ResourceHub, where: h.space_id == ^imported_space.id, order_by: [h.position, h.inserted_at, h.id])
+    assert Enum.map(imported_hubs, & &1.name) == Enum.map(source_hubs, & &1.name)
+    assert Enum.map(imported_hubs, & &1.position) == [3, 4, 5, 8]
+    assert Enum.map(imported_hubs, & &1.inserted_at) == Enum.map(source_hubs, & &1.inserted_at)
+
     assert run.status == :completed
     assert run.started_at != nil
     assert run.completed_at != nil
@@ -193,6 +232,21 @@ defmodule Operately.CompanyTransfersTest do
     assert {:ok, run} = CompanyTransfers.create_import_run(ctx.account, %{}, dispatch: false)
 
     with_mock Importer, run: fn _run -> exit(:boom) end do
+      assert :ok = perform_job(ImportWorker, %{import_run_id: run.id})
+    end
+
+    run = CompanyTransfers.get_import_run!(run.id)
+
+    assert run.status == :failed
+    assert run.completed_at != nil
+    assert run.error_message == "We couldn't import this company. Please try again with a new export package. If it keeps failing, contact support."
+  end
+
+  test "import worker marks the run as failed when a file upload fails", ctx do
+    assert {:ok, run} = CompanyTransfers.create_import_run(ctx.account, %{}, dispatch: false)
+    reason = {:file_upload_failed, "source-blob-id", :timeout}
+
+    with_mock Importer, run: fn _run -> {:error, reason} end do
       assert :ok = perform_job(ImportWorker, %{import_run_id: run.id})
     end
 

@@ -1,24 +1,31 @@
 defmodule OperatelyEmail.Emails.ProjectTaskCommentedEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias OperatelyWeb.Paths
-  alias Operately.{Repo, Updates}
+  alias Operately.Repo
   alias Operately.Tasks.Task
+  alias Operately.Updates.Comment
 
   def send(person, activity) do
+    case Repo.get(Comment, activity.content["comment_id"]) do
+      nil -> :skip
+      comment -> send_email(person, activity, comment)
+    end
+  end
+
+  defp send_email(person, activity, comment) do
     %{author: author = %{company: company}} = Repo.preload(activity, author: :company)
 
     {:ok, task} = Task.get(:system, id: activity.content["task_id"], opts: [
       preload: [:project]
     ])
 
-    comment = Updates.get_comment!(activity.content["comment_id"])
-
     company
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: task.project.name, who: author, action: "commented on: #{task.name}")
+    |> subject(gettext("(%{location}) %{author} commented on: %{task_name}", location: task.project.name, author: Operately.People.Person.short_name(author), task_name: task.name))
     |> assign(:author, author)
     |> assign(:comment, comment)
     |> assign(:name, task.name)
@@ -27,8 +34,16 @@ defmodule OperatelyEmail.Emails.ProjectTaskCommentedEmail do
   end
 
   def buffered_item(_person, activity) do
-    task = Operately.Tasks.get_task!(activity.content["task_id"]) |> Operately.Repo.preload(:space)
-    comment = Operately.Updates.get_comment!(activity.content["comment_id"])
+    with {:ok, task} <- Task.get(:system, id: activity.content["task_id"], opts: [preload: [:project, :space]]),
+         %Comment{} = comment <- Repo.get(Comment, activity.content["comment_id"]) do
+      build_buffered_item(activity, task, comment)
+    else
+      {:error, :not_found} -> :skip
+      nil -> :skip
+    end
+  end
+
+  defp build_buffered_item(activity, task, comment) do
     content = comment.content
     author = Operately.Repo.preload(activity, :author).author
     company = Operately.Repo.preload(author, :company).company
@@ -39,7 +54,7 @@ defmodule OperatelyEmail.Emails.ProjectTaskCommentedEmail do
       parent_id: parent.id,
       parent_type: parent.type,
       parent_name: parent.name,
-      headline: "commented on the task \"#{task.name}\"",
+      headline: gettext("commented on the task \"%{task_name}\"", task_name: task.name),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: Paths.task_path(company, task, comment) |> Paths.to_url(),

@@ -1,13 +1,16 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react";
 
 import { Page } from "../Page";
 import { IconEdit } from "../icons";
-import { RenameFolderModal, type ResourceHubFolder } from "../ResourceHub";
+import { ContinueEditingDrafts, RenameFolderModal, type ResourceHubFolder } from "../ResourceHub";
+import type { ResourceHubPage } from "../ResourceHubPage";
 import { SharedListPage, type SharedListPageProps } from "../ResourceHubPage/SharedListPage";
 
 export namespace ResourceHubFolderPage {
   export interface Props extends SharedListPageProps {
     folder: ResourceHubFolder;
+    drafts: ResourceHubPage.Props["drafts"];
     renameFolder: {
       onRename: (id: string, name: string) => Promise<void>;
       onSave: () => void;
@@ -16,6 +19,7 @@ export namespace ResourceHubFolderPage {
 }
 
 export function ResourceHubFolderPage(props: ResourceHubFolderPage.Props) {
+  const { t } = useTranslation();
   const [showRenameForm, setShowRenameForm] = React.useState(false);
 
   const toggleRenameForm = React.useCallback(() => {
@@ -27,7 +31,7 @@ export function ResourceHubFolderPage(props: ResourceHubFolderPage.Props) {
       {
         type: "action",
         icon: IconEdit,
-        label: "Rename",
+        label: t("Rename"),
         onClick: toggleRenameForm,
         hidden: !props.folder.permissions?.canRenameFolder,
         testId: "rename-folder",
@@ -44,6 +48,7 @@ export function ResourceHubFolderPage(props: ResourceHubFolderPage.Props) {
       addFileWidgetProps={props.addFileWidgetProps}
       nodesListProps={props.nodesListProps}
       addFolderModalProps={props.addFolderModalProps}
+      beforeList={<ContinueEditingDrafts drafts={props.drafts.nodes} draftsPath={props.drafts.draftsPath} />}
       heading={props.folder.name ?? ""}
       permissions={props.folder.permissions}
       options={options}

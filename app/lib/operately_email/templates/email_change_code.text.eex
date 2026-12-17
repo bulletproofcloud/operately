@@ -1,0 +1,6 @@
+<%= gettext("Confirm your new email address") %>
+
+<%= gettext("Your Operately email change code is %{code}. Enter it in Operately within 5 minutes.", code: @code) %>
+<%= gettext("Your current email stays active until you confirm the change.") %>
+
+<%= gettext("If you didn’t request this change, ignore this email. Don’t share this code with anyone.") %>

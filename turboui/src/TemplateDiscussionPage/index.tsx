@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 
 import { Avatar } from "../Avatar";
@@ -8,7 +9,7 @@ import type { Navigation } from "../Page/Navigation";
 import RichContent from "../RichContent";
 import FormattedTime, { type FormattedTimePreferences } from "../FormattedTime";
 import type { PersonField } from "../PersonField";
-import type { RichEditorHandlers } from "../RichEditor/useEditor";
+import type { RichTextHandlers } from "../RichContent/types";
 import { IconEdit } from "../icons";
 
 export namespace TemplateDiscussionPage {
@@ -23,12 +24,13 @@ export namespace TemplateDiscussionPage {
     };
     editLink?: string;
     comments?: CommentSectionProps;
-    richTextHandlers: RichEditorHandlers;
+    richTextHandlers: RichTextHandlers;
     formattedTimePreferences: FormattedTimePreferences;
   }
 }
 
 export function TemplateDiscussionPage(props: TemplateDiscussionPage.Props) {
+  const { t } = useTranslation();
   const options = React.useMemo<Page.Option[]>(
     () =>
       props.editLink
@@ -36,7 +38,7 @@ export function TemplateDiscussionPage(props: TemplateDiscussionPage.Props) {
             {
               type: "link",
               icon: IconEdit,
-              label: "Edit discussion",
+              label: t("Edit discussion"),
               link: props.editLink,
               testId: "edit-template-discussion",
             },
@@ -55,7 +57,7 @@ export function TemplateDiscussionPage(props: TemplateDiscussionPage.Props) {
               <h1 className="text-content-accent text-2xl font-bold leading-tight">{props.discussion.title}</h1>
               <div className="inline-flex items-center gap-1 text-content-dimmed">
                 {props.discussion.author?.fullName && <span>{props.discussion.author.fullName}</span>}
-                {props.discussion.author && <span>on</span>}
+                {props.discussion.author && <span>{t("on")}</span>}
                 <FormattedTime
                   {...props.formattedTimePreferences}
                   time={props.discussion.insertedAt}
@@ -69,6 +71,7 @@ export function TemplateDiscussionPage(props: TemplateDiscussionPage.Props) {
         <div className="my-8">
           <RichContent
             content={props.discussion.body}
+            taskList={props.richTextHandlers.taskList}
             mentionedPersonLookup={props.richTextHandlers.mentionedPersonLookup}
           />
         </div>

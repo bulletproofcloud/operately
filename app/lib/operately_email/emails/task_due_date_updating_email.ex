@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.TaskDueDateUpdatingEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.Repo
@@ -20,7 +21,7 @@ defmodule OperatelyEmail.Emails.TaskDueDateUpdatingEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: where, who: author, action: "changed the due date for \"#{task.name}\"")
+    |> subject(gettext("(%{where}) %{author} changed the due date for \"%{task_name}\"", where: where, author: Operately.People.Person.short_name(author), task_name: task.name))
     |> assign(:author, author)
     |> assign(:name, task.name)
     |> assign(:previous_date, previous_date)
@@ -43,7 +44,13 @@ defmodule OperatelyEmail.Emails.TaskDueDateUpdatingEmail do
   end
 
   def buffered_item(_person, activity) do
-    task = Operately.Tasks.get_task!(activity.content["task_id"]) |> Operately.Repo.preload(:space)
+    case Task.get(:system, id: activity.content["task_id"], opts: [preload: [:project, :space]]) do
+      {:ok, task} -> build_buffered_item(activity, task)
+      {:error, :not_found} -> :skip
+    end
+  end
+
+  defp build_buffered_item(activity, task) do
     author = Operately.Repo.preload(activity, :author).author
     company = Operately.Repo.preload(author, :company).company
     parent = OperatelyEmail.DigestParent.for_task(task)
@@ -64,7 +71,7 @@ defmodule OperatelyEmail.Emails.TaskDueDateUpdatingEmail do
     }
   end
 
-  defp buffered_headline(task_name, _old_date, nil), do: "removed the due date from the task \"#{task_name}\""
-  defp buffered_headline(task_name, nil, new_date), do: "set the due date of the task \"#{task_name}\" to #{new_date}"
-  defp buffered_headline(task_name, _old_date, new_date), do: "changed the due date of the task \"#{task_name}\" to #{new_date}"
+  defp buffered_headline(task_name, _old_date, nil), do: gettext("removed the due date from the task \"%{task_name}\"", task_name: task_name)
+  defp buffered_headline(task_name, nil, new_date), do: gettext("set the due date of the task \"%{task_name}\" to %{date}", task_name: task_name, date: new_date)
+  defp buffered_headline(task_name, _old_date, new_date), do: gettext("changed the due date of the task \"%{task_name}\" to %{date}", task_name: task_name, date: new_date)
 end

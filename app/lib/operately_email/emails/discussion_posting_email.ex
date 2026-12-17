@@ -1,4 +1,5 @@
 defmodule OperatelyEmail.Emails.DiscussionPostingEmail do
+  use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.ActivityMailer
 
   alias Operately.Repo
@@ -16,7 +17,7 @@ defmodule OperatelyEmail.Emails.DiscussionPostingEmail do
     |> new()
     |> from(author)
     |> to(person)
-    |> subject(where: space.name, who: author, action: "posted: #{title}")
+    |> subject(gettext("(%{location}) %{author} posted: %{title}", location: space.name, author: Operately.People.Person.short_name(author), title: title))
     |> assign(:author, author)
     |> assign(:message, message)
     |> assign(:title, title)
@@ -38,7 +39,7 @@ defmodule OperatelyEmail.Emails.DiscussionPostingEmail do
       parent_id: space.id,
       parent_type: :space,
       parent_name: space.name,
-      headline: "started the discussion \"#{title}\"",
+      headline: gettext("started the discussion \"%{title}\"", title: title),
       excerpt_html: excerpt_html,
       excerpt_text: excerpt_text,
       item_url: OperatelyWeb.Paths.message_path(company, message) |> OperatelyWeb.Paths.to_url(),
