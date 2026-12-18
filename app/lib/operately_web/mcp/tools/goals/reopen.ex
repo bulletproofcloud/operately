@@ -35,16 +35,13 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.Reopen do
         JsonSchema.object(
           %{
             "goal_id" => JsonSchema.string("The goal identifier."),
-            "message" => JsonSchema.string("The reopening message in plain text or markdown."),
+            "message" => JsonSchema.markdown("The reopening message in plain text or markdown."),
             "notify_person_ids" =>
               JsonSchema.array(
                 JsonSchema.string("A person identifier."),
-                description: "Optional people to notify about this reopen. Defaults to none beyond the author."
+                description: "Person IDs to notify on publication. An empty list opts out of automatic notifications unless notify_everyone is true."
               ),
-            "notify_everyone" =>
-              JsonSchema.boolean(
-                "When true, notify everyone eligible for this goal. Defaults to false."
-              )
+            "notify_everyone" => JsonSchema.boolean("Enable the existing broadcast on publication. Defaults to true only when both notification options are omitted.")
           },
           required: ["goal_id", "message"]
         ),
@@ -59,8 +56,8 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.Reopen do
   @impl true
   def call(conn, %{"goal_id" => goal_id, "message" => message} = arguments) do
     with {:ok, goal_id} <- Helpers.decode_id(goal_id),
-         {:ok, message} <- Helpers.markdown_to_rich_text(message),
-         {:ok, notification_inputs} <- Helpers.decode_notification_inputs(arguments) do
+         {:ok, message} <- Helpers.markdown_to_rich_text(conn, message),
+         {:ok, notification_inputs} <- Helpers.decode_posting_notification_inputs(arguments) do
       GoalReopen.call(
         conn,
         Map.merge(

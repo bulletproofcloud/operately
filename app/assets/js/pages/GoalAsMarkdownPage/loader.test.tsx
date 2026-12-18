@@ -53,7 +53,7 @@ it("prefetches and reads cached data without a duplicate request", async () => {
   expect(data?.markdown).toBe("# Goal");
   await visit();
   expect(axios.get).toHaveBeenCalledTimes(1);
-  expect(inputs.queryInput.includeSpace).toBe(true);
+  expect(inputs.queryInput).toMatchObject({ includeSpace: true, includeKpiTargets: true });
 });
 
 it("fetches fresh data after invalidation and re-entry", async () => {

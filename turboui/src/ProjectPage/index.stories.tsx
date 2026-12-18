@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
 import React, { useState } from "react";
 
 import { DateField } from "../DateField";
 import { PrivacyField } from "../PrivacyField";
 import { createContextualDate } from "../DateField/mockData";
-import { mockEmptyTasks, mockMilestones, mockTasks } from "../TaskBoard/tests/mockData";
+import { DONE_STATUS, PENDING_STATUS, mockEmptyTasks, mockMilestones, mockTasks } from "../TaskBoard/tests/mockData";
 import * as TaskBoardTypes from "../TaskBoard/types";
 import { genPeople } from "../utils/storybook/genPeople";
 import { useMockMilestoneOrdering } from "../utils/storybook/milestones";
@@ -20,6 +21,7 @@ import {
 } from "./ProjectPageWithDocsAndFilesStory";
 import { useMockSubscriptions } from "../utils/storybook/subscriptions";
 import { usePersonFieldSearch } from "../utils/storybook/usePersonFieldSearch";
+import { assertPresent } from "../utils/assertions";
 import { generatePermissions } from "../utils/storybook/permissions";
 
 const DEFAULT_STATUSES: TaskBoardTypes.Status[] = [
@@ -258,10 +260,10 @@ const docsAndFilesStoryData: ProjectPageWithDocsAndFilesStoryData = {
 };
 
 export const Default: Story = {
-  render: (args) => {
+  render: ({ tasks: initialTasks, statuses: initialStatuses, ...args }) => {
     const championSearch = usePersonFieldSearch(people);
     const reviewerSearch = usePersonFieldSearch(people);
-    const [tasks, setTasks] = useState([...mockTasks("project")]);
+    const [tasks, setTasks] = useState(initialTasks ?? mockTasks("project"));
     // Use dynamic, short-horizon milestones to encourage manageable scopes
     const initialMilestones: TaskBoardTypes.Milestone[] = [
       {
@@ -298,7 +300,7 @@ export const Default: Story = {
     ];
     const { milestones, setMilestones, reorderMilestones } = useMockMilestoneOrdering({ initialMilestones });
     const [filters, setFilters] = useState<TaskBoardTypes.FilterCondition[]>([]);
-    const [statuses, setStatuses] = useState<TaskBoardTypes.Status[]>(DEFAULT_STATUSES);
+    const [statuses, setStatuses] = useState<TaskBoardTypes.Status[]>(initialStatuses ?? DEFAULT_STATUSES);
     const [tasksView, setTasksView] = useState<TaskBoardTypes.TaskDisplayMode>("list");
     const [parentGoal, setParentGoal] = useState<ProjectPage.ParentGoal | null>({
       id: "1",
@@ -458,6 +460,95 @@ export const BoardView: Story = {
   render: Default.render,
 };
 
+function firstWeekdayOfMonth(weekday: number): Date {
+  const today = new Date();
+  const first = new Date(today.getFullYear(), today.getMonth(), 1);
+  first.setDate(1 + ((weekday - first.getDay() + 7) % 7));
+  return first;
+}
+
+const firstFriday = firstWeekdayOfMonth(5);
+const firstSunday = firstWeekdayOfMonth(0);
+
+export const CalendarView: Story = {
+  ...BoardView,
+  args: {
+    tasks: [
+      ...mockTasks("project").map((task, index) => ({
+        ...task,
+        dueDate: index % 4 === 0 ? null : createContextualDate(addDays(new Date(), index - 3), "day"),
+        assignees: people.slice(0, index % 4),
+      })),
+      ...mockTasks("project")
+        .slice(0, 4)
+        .map((task, index) => ({
+          ...task,
+          id: `mobile-calendar-${index}`,
+          title:
+            index === 3
+              ? "A long weekend task title with anunbrokenidentifierthatmustwrapinsidethephoneagenda"
+              : `Calendar agenda task ${index + 1}`,
+          dueDate: createContextualDate(index === 3 ? firstSunday : firstFriday, "day"),
+        })),
+    ],
+  },
+  parameters: {
+    reactRouter: { path: "/projects/project-1?tab=tasks&taskDisplay=calendar", routePath: "/projects/:id" },
+  },
+};
+
+export const CrowdedCalendarView: Story = {
+  ...CalendarView,
+  args: {
+    tasks: mockTasks("project")
+      .slice(0, 12)
+      .map((task) => ({
+        ...task,
+        dueDate: createContextualDate(firstSunday, "day"),
+      })),
+  },
+};
+
+const CUSTOM_CLOSED_STATUS: TaskBoardTypes.Status = {
+  ...DONE_STATUS,
+  id: "custom_closed",
+  value: "custom_closed",
+  label: "Custom closed",
+};
+
+const prioritizedCalendarScenarios: { title: string; status: TaskBoardTypes.Status | null; dayOffset: number }[] = [
+  { title: "Alpha complete", status: CUSTOM_CLOSED_STATUS, dayOffset: 0 },
+  { title: "Beta complete", status: DONE_STATUS, dayOffset: 0 },
+  { title: "Zulu pending", status: null, dayOffset: 0 },
+  { title: "Yankee pending", status: PENDING_STATUS, dayOffset: 0 },
+  { title: "Complete", status: DONE_STATUS, dayOffset: 1 },
+  { title: "Pending", status: PENDING_STATUS, dayOffset: 1 },
+  { title: "Complete first", status: DONE_STATUS, dayOffset: 2 },
+  { title: "Complete second", status: DONE_STATUS, dayOffset: 2 },
+  { title: "Pending first", status: PENDING_STATUS, dayOffset: 3 },
+  { title: "Pending second", status: null, dayOffset: 3 },
+];
+
+export const PrioritizedCalendarView: Story = {
+  ...CrowdedCalendarView,
+  args: {
+    statuses: [PENDING_STATUS, DONE_STATUS, CUSTOM_CLOSED_STATUS],
+    tasks: mockTasks("project")
+      .slice(0, prioritizedCalendarScenarios.length)
+      .map((task, index) => {
+        const scenario = prioritizedCalendarScenarios[index];
+        assertPresent(scenario, "Missing prioritized calendar scenario");
+        return {
+          ...task,
+          id: `priority-${index}`,
+          title: scenario.title,
+          status: scenario.status,
+          dueDate: createContextualDate(addDays(firstSunday, scenario.dayOffset), "day"),
+        };
+      }),
+  },
+};
+
 export const OverdueCheckIn: Story = {
   render: () => {
     const championSearch = usePersonFieldSearch(people);
@@ -572,6 +663,22 @@ export const OverdueCheckIn: Story = {
         subscriptions={subscriptions}
       />
     );
+  },
+};
+
+export const AddingMilestoneTask: Story = {
+  render: OverdueCheckIn.render,
+  parameters: {
+    reactRouter: { path: "/projects/project-1?tab=tasks", routePath: "/projects/:id" },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [addTask] = await canvas.findAllByRole("button", { name: "Add task" });
+    assertPresent(addTask, "Expected an editable milestone");
+    await userEvent.click(addTask);
+    const input = canvas.getByRole("textbox", { name: "Add task" });
+    await userEvent.type(input, "Prepare release notes");
+    await expect(canvas.getByRole("button", { name: "Add" })).toBeEnabled();
   },
 };
 

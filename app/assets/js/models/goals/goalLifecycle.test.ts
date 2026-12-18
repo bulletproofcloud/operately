@@ -50,6 +50,7 @@ it.each([
       Api.goals.countChildrenQueryKey({ id: "parent1" }),
       Api.goals.listQueryKey({}),
       Api.goals.listQueryKey({ includeSpace: true }),
+      Api.kpis.getKpiQueryKey({ kpiId: "kpi1" }),
       Api.companies.getWorkMapQueryKey({}),
       Api.companies.getWorkMapQueryKey({ spaceId: "space1" }),
       Api.companies.listActivitiesQueryKey({ scopeType: "goal", scopeId: "goal1", actions: [] }),
@@ -82,7 +83,7 @@ it("does not invalidate other goal details when creation has no parent or return
   client.clear();
 });
 
-it.each(["goal_update", "goal_discussion"] as const)(
+it.each(["goal_update", "comment_thread"] as const)(
   "scopes comments, subscriptions and owning records for %s",
   async (resourceType) => {
     const client = new QueryClient();
@@ -124,6 +125,25 @@ it.each(["goal_update", "goal_discussion"] as const)(
     client.clear();
   },
 );
+
+it("invalidates the discussion detail for a message interaction even when an activity ID is present", async () => {
+  const client = new QueryClient();
+  const discussion = Api.goals.getDiscussionQueryKey({ id: "discussion1" });
+  const activity = Api.companies.getActivityQueryKey({ id: "activity1" });
+  client.setQueryData(discussion, {});
+  client.setQueryData(activity, {});
+
+  await invalidateGoalInteractionQueries(client, {
+    goalId: "goal1",
+    resourceType: "message",
+    resourceId: "discussion1",
+    activityId: "activity1",
+  });
+
+  expect(client.getQueryState(discussion)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(activity)?.isInvalidated).toBe(false);
+  client.clear();
+});
 
 it("refreshes all variants of activities related to a check-in", async () => {
   const client = new QueryClient();

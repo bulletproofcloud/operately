@@ -11,6 +11,7 @@ import IconArrowBackUp from "@tabler/icons-react/dist/esm/icons/IconArrowBackUp.
 import IconArrowForwardUp from "@tabler/icons-react/dist/esm/icons/IconArrowForwardUp.mjs";
 import IconArrowLeft from "@tabler/icons-react/dist/esm/icons/IconArrowLeft.mjs";
 import IconArrowRight from "@tabler/icons-react/dist/esm/icons/IconArrowRight.mjs";
+import IconArrowUpRight from "@tabler/icons-react/dist/esm/icons/IconArrowUpRight.mjs";
 import IconArrowsMaximize from "@tabler/icons-react/dist/esm/icons/IconArrowsMaximize.mjs";
 import IconArrowsMinimize from "@tabler/icons-react/dist/esm/icons/IconArrowsMinimize.mjs";
 import IconBell from "@tabler/icons-react/dist/esm/icons/IconBell.mjs";
@@ -18,9 +19,15 @@ import IconBellOff from "@tabler/icons-react/dist/esm/icons/IconBellOff.mjs";
 import IconBinaryTree2 from "@tabler/icons-react/dist/esm/icons/IconBinaryTree2.mjs";
 import IconBlockquote from "@tabler/icons-react/dist/esm/icons/IconBlockquote.mjs";
 import IconBold from "@tabler/icons-react/dist/esm/icons/IconBold.mjs";
+import IconBook from "@tabler/icons-react/dist/esm/icons/IconBook.mjs";
 import IconBrandDiscordFilled from "@tabler/icons-react/dist/esm/icons/IconBrandDiscordFilled.mjs";
 import IconBrandGithub from "@tabler/icons-react/dist/esm/icons/IconBrandGithub.mjs";
+import IconBrandLinkedin from "@tabler/icons-react/dist/esm/icons/IconBrandLinkedin.mjs";
 import IconBrandSlack from "@tabler/icons-react/dist/esm/icons/IconBrandSlack.mjs";
+import IconBrandTeams from "@tabler/icons-react/dist/esm/icons/IconBrandTeams.mjs";
+import IconBrandTelegram from "@tabler/icons-react/dist/esm/icons/IconBrandTelegram.mjs";
+import IconBrandWhatsapp from "@tabler/icons-react/dist/esm/icons/IconBrandWhatsapp.mjs";
+import IconBrandX from "@tabler/icons-react/dist/esm/icons/IconBrandX.mjs";
 import IconBriefcase from "@tabler/icons-react/dist/esm/icons/IconBriefcase.mjs";
 import IconBuilding from "@tabler/icons-react/dist/esm/icons/IconBuilding.mjs";
 import IconBuildingCommunity from "@tabler/icons-react/dist/esm/icons/IconBuildingCommunity.mjs";
@@ -30,6 +37,9 @@ import IconCalendar from "@tabler/icons-react/dist/esm/icons/IconCalendar.mjs";
 import IconCalendarEvent from "@tabler/icons-react/dist/esm/icons/IconCalendarEvent.mjs";
 import IconCalendarMinus from "@tabler/icons-react/dist/esm/icons/IconCalendarMinus.mjs";
 import IconCalendarPlus from "@tabler/icons-react/dist/esm/icons/IconCalendarPlus.mjs";
+import IconCamera from "@tabler/icons-react/dist/esm/icons/IconCamera.mjs";
+import IconChartLine from "@tabler/icons-react/dist/esm/icons/IconChartLine.mjs";
+import IconPin from "@tabler/icons-react/dist/esm/icons/IconPin.mjs";
 import IconChartColumn from "@tabler/icons-react/dist/esm/icons/IconChartColumn.mjs";
 import IconCheck from "@tabler/icons-react/dist/esm/icons/IconCheck.mjs";
 import IconChecklist from "@tabler/icons-react/dist/esm/icons/IconChecklist.mjs";
@@ -70,6 +80,7 @@ import IconFileFilled from "@tabler/icons-react/dist/esm/icons/IconFileFilled.mj
 import IconFileText from "@tabler/icons-react/dist/esm/icons/IconFileText.mjs";
 import IconFileZip from "@tabler/icons-react/dist/esm/icons/IconFileZip.mjs";
 import IconFilter from "@tabler/icons-react/dist/esm/icons/IconFilter.mjs";
+import IconFilterOff from "@tabler/icons-react/dist/esm/icons/IconFilterOff.mjs";
 import IconFlag from "@tabler/icons-react/dist/esm/icons/IconFlag.mjs";
 import IconFlag3Filled from "@tabler/icons-react/dist/esm/icons/IconFlag3Filled.mjs";
 import IconFlagFilled from "@tabler/icons-react/dist/esm/icons/IconFlagFilled.mjs";
@@ -82,6 +93,7 @@ import IconH1 from "@tabler/icons-react/dist/esm/icons/IconH1.mjs";
 import IconH2 from "@tabler/icons-react/dist/esm/icons/IconH2.mjs";
 import IconH3 from "@tabler/icons-react/dist/esm/icons/IconH3.mjs";
 import IconH4 from "@tabler/icons-react/dist/esm/icons/IconH4.mjs";
+import IconHeading from "@tabler/icons-react/dist/esm/icons/IconHeading.mjs";
 import IconHash from "@tabler/icons-react/dist/esm/icons/IconHash.mjs";
 import IconHeart from "@tabler/icons-react/dist/esm/icons/IconHeart.mjs";
 import IconHexagons from "@tabler/icons-react/dist/esm/icons/IconHexagons.mjs";
@@ -122,6 +134,7 @@ import IconPalette from "@tabler/icons-react/dist/esm/icons/IconPalette.mjs";
 import IconPaperclip from "@tabler/icons-react/dist/esm/icons/IconPaperclip.mjs";
 import IconPdf from "@tabler/icons-react/dist/esm/icons/IconPdf.mjs";
 import IconPencil from "@tabler/icons-react/dist/esm/icons/IconPencil.mjs";
+import IconPhone from "@tabler/icons-react/dist/esm/icons/IconPhone.mjs";
 import IconPlayerPause from "@tabler/icons-react/dist/esm/icons/IconPlayerPause.mjs";
 import IconPlayerPauseFilled from "@tabler/icons-react/dist/esm/icons/IconPlayerPauseFilled.mjs";
 import IconPlayerPlayFilled from "@tabler/icons-react/dist/esm/icons/IconPlayerPlayFilled.mjs";
@@ -136,6 +149,7 @@ import IconRss from "@tabler/icons-react/dist/esm/icons/IconRss.mjs";
 import IconSearch from "@tabler/icons-react/dist/esm/icons/IconSearch.mjs";
 import IconSettings from "@tabler/icons-react/dist/esm/icons/IconSettings.mjs";
 import IconShieldLock from "@tabler/icons-react/dist/esm/icons/IconShieldLock.mjs";
+import IconSitemap from "@tabler/icons-react/dist/esm/icons/IconSitemap.mjs";
 import IconSlash from "@tabler/icons-react/dist/esm/icons/IconSlash.mjs";
 import IconSparkles from "@tabler/icons-react/dist/esm/icons/IconSparkles.mjs";
 import IconSpeakerphone from "@tabler/icons-react/dist/esm/icons/IconSpeakerphone.mjs";
@@ -180,6 +194,7 @@ export {
   IconArrowForwardUp,
   IconArrowLeft,
   IconArrowRight,
+  IconArrowUpRight,
   IconArrowsMaximize,
   IconArrowsMinimize,
   IconBell,
@@ -187,9 +202,15 @@ export {
   IconBinaryTree2,
   IconBlockquote,
   IconBold,
+  IconBook,
   IconBrandDiscordFilled,
   IconBrandGithub,
+  IconBrandLinkedin,
   IconBrandSlack,
+  IconBrandTeams,
+  IconBrandTelegram,
+  IconBrandWhatsapp,
+  IconBrandX,
   IconBriefcase,
   IconBuilding,
   IconBuildingCommunity,
@@ -199,7 +220,10 @@ export {
   IconCalendarEvent,
   IconCalendarMinus,
   IconCalendarPlus,
+  IconCamera,
   IconChartColumn,
+  IconChartLine,
+  IconPin,
   IconCheck,
   IconChecklist,
   IconChecks,
@@ -239,6 +263,7 @@ export {
   IconFileText,
   IconFileZip,
   IconFilter,
+  IconFilterOff,
   IconFlag,
   IconFlag3Filled,
   IconFlagFilled,
@@ -251,6 +276,7 @@ export {
   IconH2,
   IconH3,
   IconH4,
+  IconHeading,
   IconHash,
   IconHeart,
   IconHexagons,
@@ -291,6 +317,7 @@ export {
   IconPaperclip,
   IconPdf,
   IconPencil,
+  IconPhone,
   IconPlayerPause,
   IconPlayerPauseFilled,
   IconPlayerPlayFilled,
@@ -305,6 +332,7 @@ export {
   IconSearch,
   IconSettings,
   IconShieldLock,
+  IconSitemap,
   IconSlash,
   IconSparkles,
   IconSpeakerphone,

@@ -9,6 +9,174 @@ describe("Rich editor toolbar in a browser", () => {
     await page.addInitScript(() => window.localStorage.clear());
   });
 
+  test("identifies formatting tools on hover and dismisses the tooltip after leaving", async () => {
+    await openEditorStory("components-richeditor--default", 1280);
+    const editor = page.locator('[contenteditable="true"]');
+    const explain = async (name: string) => {
+      await page.getByRole("button", { name, exact: true }).hover();
+      await visibleTooltip(name).waitFor({ state: "visible", timeout: 3000 });
+      assert.equal(await page.locator('[data-radix-popper-content-wrapper] [data-state$="-open"]').count(), 1);
+      await page.mouse.move(0, 0);
+      await visibleTooltip(name).waitFor({ state: "hidden", timeout: 3000 });
+    };
+
+    for (const name of ["Undo", "Redo"]) {
+      assert.equal(await page.getByRole("button", { name, exact: true }).isDisabled(), true);
+      await explain(name);
+    }
+
+    await editor.fill("Selected text");
+    await editor.press("ControlOrMeta+a");
+    const initialContent = await editor.innerHTML();
+    const initialSelection = await page.evaluate(() => window.getSelection()?.toString());
+
+    for (const name of ["Code Block", "Table", "Heading", "Highlight", "Markdown shortcuts"]) await explain(name);
+
+    assert.equal(await editor.innerHTML(), initialContent, "Hovering must not edit the document");
+    assert.equal(
+      await page.evaluate(() => window.getSelection()?.toString()),
+      initialSelection,
+      "Hovering must not change the selection",
+    );
+  });
+
+  test("keeps popover tooltips hidden while their popovers are open", async () => {
+    await openEditorStory("components-richeditor--default", 1280);
+
+    for (const name of ["Highlight", "Heading", "Markdown shortcuts"]) {
+      const trigger = page.getByRole("button", { name, exact: true });
+      await trigger.hover();
+      await visibleTooltip(name).waitFor({ state: "visible", timeout: 3000 });
+      await trigger.click();
+      await visibleTooltip(name).waitFor({ state: "hidden", timeout: 3000 });
+      await page.keyboard.press("Escape");
+    }
+  });
+
+  test("explains compact overflow without interfering with its controls", async () => {
+    await openEditorStory("components-richeditor--compact-headings", 1280);
+    const overflow = page.getByRole("button", { name: "More formatting options" });
+    await overflow.hover();
+    await visibleTooltip("More formatting options").waitFor({ state: "visible", timeout: 3000 });
+    await overflow.click();
+    await visibleTooltip("More formatting options").waitFor({ state: "hidden", timeout: 3000 });
+    await page.getByRole("dialog").getByRole("button", { name: "Highlight" }).hover();
+    await visibleTooltip("Highlight").waitFor({ state: "visible", timeout: 3000 });
+  });
+
+  test("keeps a 625px comment toolbar on one row and applies a heading to the selected paragraph", async () => {
+    await openStory("components-commentsection--empty", 1280);
+    await page.locator('[data-test-id="add-comment"]').click();
+    const composer = page.locator('[data-test-id="new-comment-form"]');
+    const toolbar = composer.locator('[data-test-id="rich-editor-toolbar"]');
+    await toolbar.locator("..").evaluate((element) => (element.style.width = "625px"));
+    const editor = composer.locator('[contenteditable="true"]');
+    await assertToolbarFits(toolbar, editor);
+    assert.equal(await controlRowCount(toolbar.locator("button")), 1);
+
+    await editor.fill("First paragraph");
+    await toolbar.getByRole("button", { name: "Markdown shortcuts" }).click();
+    await page.getByRole("dialog", { name: "Markdown shortcuts" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(await editor.textContent(), "First paragraph");
+    await editor.press("Enter");
+    await page.keyboard.type("Selected paragraph");
+    await editor.press("Shift+Home");
+    await toolbar.getByRole("button", { name: "Heading", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Heading 3" }).click();
+    assert.equal(await editor.locator("h3").textContent(), "Selected paragraph");
+    assert.equal(await editor.locator("p").first().textContent(), "First paragraph");
+  });
+
+  test("moves trailing tools into More on a 460px desktop comment toolbar", async () => {
+    await openStory("components-commentsection--empty", 1280);
+    await page.locator('[data-test-id="add-comment"]').click();
+    const composer = page.locator('[data-test-id="new-comment-form"]');
+    const toolbar = composer.locator('[data-test-id="rich-editor-toolbar"]');
+    const editor = composer.locator('[contenteditable="true"]');
+    const more = toolbar.locator('[data-test-id="rich-editor-overflow"]');
+    await editor.fill("Selected paragraph");
+    await editor.press("ControlOrMeta+a");
+    await toolbar.locator("..").evaluate((element) => (element.style.width = "460px"));
+    await more.waitFor();
+
+    await assertToolbarFits(toolbar, editor);
+    assert.equal(await controlRowCount(toolbar.locator("button")), 1);
+    assert.equal(await toolbar.locator("button").last().getAttribute("data-test-id"), "rich-editor-overflow");
+    for (const name of ["Heading", "Task list", "Table", "Add/Edit Links", "Add an Image or File"]) {
+      assert.ok(await toolbar.getByRole("button", { name, exact: true }).isVisible());
+    }
+
+    await more.click();
+    const popup = page.getByRole("dialog");
+    for (const name of ["Code Block", "Highlight", "Insert diagram", "Divider", "Markdown shortcuts"]) {
+      assert.ok(await popup.getByRole("button", { name, exact: true }).isVisible(), name);
+    }
+    await popup.getByRole("button", { name: "Quote" }).click();
+    await editor.locator("blockquote").filter({ hasText: "Selected paragraph" }).waitFor();
+  });
+
+  test("shows comment composer tooltips outside its clipped border", async () => {
+    await openStory("components-commentsection--empty", 1280);
+    await page.locator('[data-test-id="add-comment"]').click();
+    const composer = page.locator('[data-test-id="new-comment-form"]');
+    const code = composer.getByRole("button", { name: "Code Block" });
+    await code.hover();
+    const tooltip = visibleTooltip("Code Block");
+    await tooltip.waitFor({ state: "visible", timeout: 3000 });
+    assert.equal(await tooltip.evaluate((element) => element.closest('[data-test-id="new-comment-form"]')), null);
+  });
+
+  test("continues typing in a new paragraph after uploading an image with the paperclip", async () => {
+    await openEditorStory("components-richeditor--default", 1280);
+    const editor = page.locator('[contenteditable="true"]');
+    await editor.click();
+
+    const [fileChooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add an Image or File" }).click(),
+    ]);
+    await fileChooser.setFiles({
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS0cAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+
+    await editor.and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    await page.keyboard.type("After the image");
+    const paragraphs = editor.locator(":scope > p");
+    assert.equal(await paragraphs.count(), 2);
+    assert.equal(await paragraphs.first().getByRole("img", { name: "diagram.png" }).count(), 1);
+    assert.equal(await paragraphs.last().textContent(), "After the image");
+  });
+
+  test("continues after all selected files and preserves text after the insertion point", async () => {
+    await openEditorStory("components-richeditor--default", 1280);
+    const editor = page.locator('[contenteditable="true"]');
+    await editor.click();
+    await page.keyboard.type("Beforeafter");
+    for (let i = 0; i < "after".length; i++) await page.keyboard.press("ArrowLeft");
+
+    const [fileChooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add an Image or File" }).click(),
+    ]);
+    await fileChooser.setFiles(
+      ["first.txt", "second.txt"].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })),
+    );
+
+    await editor.and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    await page.keyboard.type("Typed ");
+    const paragraphs = editor.locator(":scope > p");
+    assert.equal(await paragraphs.count(), 2);
+    assert.match((await paragraphs.first().textContent()) ?? "", /^Before.*first\.txt.*second\.txt/);
+    assert.equal(await paragraphs.last().textContent(), "Typed after");
+  });
+
   test.each([
     ["374px check-in", "pages-projectcheckinformpage--first-check-in", 374],
     ["constrained compact editor", "components-richeditor--compact-headings", 1280],
@@ -44,7 +212,8 @@ describe("Rich editor toolbar in a browser", () => {
     await overflow.click();
     const popup = page.getByRole("dialog");
     await popup.waitFor();
-    assert.equal(await popup.locator("button").count(), 15, "All overflow actions and Markdown help remain available");
+    assert.equal(await popup.locator("button").count(), 16, "All overflow actions and Markdown help remain available");
+    assert.equal(await popup.getByRole("button", { name: "Insert diagram", exact: true }).count(), 1);
     const popupBounds = await popup.boundingBox();
     assert.ok(popupBounds);
     await assertControlsFit(popup.locator("button"), popupBounds);
@@ -52,13 +221,13 @@ describe("Rich editor toolbar in a browser", () => {
     await editor.locator("h2").filter({ hasText: "Mobile check-in" }).waitFor();
     await editor.click();
     await editor.press("ControlOrMeta+a");
-    await popup.waitFor({ state: "hidden" });
+    await popup.waitFor({ state: "hidden", timeout: 3000 });
     await overflow.click();
     await popup.locator('[data-test-id="toolbar-button-highlight"]').click();
     await page.locator('[data-test-id="textYellow"]').click();
     await editor.locator('mark[data-highlight="textYellow"]').filter({ hasText: "Mobile check-in" }).waitFor();
     await editor.click();
-    await popup.waitFor({ state: "hidden" });
+    await popup.waitFor({ state: "hidden", timeout: 3000 });
     await overflow.click();
     await popup.locator('[data-test-id="toolbar-button-task-list"]').click();
     await editor.locator('[data-type="taskList"]').waitFor();
@@ -68,7 +237,7 @@ describe("Rich editor toolbar in a browser", () => {
     await openEditorStory("pages-projectcheckinformpage--first-check-in", 1280);
     const toolbar = page.locator('[data-test-id="rich-editor-toolbar"]');
     const editor = page.locator('[contenteditable="true"]');
-    assert.equal(await page.locator('[data-test-id="rich-editor-overflow"]').count(), 0);
+    assert.equal(await toolbar.getByRole("button", { name: "Heading", exact: true }).count(), 1);
     await toolbar.scrollIntoViewIfNeeded();
     await assertToolbarFits(toolbar, editor);
     assert.equal(await controlRowCount(toolbar.locator("button")), 1);
@@ -80,29 +249,42 @@ describe("Rich editor toolbar in a browser", () => {
     await editor.locator("table").waitFor();
   });
 
-  test("switches toolbar modes when the editor container changes width without losing content", async () => {
+  test("keeps formatting controls visible when the editor container narrows", async () => {
     await openEditorStory("components-richeditor--default", 1280);
     const toolbar = page.locator('[data-test-id="rich-editor-toolbar"]');
     const container = toolbar.locator("..");
     const editor = page.locator('[contenteditable="true"]');
-    const overflow = page.locator('[data-test-id="rich-editor-overflow"]');
+    const heading = toolbar.getByRole("button", { name: "Heading", exact: true });
 
     await container.evaluate((element) => (element.style.width = "566px"));
-    await overflow.waitFor();
     await assertToolbarFits(toolbar, editor);
+    assert.equal(await controlRowCount(toolbar.locator("button")), 1);
+    assert.equal(await heading.count(), 1);
+    assert.equal(await toolbar.locator('[data-test-id="toolbar-button-table"]').count(), 1);
 
     await editor.fill("Narrow editor draft");
+    const more = toolbar.getByRole("button", { name: "More formatting options" });
+    await more.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Divider" }).waitFor();
     await container.evaluate((element) => (element.style.width = "800px"));
-    await overflow.waitFor({ state: "hidden" });
+    for (const name of ["Insert diagram", "Divider", "Markdown shortcuts"]) {
+      await toolbar.getByRole("button", { name, exact: true }).waitFor();
+    }
+    assert.equal(await more.count(), 0);
+    assert.equal(await page.getByRole("dialog").count(), 0);
     await assertToolbarFits(toolbar, editor);
     assert.equal(await editor.textContent(), "Narrow editor draft");
 
-    await container.evaluate((element) => (element.style.width = "566px"));
-    await overflow.waitFor();
+    // Embedded editors can scale the entire toolbar while keeping its layout width.
+    await container.evaluate((element) => {
+      element.style.transform = "scale(0.6)";
+      element.style.width = "600px";
+    });
+    await more.waitFor({ timeout: 3000 });
     await assertToolbarFits(toolbar, editor);
     await editor.press("ControlOrMeta+a");
-    await overflow.click();
-    await page.getByRole("dialog").getByRole("button", { name: "Heading 2", exact: true }).click();
+    await heading.click();
+    await page.getByRole("menuitem", { name: "Heading 2" }).click();
     await editor.locator("h2").filter({ hasText: "Narrow editor draft" }).waitFor();
   });
 
@@ -116,8 +298,9 @@ describe("Rich editor toolbar in a browser", () => {
     await slideIn.locator('[data-test-id="task-notes-empty"]').getByRole("button").click();
     const toolbar = slideIn.locator('[data-test-id="rich-editor-toolbar"]');
     const editor = slideIn.locator('[contenteditable="true"]');
-    await slideIn.locator('[data-test-id="rich-editor-overflow"]').waitFor();
     await assertToolbarFits(toolbar, editor);
+    assert.equal(await controlRowCount(toolbar.locator("button")), 1);
+    assert.equal(await toolbar.locator('[data-test-id="toolbar-button-table"]').count(), 1);
 
     const toolbarBounds = await toolbar.boundingBox();
     const sidebarBounds = await slideIn.locator('[data-test-id="task-sidebar"]').boundingBox();
@@ -184,4 +367,8 @@ async function assertControlsFit(
       assert.ok(overlapWidth <= 0 || overlapHeight <= 0, "Controls must not overlap");
     }
   }
+}
+
+function visibleTooltip(name: string) {
+  return page.locator('[data-radix-popper-content-wrapper] [data-state$="-open"]').filter({ hasText: name });
 }

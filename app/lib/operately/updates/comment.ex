@@ -24,6 +24,7 @@ defmodule Operately.Updates.Comment do
     :project_check_in,
     :project_retrospective,
     :project_discussion,
+    :comment_thread,
     :goal_update,
     :goal_discussion,
     :message,
@@ -66,6 +67,7 @@ defmodule Operately.Updates.Comment do
     comment
     |> cast(attrs, __schema__(:fields))
     |> validate_required([:content, :author_id])
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   import Ecto.Query, only: [from: 2]

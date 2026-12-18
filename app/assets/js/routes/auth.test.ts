@@ -6,24 +6,26 @@ import axios from "axios";
 import Api, { Company, Space } from "@/api";
 import { registerApplicationTeardown, teardownApplication } from "@/applicationTeardown";
 import { companyLayoutInputs, useCompanyLayoutQueries } from "@/models/companies/companyLayoutQueries";
-import { useLoadedData } from "@/pages/SpaceWorkMapPage/loader";
+import { useLoadedData } from "@/pages/WorkMapV2Page/loader";
 import { queryClient } from "@/api/queryClient";
+import { navigateTo } from "@/utils/navigateTo";
 import { logIn, logOut, logOutAndRedirect } from "./auth";
 
 jest.mock("axios");
+jest.mock("@/utils/navigateTo");
 jest.mock("turboui", () => ({}));
 jest.mock("@/components/Pages", () => ({
   useLoadedData: () => ({
     workMapInput: { spaceId: "space-1" },
     spaceInput: { id: "space-1", includeAccessLevels: true, includePermissions: true },
-    templatesInput: { archiveStatus: "active" },
-    editableSpacesInput: { query: "", accessLevel: "edit_access" },
+    settingsQueryInput: { spaceId: "space-1", includePinnedKpis: false },
   }),
 }));
 
 describe("authentication cache isolation", () => {
   beforeEach(() => {
     global.fetch = jest.fn();
+    jest.mocked(navigateTo).mockClear();
     queryClient.clear();
     queryClient.setQueryData(["company-layout", "previous-account"], { company: "private" });
     jest.spyOn(queryClient, "clear");
@@ -67,20 +69,12 @@ describe("authentication cache isolation", () => {
     [200, "https://auth.example.test/end-session"],
     [401, null],
   ] as const)("redirects after logout (HTTP %s, destination %s)", async (status, destination) => {
-    const location = window.location;
-    const redirect = jest.fn();
-    Reflect.deleteProperty(window, "location");
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        set href(url: string) {
-          redirect(url);
-        },
-      },
-    });
+    const redirect = jest.mocked(navigateTo);
     const teardown = jest.fn();
     registerApplicationTeardown(teardown);
-    jest.mocked(global.fetch).mockResolvedValue({ status, json: async () => ({ redirect_url: destination }) } as Response);
+    jest
+      .mocked(global.fetch)
+      .mockResolvedValue({ status, json: async () => ({ redirect_url: destination }) } as Response);
     try {
       await logOutAndRedirect();
       expect(global.fetch).toHaveBeenCalledWith("/accounts/log_out", expect.objectContaining({ method: "DELETE" }));
@@ -95,7 +89,6 @@ describe("authentication cache isolation", () => {
         expect(redirect).not.toHaveBeenCalled();
       }
     } finally {
-      Object.defineProperty(window, "location", { configurable: true, value: location });
       teardownApplication();
     }
   });
@@ -186,6 +179,12 @@ describe("logout of the mounted application", () => {
     queryClient.setQueryData(Api.companies.getQueryKey(inputs.companyInput), { company });
     queryClient.setQueryData(Api.spaces.countByAccessLevelQueryKey(inputs.spacesInput), { count: 1 });
     queryClient.setQueryData(Api.site_messages.listActiveQueryKey({}), { messages: [] });
+    queryClient.setQueryData(Api.work_maps.getSettingsQueryKey({ spaceId: space.id, includePinnedKpis: false }), {
+      canEdit: false,
+      orderedItemIds: [],
+      pinnedKpis: [],
+      defaultView: null,
+    });
     queryClient.setQueryData(Api.companies.getWorkMapQueryKey({ spaceId: space.id }), { workMap: [] });
     queryClient.setQueryData(
       Api.spaces.getQueryKey({ id: space.id, includeAccessLevels: true, includePermissions: true }),
@@ -214,8 +213,8 @@ describe("logout of the mounted application", () => {
     }
     function WorkMapObserver({ renderCount }: { renderCount: number }) {
       const loaded = useLoadedData();
-      if (loaded.status === "pending") return null;
-      return React.createElement("span", { "data-space": loaded.data.space.id, "data-render": renderCount });
+      if (!loaded) return null;
+      return React.createElement("span", { "data-space": loaded.space?.id, "data-render": renderCount });
     }
     await act(async () => {
       root.render(

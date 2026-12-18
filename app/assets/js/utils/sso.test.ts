@@ -1,3 +1,4 @@
+import { createInstance } from "i18next";
 import { isSsoOnly, oidcAuthUrl, shouldAutoStartSso, ssoErrorMessage, startSsoLogin } from "./sso";
 
 function stubWindow(appConfig: Partial<AppConfig>, search = "", pathname = "/") {
@@ -50,23 +51,30 @@ describe("oidcAuthUrl", () => {
 });
 
 describe("ssoErrorMessage", () => {
+  const i18n = createInstance();
+  beforeAll(async () => {
+    await i18n.init({ lng: "en", resources: { en: { translation: {} } } });
+  });
+
   it("maps known codes", () => {
     stubWindow({ oidcProviderName: "Authentik" });
-    expect(ssoErrorMessage("no_account")).toBe("No Operately account for this email. Ask an admin for an invite.");
-    expect(ssoErrorMessage("email_not_verified")).toBe("Authentik did not confirm your email address.");
+    expect(ssoErrorMessage("no_account", i18n.t)).toBe(
+      "No Operately account for this email. Ask an admin for an invite.",
+    );
+    expect(ssoErrorMessage("email_not_verified", i18n.t)).toBe("Authentik did not confirm your email address.");
   });
 
   it("is null without a code and generic for unknown codes", () => {
     stubWindow({});
-    expect(ssoErrorMessage(null)).toBeNull();
-    expect(ssoErrorMessage("weird")).toBe("Sign-in failed. Please try again.");
+    expect(ssoErrorMessage(null, i18n.t)).toBeNull();
+    expect(ssoErrorMessage("weird", i18n.t)).toBe("Sign-in failed. Please try again.");
   });
 
   it.each(["__proto__", "constructor", "toString", "hasOwnProperty"])(
     "falls back to the generic message for inherited property %s",
     (code) => {
       stubWindow({});
-      expect(ssoErrorMessage(code)).toBe("Sign-in failed. Please try again.");
+      expect(ssoErrorMessage(code, i18n.t)).toBe("Sign-in failed. Please try again.");
     },
   );
 });

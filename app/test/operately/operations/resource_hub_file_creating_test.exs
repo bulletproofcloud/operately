@@ -4,6 +4,7 @@ defmodule Operately.Operations.ResourceHubFileCreatingTest do
   use Operately.Support.Notifications
 
   alias Operately.Access.Binding
+  alias Operately.Blobs.Blob
   alias Operately.Support.RichText
   alias Operately.Operations.ResourceHubFileCreating
   alias Operately.Notifications.{SubscriptionList, Subscription}
@@ -61,12 +62,30 @@ defmodule Operately.Operations.ResourceHubFileCreatingTest do
       |> Enum.each(fn blob ->
         blob = Repo.reload(blob)
         assert blob.status == :uploaded
+        assert blob.attachment_state == :claimed
       end)
+    end
+
+    test "rolls back file creation when a preview has no stored bytes", ctx do
+      File.rm!(Path.join("/media", Blob.path(ctx.blob2)))
+
+      attrs = %{
+        files: [%{blob_id: ctx.blob1.id, preview_blob_id: ctx.blob2.id, name: "File", description: RichText.rich_text("Content")}],
+        send_to_everyone: false,
+        subscriber_ids: []
+      }
+
+      assert {:error, :invalid_upload} = ResourceHubFileCreating.run(ctx.creator, ctx.hub, attrs)
+      assert Repo.reload(ctx.blob1).status == :pending
+      assert Repo.reload(ctx.blob1).attachment_state == :fresh
+      assert Repo.reload(ctx.blob2).status == :pending
+      assert Repo.aggregate(Operately.ResourceHubs.File, :count) == 0
     end
 
     test "does not enqueue a limit-reached email when file creation hits the storage limit", ctx do
       enable_billing(ctx.company)
       {:ok, _blob} = Operately.Blobs.update_blob(ctx.blob1, %{size: 1})
+      Operately.BlobsFixtures.store_blob!(ctx.blob1, "x")
 
       blob_fixture(%{
         company_id: ctx.company.id,
@@ -86,6 +105,7 @@ defmodule Operately.Operations.ResourceHubFileCreatingTest do
       threshold = Operately.Billing.EnforceLimits.near_limit_threshold(Operately.Billing.Plans.storage_limit_bytes(:free))
 
       {:ok, _blob} = Operately.Blobs.update_blob(ctx.blob1, %{size: 1})
+      Operately.BlobsFixtures.store_blob!(ctx.blob1, "x")
 
       blob_fixture(%{
         company_id: ctx.company.id,
@@ -144,6 +164,20 @@ defmodule Operately.Operations.ResourceHubFileCreatingTest do
       end)
     end
 
+    test "a queued upload is skipped after one of its files is deleted", ctx do
+      Oban.Testing.with_testing_mode(:manual, fn ->
+        assert {:ok, [first, second, _third]} = create_files(ctx)
+        activity = get_activity(ctx.hub, first, @action)
+        first = Repo.preload(first, :resource_hub)
+        assert {:ok, _} = Operately.Operations.ResourceHubFileDeleting.run(ctx.creator, first)
+        assert Repo.reload!(second)
+
+        refute Repo.reload(activity)
+        assert :ok = dispatch_activity_notifications(activity.id)
+        assert fetch_notifications(activity.id, action: @action) == []
+      end)
+    end
+
     test "Person without permissions is not notified", ctx do
       ctx = Factory.add_company_member(ctx, :person)
 
@@ -162,7 +196,7 @@ defmodule Operately.Operations.ResourceHubFileCreatingTest do
         %{id: ctx.person.id, access_level: Binding.view_access()}
       ])
 
-      {:ok, file} = create_file(ctx, false, [], content)
+      {:ok, file} = create_file(%{ctx | blob1: ctx.blob2}, false, [], content)
 
       activity = get_activity(ctx.hub, file, @action)
       notifications = fetch_notifications(activity.id, action: @action)

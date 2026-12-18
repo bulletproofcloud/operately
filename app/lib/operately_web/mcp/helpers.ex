@@ -1,23 +1,21 @@
 defmodule OperatelyWeb.Mcp.Helpers do
-  import Ecto.Query
-
-  alias Operately.Activities.Activity
   alias Operately.Access.Binding
   alias Operately.ContextualDates.ContextualDate
   alias Operately.Groups.Group
-  alias Operately.Repo
   alias Operately.RichContent.Builder
   alias Operately.RichContent.FromMarkdown
   alias Operately.Tasks.Task
   alias OperatelyWeb.Api.Comments.List, as: CommentsList
   alias OperatelyWeb.Api.Helpers, as: ApiHelpers
+  alias OperatelyWeb.Api.RichContent.InlineMentions
 
   @comment_parent_types %{
     "goal_check_in" => :goal_update,
     "project_check_in" => :project_check_in,
     "goal_discussion" => :goal_discussion,
     "project_discussion" => :project_discussion,
-    "space_discussion" => :message,
+    "comment_thread" => :comment_thread,
+    "space_discussion" => :space_discussion,
     "milestone" => :milestone,
     "document" => :resource_hub_document,
     "file" => :resource_hub_file,
@@ -77,6 +75,14 @@ defmodule OperatelyWeb.Mcp.Helpers do
 
   def decode_id_list(_ids), do: {:error, :invalid_arguments}
 
+  def decode_posting_notification_inputs(arguments) do
+    if notification_options_present?(arguments) do
+      decode_notification_inputs(arguments)
+    else
+      decode_notification_inputs(Map.put(arguments, "notify_everyone", true))
+    end
+  end
+
   def decode_notification_inputs(arguments) do
     with {:ok, subscriber_ids} <- decode_id_list(arguments["notify_person_ids"]),
          {:ok, notify_everyone} <- decode_optional_boolean(arguments["notify_everyone"]) do
@@ -89,11 +95,23 @@ defmodule OperatelyWeb.Mcp.Helpers do
   end
 
   def decode_optional_notification_inputs(arguments) do
-    if Map.has_key?(arguments, "notify_person_ids") or Map.has_key?(arguments, "notify_everyone") do
+    if notification_options_present?(arguments) do
       decode_notification_inputs(arguments)
     else
       {:ok, %{}}
     end
+  end
+
+  def decode_edit_notification_inputs(arguments) do
+    case decode_optional_notification_inputs(arguments) do
+      {:ok, %{send_notifications_to_everyone: false, subscriber_ids: ids}} -> {:ok, %{edit_notification_recipient_ids: ids}}
+      {:ok, _} -> {:ok, %{}}
+      error -> error
+    end
+  end
+
+  defp notification_options_present?(arguments) do
+    Map.has_key?(arguments, "notify_person_ids") or Map.has_key?(arguments, "notify_everyone")
   end
 
   def access_level_values do
@@ -132,9 +150,6 @@ defmodule OperatelyWeb.Mcp.Helpers do
   end
 
   def parse_datetime(_value), do: {:error, :invalid_arguments}
-
-  def markdown_to_rich_text_nullable(nil), do: {:ok, nil}
-  def markdown_to_rich_text_nullable(content), do: markdown_to_rich_text_allow_blank(content)
 
   def put_present(inputs, arguments, argument_key, input_key, decoder \\ &{:ok, &1}) do
     if Map.has_key?(arguments, argument_key) do
@@ -210,7 +225,7 @@ defmodule OperatelyWeb.Mcp.Helpers do
   def decode_template_task_status(_status), do: {:error, :invalid_arguments}
 
   def decode_task_statuses(statuses) when is_list(statuses) do
-    {:ok, Enum.map(statuses, &atomize_known_keys(&1, ~w(id label color index value closed)))}
+    {:ok, Enum.map(statuses, &atomize_known_keys(&1, ~w(id label color display_color index value closed)))}
   end
 
   def decode_task_statuses(_statuses), do: {:error, :invalid_arguments}
@@ -221,19 +236,24 @@ defmodule OperatelyWeb.Mcp.Helpers do
 
   def decode_status_replacements(_replacements), do: {:error, :invalid_arguments}
 
-  def markdown_to_rich_text(content) do
-    FromMarkdown.to_rich_text(content)
-  end
-
-  def markdown_to_rich_text_allow_blank(content) when is_binary(content) do
-    if String.trim(content) == "" do
-      {:ok, Builder.empty_content()}
-    else
-      FromMarkdown.to_rich_text(content)
+  def markdown_to_rich_text(conn, content) do
+    with {:ok, document} <- FromMarkdown.to_rich_text(content) do
+      {:ok, InlineMentions.resolve(document, conn.assigns[:current_person])}
     end
   end
 
-  def markdown_to_rich_text_allow_blank(_content), do: {:error, :invalid_arguments}
+  def markdown_to_rich_text_allow_blank(conn, content) when is_binary(content) do
+    if String.trim(content) == "" do
+      {:ok, Builder.empty_content()}
+    else
+      markdown_to_rich_text(conn, content)
+    end
+  end
+
+  def markdown_to_rich_text_allow_blank(_conn, _content), do: {:error, :invalid_arguments}
+
+  def markdown_to_rich_text_nullable(_conn, nil), do: {:ok, nil}
+  def markdown_to_rich_text_nullable(conn, content), do: markdown_to_rich_text_allow_blank(conn, content)
 
   def parse_day_date(nil), do: {:ok, nil}
 
@@ -285,19 +305,6 @@ defmodule OperatelyWeb.Mcp.Helpers do
   end
 
   def decode_comment_parent_type(_parent_type), do: {:error, :invalid_arguments}
-
-  def goal_discussion_activity_id(comment_thread_id) do
-    from(a in Activity,
-      where: a.comment_thread_id == ^comment_thread_id and a.action == "goal_discussion_creation",
-      select: a.id,
-      limit: 1
-    )
-    |> Repo.one()
-    |> case do
-      nil -> {:error, :not_found}
-      activity_id -> {:ok, activity_id}
-    end
-  end
 
   def load_space_with_access_levels(person, space_id) do
     with {:ok, space} <- Group.get(person, id: space_id) do

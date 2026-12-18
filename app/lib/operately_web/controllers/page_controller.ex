@@ -1,6 +1,11 @@
 defmodule OperatelyWeb.PageController do
   use OperatelyWeb, :controller
 
+  # The desktop webview returns to the browser handoff after logout or session expiry.
+  def index(%{assigns: %{current_account: nil}, cookies: %{"_operately_desktop" => "1"}, request_path: path} = conn, _) when path in ["/", "/log_in"] do
+    redirect(conn, to: "/desktop")
+  end
+
   def index(conn, _params) do
     config = app_config(conn)
 
@@ -30,6 +35,8 @@ defmodule OperatelyWeb.PageController do
       demoBuilder: Application.get_env(:operately, :demo_builder_allowed),
       showDevBar: Application.get_env(:operately, :app_env) == :dev,
       configured: Operately.Setup.configured?(),
+      desktop: conn.cookies["_operately_desktop"] == "1",
+      desktopLinksEnabled: OperatelyWeb.DesktopLinks.enabled_for?(conn.assigns.current_account),
       allowLoginWithGoogle: Application.get_env(:operately, :allow_login_with_google),
       allowSignupWithGoogle: Application.get_env(:operately, :allow_signup_with_google),
       allowLoginWithEmail: Application.get_env(:operately, :allow_login_with_email),
@@ -49,6 +56,16 @@ defmodule OperatelyWeb.PageController do
       discordUrl: "https://discord.com/invite/2ngnragJYV",
       bookDemoUrl: "https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ3aS205iUzxYTRPq0sO1fVMbTobKXWGpKxSp26XkALJFnx3LzfB9gcWKQ0kAmj2JoERc0CX70Hg"
     }
+
+    config =
+      if config.desktop && conn.assigns.current_account do
+        Map.merge(config, %{
+          desktopAccounts: Operately.People.DesktopSessions.accounts(OperatelyWeb.AccountAuth.desktop_device_hash(conn)),
+          switchedAccountEmail: Phoenix.Flash.get(conn.assigns.flash, :desktop_account)
+        })
+      else
+        config
+      end
 
     if conn.assigns.current_account do
       Map.merge(config, %{

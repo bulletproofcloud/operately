@@ -19,6 +19,23 @@ defmodule OperatelyWeb.AccountAuthTest do
   end
 
   describe "log_in_account/3" do
+    test "first login revokes outstanding personal provisioning invitations", %{conn: conn} do
+      invites = Operately.InviteLinksFixtures.personal_invites_across_companies_fixture()
+      conn = AccountAuth.log_in_account(conn, invites.account)
+      assert get_session(conn, :account_token)
+      refute Operately.Repo.reload!(invites.invitation_a).is_active
+      refute Operately.Repo.reload!(invites.invitation_b).is_active
+      assert Operately.Repo.reload!(invites.account).hashed_password == invites.account.hashed_password
+    end
+
+    test "rejects browser and desktop sessions when the first-login transaction fails", %{conn: conn, account: account} do
+      Operately.Repo.soft_delete!(account)
+      session_count = Operately.Repo.aggregate(People.AccountToken, :count)
+      assert_raise MatchError, fn -> AccountAuth.log_in_account(conn, account) end
+      assert_raise MatchError, fn -> AccountAuth.log_in_desktop_account(conn, account) end
+      assert Operately.Repo.aggregate(People.AccountToken, :count) == session_count
+    end
+
     test "preserves internal template return paths", %{conn: conn, account: account} do
       path = "/templates/example/use"
       conn = AccountAuth.log_in_account(conn, account, %{"redirect_to" => path})
@@ -66,6 +83,109 @@ defmodule OperatelyWeb.AccountAuthTest do
       assert %{value: signed_token, max_age: max_age} = conn.resp_cookies[@remember_me_cookie]
       assert signed_token != get_session(conn, :account_token)
       assert max_age == 5_184_000
+    end
+  end
+
+  defp change_password(conn, account) do
+    conn = assign(conn, :current_account, account)
+
+    OperatelyWeb.Api.Mutations.ChangePassword.call(conn, %{
+      current_password: valid_account_password(),
+      new_password: "new-password-123",
+      new_password_confirmation: "new-password-123"
+    })
+  end
+
+  describe "renew_session_on_password_change/2" do
+    test "clears previous session data when renewing after a password change", %{conn: conn, account: account} do
+      old_token = People.generate_account_session_token(account)
+
+      conn =
+        conn
+        |> put_session(:account_token, old_token)
+        |> put_session(:to_be_removed, "value")
+        |> AccountAuth.renew_session_on_password_change(account)
+
+      conn = send_resp(conn, 200, "{}")
+      refute get_session(conn, :to_be_removed)
+      refute Map.has_key?(conn.resp_cookies, "_operately_desktop")
+      refute Map.has_key?(conn.resp_cookies, "_operately_desktop_device")
+    end
+
+    test "renews desktop cookies with the remembered session and keeps the device identity", %{conn: conn, account: account} do
+      desktop = AccountAuth.log_in_desktop_account(conn, account)
+      device_hash = :crypto.hash(:sha256, desktop.cookies["_operately_desktop_device"])
+
+      request =
+        desktop.resp_cookies
+        |> Enum.reduce(conn, fn {name, cookie}, conn -> put_req_cookie(conn, name, cookie.value) end)
+        |> AccountAuth.renew_session_on_password_change(account)
+
+      assert {:ok, %{}} = change_password(request, account)
+      response = send_resp(request, 200, "{}")
+      assert %{max_age: max_age} = response.resp_cookies[@remember_me_cookie]
+      assert %{value: "1", max_age: ^max_age} = response.resp_cookies["_operately_desktop"]
+      assert %{value: signed_device, max_age: ^max_age} = response.resp_cookies["_operately_desktop_device"]
+
+      assert AccountAuth.desktop_device_hash(put_req_cookie(conn, "_operately_desktop_device", signed_device)) == device_hash
+      assert {_, token} = People.DesktopSessions.lookup(device_hash, account.id)
+      assert token == get_session(response, :account_token)
+    end
+
+    test "keeps an older desktop installation signed in as a saved account after a password change", %{conn: conn, account: account} do
+      request = conn |> put_req_cookie("_operately_desktop", "1") |> AccountAuth.renew_session_on_password_change(account)
+      assert {:ok, %{}} = change_password(request, account)
+      response = send_resp(request, 200, "{}")
+
+      assert %{value: "1", max_age: 5_184_000} = response.resp_cookies["_operately_desktop"]
+      device = response.resp_cookies["_operately_desktop_device"].value
+      hash = AccountAuth.desktop_device_hash(put_req_cookie(conn, "_operately_desktop_device", device))
+      assert {_, token} = People.DesktopSessions.lookup(hash, account.id)
+      assert token == get_session(response, :account_token)
+    end
+
+    test "a delayed response cannot recreate a session revoked by a later password change", %{conn: conn, account: account} do
+      conn = AccountAuth.renew_session_on_password_change(conn, account)
+      assert {:ok, %{}} = change_password(conn, account)
+
+      updated_account = People.get_account!(account.id)
+      assert {:ok, _} = People.update_account_password(updated_account, "new-password-123", %{password: "later-password-123"})
+      tokens_before_response = Operately.Repo.all(People.AccountToken)
+
+      conn = send_resp(conn, 200, "{}")
+
+      assert Operately.Repo.all(People.AccountToken) == tokens_before_response
+      refute People.get_account_by_session_token(get_session(conn, :account_token))
+    end
+
+    test "does not enable remember me from another account's signed cookie", %{conn: conn, account: account} do
+      other_account = account_fixture()
+      remembered = AccountAuth.log_in_account(conn, other_account, %{"remember_me" => "true"})
+      signed_token = remembered.resp_cookies[@remember_me_cookie].value
+
+      conn =
+        conn
+        |> put_session(:account_token, People.generate_account_session_token(account))
+        |> put_req_cookie(@remember_me_cookie, signed_token)
+        |> AccountAuth.renew_session_on_password_change(account)
+
+      conn = send_resp(conn, 200, "{}")
+
+      refute Map.has_key?(conn.resp_cookies, @remember_me_cookie)
+    end
+
+    test "does not enable remember me from an unsigned cookie", %{conn: conn, account: account} do
+      token = People.generate_account_session_token(account)
+
+      conn =
+        conn
+        |> put_session(:account_token, token)
+        |> put_req_cookie(@remember_me_cookie, token)
+        |> AccountAuth.renew_session_on_password_change(account)
+
+      conn = send_resp(conn, 200, "{}")
+
+      refute Map.has_key?(conn.resp_cookies, @remember_me_cookie)
     end
   end
 

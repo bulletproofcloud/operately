@@ -8,19 +8,15 @@ import { StatusSelector, TaskBoard, TaskPage } from "turboui";
 import { parsePeopleForTurboUi } from "../people";
 import { Space } from "../spaces";
 
-export type { Task, EditMilestoneOrderingStateInput } from "@/api";
+export type { Task } from "@/api";
 export { useProjectTasksForTurboUi } from "./useProjectTasksForTurboUi";
 export { useSpaceTasksForTurboUi } from "./useSpaceTasksForTurboUi";
 export { useTaskAssigneeSearch } from "./useTaskAssigneeSearch";
 export { useKanbanState } from "./useKanbanState";
-export { parseKanbanState, type KanbanState } from "./parseKanbanState";
-export { useTaskTimelineItems } from "./useTaskTimelineItems";
 export { useTaskSlideInProps } from "./useTaskSlideInProps";
 export { resolveTaskMoveDestination, taskMoveDestinationPath, type TaskMoveDestination } from "./taskMoveNavigation";
 export { prepareTaskTimelineItems } from "./prepareTaskTimelineItems";
 export {
-  invalidateTaskLifecycleQueries,
-  useCreateTask,
   useDeleteTask,
   useMoveTask,
   useTaskMoveBoards,
@@ -29,13 +25,12 @@ export {
   useUpdateTaskDescription,
   useUpdateTaskDueDate,
   useUpdateTaskMilestone,
-  useUpdateTaskMilestoneAndOrdering,
   useUpdateTaskName,
   useUpdateTaskReminders,
   useUpdateTaskStatus,
 } from "./taskLifecycle";
 
-type ParserOptions = { type: "project" } | { type: "space"; space: Space };
+type ParserOptions = { type: "project" } | { type: "space"; space: Pick<Space, "id"> };
 
 /**
  * Parses backend Task objects to the format expected by TurboUI TaskBoard
@@ -116,6 +111,7 @@ export function serializeTaskStatus(status: StatusSelector.StatusOption | null |
     id: status.id,
     label: status.label,
     color: status.color,
+    displayColor: status.displayColor,
     index: status.index,
     value: status.value,
     closed: status.closed ?? false,

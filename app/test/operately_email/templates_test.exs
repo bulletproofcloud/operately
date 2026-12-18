@@ -52,9 +52,9 @@ defmodule OperatelyEmail.TemplatesTest do
     discussion_posting discussion_comment_submitted goal_discussion_creation project_discussion_submitted
     comment_added goal_check_in_commented project_check_in_commented project_retrospective_commented
     project_milestone_commented project_task_commented space_task_commented kpi_entry_commented
-    resource_hub_document_created resource_hub_document_edited resource_hub_document_deleted
-    resource_hub_document_commented resource_hub_file_created resource_hub_file_deleted resource_hub_file_commented
-    resource_hub_link_created resource_hub_link_edited resource_hub_link_deleted resource_hub_link_commented
+    resource_hub_document_created resource_hub_document_edited
+    resource_hub_document_commented resource_hub_file_created resource_hub_file_commented
+    resource_hub_link_created resource_hub_link_edited resource_hub_link_commented
     space_members_added
   )
 
@@ -211,11 +211,11 @@ defmodule OperatelyEmail.TemplatesTest do
       comment: %{content: assigns.message},
       content: assigns.message,
       comment_action: "none",
-      comment_context: {:goal_closing, nil}
+      parent_action: "goal_closing"
     })
 
     assigns = if template == "discussion_posting", do: %{assigns | message: %{body: assigns.message}}, else: assigns
-    if template in ~w(resource_hub_link_created resource_hub_link_edited resource_hub_link_deleted), do: %{assigns | link: resource}, else: assigns
+    if template in ~w(resource_hub_link_created resource_hub_link_edited), do: %{assigns | link: resource}, else: assigns
   end
 
   defp render(template, assigns, locale) do

@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react";
-import axios, { AxiosInstance, AxiosResponse } from "axios";
+import axios, { AxiosError, AxiosInstance, AxiosResponse } from "axios";
+import { isInvalidInviteLinkDomainsError } from "@/models/invitations/inviteLinkDomainError";
 
 const instrumentedClients = new WeakSet<AxiosInstance>();
 
@@ -33,30 +34,52 @@ export function createSentryAxiosClient(): AxiosInstance {
   return installSentryAxiosInterceptor(client);
 }
 
-function shouldCaptureAxiosError(error: unknown): boolean {
-  if (!isSentryEnabled()) {
-    return false;
-  }
+export function filterExpectedRequestErrors(
+  event: Sentry.ErrorEvent,
+  hint: Sentry.EventHint,
+): Sentry.ErrorEvent | null {
+  return isExpectedRequestError(hint.originalException) ? null : event;
+}
 
-  if (axios.isCancel(error)) {
-    return false;
+function shouldCaptureAxiosError(error: unknown): boolean {
+  return isSentryEnabled() && !isExpectedRequestError(error);
+}
+
+function isExpectedRequestError(error: unknown): boolean {
+  if (axios.isCancel(error) || isInvalidInviteLinkDomainsError(error)) {
+    return true;
   }
 
   if (!axios.isAxiosError(error)) {
-    return true;
-  }
-
-  const status = error.response?.status;
-  if (status === undefined) {
-    return true;
-  }
-
-  // The server reports the original exception with its database stack.
-  if (status === 503 && error.response?.data?.code === "database_connection_queue_timeout") {
     return false;
   }
 
-  return !IGNORED_AXIOS_STATUSES.has(status);
+  if (!error.response) {
+    return isHiddenSignInThemeAbort(error);
+  }
+
+  const { status, data } = error.response;
+
+  // The server reports the original exception with its database stack.
+  if (status === 503 && data?.code === "database_connection_queue_timeout") {
+    return true;
+  }
+
+  return IGNORED_AXIOS_STATUSES.has(status);
+}
+
+function isHiddenSignInThemeAbort(error: AxiosError): boolean {
+  return (
+    error.code === AxiosError.ECONNABORTED &&
+    error.message === "Request aborted" &&
+    error.config?.method === "get" &&
+    error.config.url === "/api/v2/get_theme" &&
+    error.config.timeout === 0 &&
+    typeof window !== "undefined" &&
+    window.navigator.onLine &&
+    window.document.visibilityState === "hidden" &&
+    window.location.pathname === "/log_in"
+  );
 }
 
 function captureAxiosError(error: unknown) {

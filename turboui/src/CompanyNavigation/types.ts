@@ -1,3 +1,4 @@
+import type { BrowserDesktopLinksProps } from "../BrowserDesktopLinks";
 import type { GlobalSearch } from "../GlobalSearch";
 
 export interface CompanyNavigationPerson {
@@ -20,7 +21,6 @@ export interface CompanyNavigationLinks {
   profile: string;
   review: string;
   people: string;
-  orgChart: string;
   notifications: string;
   account: string;
   companyAdmin: string;
@@ -40,11 +40,20 @@ export interface CompanyNavigationLinks {
 }
 
 export interface CompanyNavigationProps {
+  browserDesktopLinks?: BrowserDesktopLinksProps;
+  desktopAccounts?: {
+    accounts: CompanyNavigationPerson[];
+    currentAccountId: string;
+    onAdd: () => void;
+    onSwitch: (id: string) => void;
+    onOpenChooser: () => void;
+  };
   companyName: string;
   companyCount?: number;
   isSiteAdmin: boolean;
   me: CompanyNavigationPerson;
   links: CompanyNavigationLinks;
+  activeSection?: "home" | "workMap" | "profile" | "review";
   canViewCompanyDirectory: boolean;
   canAddGoal: boolean;
   canAddProject: boolean;

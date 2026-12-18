@@ -270,7 +270,7 @@ defmodule OperatelyWeb.Api.Comments.CreateTest do
         assert {code, res} =
                  mutation(ctx.conn, [:comments, :create], %{
                    entity_id: Paths.comment_thread_id(thread),
-                   entity_type: "goal_discussion",
+                   entity_type: "comment_thread",
                    content: RichText.rich_text("Content", :as_string)
                  })
 
@@ -449,6 +449,13 @@ defmodule OperatelyWeb.Api.Comments.CreateTest do
       Map.merge(ctx, %{project: project, milestone: milestone})
     end
 
+    test "rejects an unavailable attachment without posting the milestone comment", ctx do
+      node = %{"type" => "blob", "attrs" => %{"id" => Ecto.UUID.generate()}}
+      inputs = %{entity_id: Paths.milestone_id(ctx.milestone), entity_type: "milestone", content: Jason.encode!(%{"type" => "doc", "content" => [node]})}
+      assert {400, _} = mutation(ctx.conn, [:comments, :create], inputs)
+      assert count_milestone_comments(ctx.milestone.id) == 0
+    end
+
     test "creates milestone comment with action 'none'", ctx do
       assert count_milestone_comments(ctx.milestone.id) == 0
 
@@ -540,6 +547,74 @@ defmodule OperatelyWeb.Api.Comments.CreateTest do
       assert subscription_count(milestone.subscription_list_id, ctx.person.id) == 1
       assert subscription_count(milestone.subscription_list_id, mentioned_person.id) == 1
     end
+  end
+
+  test "project discussion replies use project access and record their activity in the project", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:member, :space)
+      |> Factory.add_project(:project, :space, company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+      |> Factory.add_project_discussion(:discussion, :project)
+      |> Factory.log_in_person(:member)
+
+    inputs = %{entity_id: Paths.message_id(ctx.discussion), entity_type: "message", content: RichText.rich_text("Reply", :as_string)}
+    assert {404, _} = mutation(ctx.conn, [:comments, :create], inputs)
+    Factory.edit_project_space_members_access(ctx, :project, :view_access)
+    assert {403, _} = mutation(ctx.conn, [:comments, :create], inputs)
+    Factory.edit_project_space_members_access(ctx, :project, :comment_access)
+    assert {200, %{comment: reply}} = mutation(ctx.conn, [:comments, :create], inputs)
+
+    comment = Repo.get_by!(Updates.Comment, entity_id: ctx.discussion.id, entity_type: :message)
+    assert reply.id == Paths.comment_id(comment)
+    activity = Repo.get_by!(Activity, action: "discussion_comment_submitted")
+    assert activity.access_context_id == Operately.Access.get_context!(project_id: ctx.project.id).id
+    assert activity.content["project_id"] == ctx.project.id
+    assert activity.content["space_id"] == ctx.space.id
+    assert activity.content["comment_id"] == comment.id
+    assert activity.content["discussion_id"] == ctx.discussion.id
+  end
+
+  test "the public project discussion type rejects drafts and space messages", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_messages_board(:board, :space)
+      |> Factory.add_message(:space_post, :board)
+      |> Factory.log_in_person(:creator)
+
+    draft = message_fixture(ctx.creator.id, nil, project_id: ctx.project.id, state: :draft)
+    for {type, message} <- [{"project_discussion", ctx.space_post}, {"project_discussion", draft}, {"message", draft}] do
+      inputs = %{entity_id: Paths.message_id(message), entity_type: type, content: RichText.rich_text("Reply", :as_string)}
+      assert {404, _} = mutation(ctx.conn, [:comments, :create], inputs)
+    end
+  end
+
+  test "replies on a project pause still belong to its activity thread", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.pause_project(:project)
+      |> Factory.log_in_person(:creator)
+
+    activity = Repo.get_by!(Activity, action: "project_pausing")
+    inputs = %{entity_id: activity.comment_thread_id, entity_type: "comment_thread"}
+
+    create_inputs = Map.put(inputs, :content, RichText.rich_text("Reply", :as_string))
+    for type <- ["message", "project_discussion"] do
+      assert {404, _} = mutation(ctx.conn, [:comments, :create], %{create_inputs | entity_type: type})
+    end
+
+    assert {200, %{comment: reply}} = mutation(ctx.conn, [:comments, :create], create_inputs)
+    comment = Repo.get_by!(Updates.Comment, entity_id: activity.comment_thread_id, entity_type: :comment_thread)
+    assert reply.id == Paths.comment_id(comment)
+    assert {200, %{comments: [listed]}} = query(ctx.conn, [:comments, :list], inputs)
+    assert listed.id == reply.id
   end
 
   #

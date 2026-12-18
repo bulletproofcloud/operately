@@ -176,8 +176,45 @@ defmodule Operately.Support.Features.ProfileSteps do
     |> UI.assert_has(css: "[data-test-id='profile-feed'] a[href='#{Paths.project_path(ctx.company, ctx.project1)}']")
   end
 
-  step :assert_contact_email_visible, ctx do
-    UI.assert_text(ctx, ctx.person.email)
+  step :require_github_contact_method, ctx do
+    assert {:ok, _} = Operately.Companies.ContactPolicy.update(ctx.company, [:github])
+    ctx
+  end
+
+  step :click_update_contact_details_button, ctx do
+    button = Wallaby.Query.css("button[data-test-id='add-required-contact-details']", text: "Update contact details")
+    UI.click(ctx, button)
+  end
+
+  step :assert_github_contact_policy_warning, ctx do
+    warning = "contact-policy-profile-reminder"
+
+    ctx =
+      ctx
+      |> UI.assert_text("GitHub", testid: warning)
+      |> UI.refute_text("Add these contact methods to your profile and share them with your company.", testid: warning)
+      |> UI.refute_has(testid: "contact-policy-reminder")
+
+    location = ctx.session |> Wallaby.Browser.current_url() |> URI.parse()
+    assert location.path == Paths.profile_path(ctx.company, ctx.person) <> "/profile/edit"
+    assert location.fragment == "contact-details"
+    ctx
+  end
+
+  step :add_contact_method, ctx, type: type, value: value do
+    ctx
+    |> UI.click(testid: "add-contact-method")
+    |> UI.click(testid: "type")
+    |> UI.click(testid: "type-option-#{type}")
+    |> UI.fill(testid: "value", with: value)
+    |> UI.click(css: "[data-test-id='contact-method-form'] [data-test-id='submit']")
+    |> UI.refute_has(testid: "contact-method-form")
+  end
+
+  step :assert_contact_method_linked, ctx, href: href, value: value do
+    ctx
+    |> UI.assert_has(Wallaby.Query.css("[data-test-id='profile-contact-details'] a[href='#{href}']", text: value))
+    |> UI.refute_has(testid: "add-contact-method")
   end
 
   step :given_person_about_me, ctx, opts \\ [] do
@@ -504,27 +541,82 @@ defmodule Operately.Support.Features.ProfileSteps do
     |> Factory.add_task_assignee(:space_task_assignee, :space_task, :person)
   end
 
+  step :given_space_task_is_completed, ctx do
+    board = Operately.Repo.get!(Operately.Tasks.TaskBoard, ctx.space_task.board_id)
+    closed_status = Enum.find(board.task_statuses, & &1.closed)
+    {:ok, task} = Operately.Tasks.update_task(ctx.space_task, %{task_status: status_to_map(closed_status)})
+
+    %{ctx | space_task: task}
+  end
+
+  step :visit_profile_task_link, ctx, task_key do
+    task_id = Paths.task_id(Map.fetch!(ctx, task_key))
+    query = URI.encode_query(tab: "tasks", taskId: task_id)
+    UI.visit(ctx, Paths.profile_path(ctx.company, ctx.person) <> "?" <> query)
+  end
+
+  step :assert_project_task_page_open, ctx, task_name: task_name do
+    ctx
+    |> UI.assert_page(Paths.task_path(ctx.company, ctx.task))
+    |> UI.assert_text(task_name, testid: "task-name")
+  end
+
+  step :assert_space_task_board_open, ctx, task_name: task_name do
+    task = ctx.space_task
+    path = Paths.create_path([Paths.company_id(ctx.company), "spaces", Paths.space_id(task.space_id), "boards", Operately.ShortUuid.encode!(task.board_id)])
+
+    ctx
+    |> UI.assert_location(path <> "?taskId=#{Paths.task_id(task)}")
+    |> UI.assert_has(testid: "task-slide-in")
+    |> UI.assert_text(task_name, testid: "task-name")
+  end
+
   step :click_task, ctx, task_name: task_name do
+    # A new drawer for each loading state replays the entrance animation.
+    Wallaby.Browser.execute_script(ctx.session, """
+    window.taskDrawerMounts = 0;
+    window.taskDrawerObserver = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.matches?.('[data-test-id="task-slide-in"]')) window.taskDrawerMounts++;
+        }
+      }
+    });
+    window.taskDrawerObserver.observe(document.body, {childList: true, subtree: true});
+    """)
+
     UI.click_link(ctx, task_name)
   end
 
-  step :assert_on_task_page, ctx do
+  step :close_task_and_assert_back_on_profile, ctx, task_name: task_name do
     ctx
-    |> UI.sleep(200)
-    |> UI.assert_page(Paths.project_task_path(ctx.company, ctx.task))
-    |> UI.assert_text(ctx.task.name)
+    |> UI.click(testid: "slide-in-close-button")
+    |> UI.refute_has(testid: "task-slide-in")
+    |> UI.assert_page(Paths.profile_path(ctx.company, ctx.person))
+    |> UI.assert_text(task_name)
   end
 
-  step :assert_on_space_kanban_page, ctx do
-    ctx
-    |> UI.assert_page(Paths.space_kanban_path(ctx.company, ctx.space))
-  end
+  step :assert_task_slide_in_open, ctx, task_name: task_name, parent: parent do
+    parent_path =
+      case parent do
+        :task_project -> Paths.project_path(ctx.company, ctx.task_project)
+        :space -> Paths.space_work_map_path(ctx.company, ctx.space)
+      end
 
-  step :assert_task_slide_in_open, ctx, task_name: task_name do
+    parent_link = Wallaby.Query.css("a[href='#{parent_path}']", text: ctx[parent].name)
+
     ctx
     |> UI.assert_has(testid: "task-slide-in")
     |> UI.find([testid: "task-slide-in"], fn ctx ->
-      UI.assert_text(ctx, task_name)
+      ctx
+      |> UI.assert_text(task_name)
+      |> UI.assert_has(parent_link)
+    end)
+
+    UI.execute("assert_single_task_drawer", ctx, fn session ->
+      Wallaby.Browser.execute_script(session, "window.taskDrawerObserver.disconnect(); return window.taskDrawerMounts", fn mounts ->
+        assert mounts == 1
+      end)
     end)
   end
 
@@ -574,16 +666,11 @@ defmodule Operately.Support.Features.ProfileSteps do
     UI.login_as(ctx, ctx.person)
   end
 
-  step :assert_task_space_hidden, ctx do
+  step :assert_project_task_context, ctx do
     ctx
     |> UI.assert_text(ctx.task.name)
+    |> UI.assert_text(ctx.project.name)
     |> UI.refute_text(ctx.secret_space.name)
-  end
-
-  step :assert_task_space_visible, ctx do
-    ctx
-    |> UI.assert_text(ctx.task.name)
-    |> UI.assert_text(ctx.secret_space.name)
   end
 
   step :assert_project_space_hidden, ctx do

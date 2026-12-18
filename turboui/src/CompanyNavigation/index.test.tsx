@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createInstance } from "i18next";
 import React from "react";
@@ -28,6 +28,14 @@ function getByTestId(testId: string): HTMLElement {
 }
 
 describe("CompanyNavigation", () => {
+  it("links to the company Work Map", () => {
+    renderNav();
+
+    const link = getByTestId("company-work-map-link");
+    expect(link).toHaveAccessibleName("Work Map");
+    expect(link).toHaveAttribute("href", defaultProps.links.workMap);
+  });
+
   it("shows review and notification counts", () => {
     renderNav();
 
@@ -74,6 +82,35 @@ describe("CompanyNavigation", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("switches to the selected saved identity when both accounts have the same name", async () => {
+    const user = userEvent.setup();
+    const onSwitch = jest.fn();
+    renderNav({
+      me: { ...defaultProps.me, avatarUrl: "/current-company-photo.png" },
+      desktopAccounts: {
+        accounts: [
+          { id: "first", fullName: "Maya Lin", email: "maya@northline.example", avatarUrl: "/saved-photo.png" },
+          { id: "second", fullName: "Maya Lin", email: "maya@fieldwork.example" },
+          { id: "third", fullName: "Maya Lin", email: "maya@example.com", avatarUrl: null },
+        ],
+        currentAccountId: "second",
+        onAdd: jest.fn(),
+        onSwitch,
+        onOpenChooser: jest.fn(),
+      },
+    });
+    await user.click(getByTestId("account-menu"));
+    expect(within(getByTestId("desktop-account-first")).getByRole("img")).toHaveAttribute("src", "/saved-photo.png");
+    expect(within(getByTestId("desktop-account-second")).getByRole("img")).toHaveAttribute(
+      "src",
+      "/current-company-photo.png",
+    );
+    expect(within(getByTestId("desktop-account-third")).getByText("ML")).toBeInTheDocument();
+    expect(getByTestId("desktop-account-second")).toHaveAttribute("aria-disabled", "true");
+    await user.click(getByTestId("desktop-account-first"));
+    expect(onSwitch).toHaveBeenCalledWith("first");
   });
 
   it("calls onLogOut from the account menu with pointer interaction", async () => {
@@ -143,6 +180,29 @@ describe("CompanyNavigation", () => {
 
       expect(screen.getByRole("link", { name: "Switch Company" })).toHaveAttribute("href", "/lobby");
       expect(screen.getByRole("link", { name: "Saas Admin Panel" })).toHaveAttribute("href", "/admin");
+    } finally {
+      view.unmount();
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
+  });
+
+  it("opens the desktop app and changes the preference from the narrow navigation menu", async () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 500 });
+    const user = userEvent.setup();
+    const onOpen = jest.fn();
+    const onTogglePreference = jest.fn();
+    const view = renderNav({ browserDesktopLinks: { alwaysOpen: true, onOpen, onTogglePreference } });
+
+    try {
+      const navigationMenu = screen.getByRole("button", { name: "Navigation menu" });
+      await user.click(navigationMenu);
+      await user.click(getByTestId("open-in-desktop"));
+      expect(onOpen).toHaveBeenCalledTimes(1);
+
+      await user.click(navigationMenu);
+      await user.click(getByTestId("desktop-link-preference"));
+      expect(onTogglePreference).toHaveBeenCalledTimes(1);
     } finally {
       view.unmount();
       Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });

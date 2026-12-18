@@ -2,10 +2,10 @@ import { reportQueryError } from "@/api/queryErrors";
 import React from "react";
 
 import { setDevData } from "@/features/DevBar/useDevBarData";
-import { isSsoOnly, startSsoLogin } from "@/utils/sso";
+import { isSsoOnly, oidcAuthUrl } from "@/utils/sso";
 import { isUnauthorizedError, loginPath } from "@/utils/unauthorized";
 import nprogress from "nprogress";
-import { redirect } from "react-router";
+import { redirect, redirectDocument } from "react-router";
 import { PageModule } from "./types";
 
 interface Options {
@@ -22,13 +22,12 @@ export function pageRoute(path: string, pageModule: PageModule, options: Options
   options = { ...defaultOptions, ...options };
 
   const Element = pageModule.Page;
-  const loader = pageModule.loader;
 
   return {
     path: path,
     loader: pageLoader(path, pageModule, options),
     // Used for preloading, which doesn't need navigation effects or authentication redirects.
-    handle: { dataLoader: loader, auth: options.auth, preload: options.preload },
+    handle: { dataLoader: pageModule.preload ?? pageModule.loader, auth: options.auth, preload: options.preload },
     element: <Element />,
     shouldRevalidate: pageModule.shouldRevalidate,
   };
@@ -58,7 +57,7 @@ function pageLoader(path: string, page: PageModule, options: Options) {
     } catch (error) {
       reportQueryError(error);
       stopProgressIndicator();
-      redirectToLoginIfUnauthorized(error);
+      if (isUnauthorizedError(error)) throw loginRedirect();
 
       if (hasHttpStatus(error, 500)) {
         console.log("Error loading page", path, error);
@@ -81,18 +80,15 @@ function stopProgressIndicator() {
   }
 }
 
-function redirectToLoginIfUnauthorized(error: unknown) {
-  if (isUnauthorizedError(error)) {
-    goToLogin();
-  }
-}
-
-function goToLogin(): never {
+function loginRedirect() {
+  if (window.appConfig.desktop) return redirectDocument("/desktop");
   if (isSsoOnly()) {
-    startSsoLogin(window.location.pathname === "/" ? null : window.location.pathname);
+    const { pathname, search, hash } = window.location;
+    const redirectTo = pathname === "/" ? null : pathname + search + hash;
+    const inviteToken = new URLSearchParams(search).get("invite_token");
+    return redirectDocument(oidcAuthUrl({ redirectTo, inviteToken }));
   }
-
-  throw redirect(loginPath());
+  return redirect(loginPath());
 }
 
 function hasHttpStatus(error: unknown, status: number): boolean {
@@ -107,6 +103,6 @@ export function checkAuth() {
 
   if (!window.appConfig.account?.id) {
     stopProgressIndicator();
-    goToLogin();
+    throw loginRedirect();
   }
 }

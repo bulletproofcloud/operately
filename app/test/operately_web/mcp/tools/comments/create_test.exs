@@ -15,6 +15,38 @@ defmodule OperatelyWeb.Mcp.Tools.Comments.CreateTest do
   alias OperatelyWeb.Paths
 
   describe "call/2" do
+    test "links a person ID and leaves a shared name and unresolved references as text" do
+      ctx =
+        %{}
+        |> Factory.setup()
+        |> Factory.add_company_member(:first, full_name: "Alex Morgan")
+        |> Factory.add_company_member(:second, full_name: "Alex Morgan")
+        |> Factory.add_space(:space)
+        |> Factory.add_project(:project, :space)
+        |> Factory.add_project_discussion(:discussion, :project)
+
+      other_company = company_fixture()
+      outsider = person_fixture(%{company_id: other_company.id})
+      person_id = Paths.person_id(ctx.second)
+      other_id = Paths.person_id(outsider)
+      missing_id = Operately.ShortUuid.encode!(Ecto.UUID.generate())
+
+      assert {:ok, %{comment: comment}} =
+               Create.call(ToolConnHelper.conn(ctx), %{
+                 "resource_id" => Paths.message_id(ctx.discussion),
+                 "parent_type" => "project_discussion",
+                 "content" => "Ask <@#{person_id}>. Keep @Alex Morgan, @{#{person_id}}, <@#{missing_id}> and <@#{other_id}> as text."
+               })
+
+      content = Jason.decode!(comment.content)
+      assert RichContent.find_mentioned_ids(content) == [person_id]
+      assert [%{"content" => nodes} | _] = content["content"]
+      assert %{"type" => "mention", "attrs" => %{"id" => person_id, "label" => "Alex Morgan"}} in nodes
+
+      plain_text = Enum.map_join(nodes, &Map.get(&1, "text", ""))
+      assert plain_text == "Ask . Keep @Alex Morgan, @{#{person_id}}, <@#{missing_id}> and <@#{other_id}> as text."
+    end
+
     test "creates comments for project resources" do
       ctx =
         %{}
@@ -28,7 +60,9 @@ defmodule OperatelyWeb.Mcp.Tools.Comments.CreateTest do
 
       conn = ToolConnHelper.conn_with_assigns(ctx.account, ctx.company, ctx.creator, ["mcp:read", "mcp:write"])
 
-      assert_created_comment(conn, Paths.comment_thread_id(ctx.discussion), "project_discussion", "Comment on project discussion")
+      discussion_id = Paths.message_id(ctx.discussion)
+      assert_created_comment(conn, discussion_id, "project_discussion", "Comment on project discussion")
+      assert {:error, :not_found} = Create.call(conn, %{"resource_id" => discussion_id, "parent_type" => "space_discussion", "content" => "Reply"})
       assert_created_comment(conn, Paths.project_check_in_id(ctx.check_in), "project_check_in", "Comment on project check-in")
       assert_created_comment(conn, Paths.milestone_id(ctx.milestone), "milestone", "Comment on milestone")
       assert_created_comment(conn, Paths.task_id(ctx.task), "project_task", "Comment on project task")
@@ -45,7 +79,7 @@ defmodule OperatelyWeb.Mcp.Tools.Comments.CreateTest do
 
       conn = ToolConnHelper.conn_with_assigns(ctx.account, ctx.company, ctx.creator, ["mcp:read", "mcp:write"])
 
-      assert_created_comment(conn, Paths.goal_discussion_id(ctx.discussion), "goal_discussion", "Comment on goal discussion")
+      assert_created_comment(conn, Paths.message_id(ctx.discussion), "goal_discussion", "Comment on goal discussion")
       assert_created_comment(conn, Paths.goal_update_id(ctx.check_in), "goal_check_in", "Comment on goal check-in")
     end
 

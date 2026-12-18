@@ -264,6 +264,7 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
     import Ecto.Query, only: [from: 2]
     require Logger
     alias Operately.Projects.OrderingState
+    alias Operately.Tasks.Task
     alias OperatelyWeb.Paths
     alias Operately.Operations.Notifications.Subscription, as: SubscriptionOps
 
@@ -404,8 +405,9 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
 
     def update_milestone_description(multi, new_description) do
       multi
-      |> Ecto.Multi.update(:updated_milestone, fn %{milestone: milestone} ->
+      |> Ecto.Multi.update(:updated_milestone, fn %{me: me, milestone: milestone} ->
         Operately.Projects.Milestone.changeset(milestone, %{description: new_description})
+        |> Operately.Blobs.Attachments.track(me)
       end)
       |> Ecto.Multi.merge(fn changes ->
         Ecto.Multi.new()
@@ -455,12 +457,12 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
     def get_milestone_tasks(multi) do
       Ecto.Multi.run(multi, :tasks, fn _repo, %{milestone: milestone} ->
         tasks =
-          from(t in Operately.Tasks.Task,
-            where: t.milestone_id == ^milestone.id,
+          from(task in Ecto.assoc(milestone, :tasks),
+            order_by: ^Task.creation_order(),
             preload: [:assigned_people, :milestone, subscription_list: [subscriptions: :person]]
           )
           |> Operately.Repo.all()
-          |> Operately.Tasks.Task.load_comments_count()
+          |> Task.load_comments_count()
 
         {:ok, tasks}
       end)
@@ -559,6 +561,9 @@ defmodule OperatelyWeb.Api.Projects.Milestones do
       case reason do
         {:error, _failed_operation, {:not_found, message}, _changes} ->
           {:error, :not_found, message}
+
+        {:error, :updated_milestone, %Ecto.Changeset{}, _changes} ->
+          {:error, :bad_request}
 
         {:error, _failed_operation, :not_found, _changes} ->
           {:error, :not_found}

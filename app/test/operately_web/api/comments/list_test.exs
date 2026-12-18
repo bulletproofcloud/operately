@@ -18,16 +18,47 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
   alias Operately.Activities.Activity
   alias Operately.Operations.TaskMoving
   alias Operately.Tasks.Task
+  alias Operately.Updates.Comment
 
   test "a thread referenced by multiple activities returns each comment once", ctx do
     ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator) |> Factory.add_space(:space) |> Factory.add_goal(:goal, :space)
-      |> Factory.add_goal_discussion(:discussion, :goal) |> Factory.add_comment(:comment, :discussion)
-    activity = Repo.get_by!(Activity, comment_thread_id: ctx.discussion.id)
+      |> Factory.close_goal(:goal)
+    activity = Repo.get_by!(Activity, action: "goal_closing")
+    thread = Repo.preload(activity, :comment_thread).comment_thread
+    ctx = Map.put(ctx, :thread, thread) |> Factory.add_comment(:comment, :thread)
     attrs = Map.take(activity, [:author_id, :action, :content, :access_context_id, :comment_thread_id])
     Repo.insert!(struct(Activity, attrs))
 
-    assert {200, response} = query(ctx.conn, [:comments, :list], %{entity_id: Paths.comment_thread_id(ctx.discussion), entity_type: "goal_discussion"})
+    assert {200, response} = query(ctx.conn, [:comments, :list], %{entity_id: Paths.comment_thread_id(thread), entity_type: "comment_thread"})
     assert Enum.map(response.comments, & &1.id) == [Paths.comment_id(ctx.comment)]
+  end
+
+  test "includes the comment author's unread reaction notification", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.log_in_person(:creator)
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:reactor, :space)
+      |> Factory.add_messages_board(:board, :space)
+      |> Factory.add_message(:message, :board)
+      |> Factory.preload(:message, :space)
+      |> Factory.add_comment(:comment, :message)
+      |> Factory.add_comment(:other_comment, :message)
+
+    assert {:ok, _} = Operately.Operations.ReactionAdding.run(ctx.reactor, ctx.comment.id, :comment, "👍")
+
+    inputs = %{entity_id: Paths.message_id(ctx.message), entity_type: "message"}
+    comment_id = Paths.comment_id(ctx.comment)
+    other_comment_id = Paths.comment_id(ctx.other_comment)
+
+    assert {200, %{comments: comments}} = query(ctx.conn, [:comments, :list], inputs)
+    assert %{id: notification_id, read: false} = Enum.find(comments, &(&1.id == comment_id)).notification
+    assert Enum.find(comments, &(&1.id == other_comment_id)).notification == nil
+
+    assert {:ok, _} = notification_id |> Operately.Notifications.get_notification!() |> Operately.Notifications.mark_as_read()
+    assert {200, %{comments: comments}} = query(ctx.conn, [:comments, :list], inputs)
+    assert Enum.find(comments, &(&1.id == comment_id)).notification == nil
   end
 
   describe "security" do
@@ -47,7 +78,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       conn = delete_req_header(ctx.conn, "x-company-id")
 
       assert {400, %{code: "missing_company_context"}} =
-               query(conn, [:comments, :list], %{entity_id: Paths.comment_thread_id(ctx.discussion), entity_type: "goal_discussion"})
+               query(conn, [:comments, :list], %{entity_id: Paths.message_id(ctx.discussion), entity_type: "goal_discussion"})
     end
 
     test "it rejects a company the account does not belong to", ctx do
@@ -223,7 +254,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
                })
 
       assert res.message ==
-               "Invalid value for enum comment_list_entity_type: milestone. Allowed values: project_check_in, project_retrospective, project_discussion, goal_update, goal_discussion, message, resource_hub_document, resource_hub_file, resource_hub_link, space_task, project_task, kpi_entry"
+               "Invalid value for enum comment_list_entity_type: milestone. Allowed values: project_check_in, project_retrospective, project_discussion, comment_thread, goal_update, goal_discussion, message, resource_hub_document, resource_hub_file, resource_hub_link, space_task, project_task, kpi_entry"
     end
   end
 
@@ -373,6 +404,41 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
                })
 
       assert res.comments == []
+    end
+  end
+
+  describe "resource hub comment lifecycle" do
+    for resource_type <- [:document, :file, :link] do
+      test "#{resource_type} comments disappear after deletion while an active sibling stays visible", ctx do
+        ctx = resource_comment_context(ctx, unquote(resource_type))
+        ctx = add_resource_item(ctx, :sibling, unquote(resource_type)) |> Factory.preload(:sibling, [:resource_hub, :node]) |> Factory.add_comment(:sibling_comment, :sibling)
+
+        assert_resource_comments(ctx, :item, unquote(resource_type), [ctx.comment])
+        assert_resource_comments(ctx, :sibling, unquote(resource_type), [ctx.sibling_comment])
+
+        assert {:ok, _} = delete_resource(ctx.creator, ctx.item, unquote(resource_type))
+
+        assert {200, %{comments: []}} = list_resource_comments(ctx, :item, unquote(resource_type))
+        refute Repo.get(Comment, ctx.comment.id)
+        assert_resource_comments(ctx, :sibling, unquote(resource_type), [ctx.sibling_comment])
+      end
+
+      test "#{resource_type} comments disappear when only the node is deleted", ctx do
+        ctx = resource_comment_context(ctx, unquote(resource_type))
+        assert_resource_comments(ctx, :item, unquote(resource_type), [ctx.comment])
+
+        Repo.delete!(ctx.item.node)
+
+        assert {200, %{comments: []}} = list_resource_comments(ctx, :item, unquote(resource_type))
+      end
+    end
+
+    for resource_type <- [:file, :link] do
+      test "#{resource_type} comments require parent access", ctx do
+        ctx = resource_comment_context(ctx, unquote(resource_type), Binding.no_access())
+
+        assert {200, %{comments: []}} = list_resource_comments(ctx, :item, unquote(resource_type))
+      end
     end
   end
 
@@ -673,7 +739,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(ctx.conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert length(res.comments) == 0
@@ -690,7 +756,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(ctx.conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert_comments(res, comments)
@@ -707,7 +773,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(ctx.conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert length(res.comments) == 0
@@ -725,7 +791,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(ctx.conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert_comments(res, comments)
@@ -747,7 +813,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert_comments(res, comments)
@@ -756,7 +822,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(ctx.conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert length(res.comments) == 0
@@ -778,7 +844,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert_comments(res, comments)
@@ -787,7 +853,7 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
       assert {200, res} =
                query(ctx.conn, [:comments, :list], %{
                  entity_id: Paths.comment_thread_id(thread),
-                 entity_type: "goal_discussion"
+                 entity_type: "comment_thread"
                })
 
       assert length(res.comments) == 0
@@ -797,6 +863,44 @@ defmodule OperatelyWeb.Api.Comments.ListTest do
   #
   # Helpers
   #
+
+  defp resource_comment_context(ctx, resource_type, access_level \\ Binding.view_access()) do
+    ctx
+    |> Factory.setup()
+    |> Factory.add_company_member(:viewer)
+    |> Factory.add_space(:space, company_permissions: access_level)
+    |> Factory.add_resource_hub(:hub, :space, :creator)
+    |> add_resource_item(:item, resource_type)
+    |> Factory.preload(:item, [:resource_hub, :node])
+    |> Factory.add_comment(:comment, :item)
+    |> Factory.log_in_person(:viewer)
+  end
+
+  defp add_resource_item(ctx, name, :document), do: Factory.add_document(ctx, name, :hub)
+  defp add_resource_item(ctx, name, :file), do: Factory.add_file(ctx, name, :hub)
+  defp add_resource_item(ctx, name, :link), do: Factory.add_link(ctx, name, :hub)
+
+  defp delete_resource(author, item, :document), do: Operately.Operations.ResourceHubDocumentDeleting.run(author, item)
+  defp delete_resource(author, item, :file), do: Operately.Operations.ResourceHubFileDeleting.run(author, item)
+  defp delete_resource(author, item, :link), do: Operately.Operations.ResourceHubLinkDeleting.run(author, item)
+
+  defp list_resource_comments(ctx, item_name, resource_type) do
+    item = Map.fetch!(ctx, item_name)
+
+    entity_id =
+      case resource_type do
+        :document -> Paths.document_id(item)
+        :file -> Paths.file_id(item)
+        :link -> Paths.link_id(item)
+      end
+
+    query(ctx.conn, [:comments, :list], %{entity_id: entity_id, entity_type: "resource_hub_#{resource_type}"})
+  end
+
+  defp assert_resource_comments(ctx, item_name, resource_type, comments) do
+    assert {200, response} = list_resource_comments(ctx, item_name, resource_type)
+    assert Enum.map(response.comments, & &1.id) == Enum.map(comments, &Paths.comment_id/1)
+  end
 
   defp assert_comments(res, comments) do
     assert length(res.comments) == length(comments)

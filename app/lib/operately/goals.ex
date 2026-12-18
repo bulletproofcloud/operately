@@ -3,6 +3,7 @@ defmodule Operately.Goals do
 
   alias Operately.Repo
   alias Operately.Goals.{Goal, Target}
+  alias Operately.Kpis.KpiEntry
   alias Operately.People.Person
   alias Operately.Access.Fetch
   alias Operately.Access.Binding
@@ -16,7 +17,6 @@ defmodule Operately.Goals do
     "goal_retrospective_acknowledged",
     "goal_created",
     "goal_discussion_creation",
-    "goal_discussion_editing",
     "goal_editing",
     "goal_reopening",
     "goal_timeframe_editing",
@@ -59,14 +59,15 @@ defmodule Operately.Goals do
     if condition, do: fun.(query), else: query
   end
 
-  def get_goal(id), do: Repo.get(Goal, id, with_deleted: true)
-  def get_goal!(id), do: Repo.get_by_id(Goal, id, :with_deleted)
+  def get_goal(id), do: Repo.get(Goal, id)
+  def get_goal!(id), do: Repo.get_by_id(Goal, id)
 
   defdelegate create_goal(creator, attrs), to: Operately.Operations.GoalCreation, as: :run
 
   def update_goal(%Goal{} = goal, attrs) do
     goal
     |> Goal.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update()
   end
 
@@ -85,6 +86,75 @@ defmodule Operately.Goals do
   end
 
   def get_target(id), do: Repo.get(Target, id)
+
+  # Goal access alone does not grant access to a baseline copied from another space.
+  def visible_targets(:system), do: Target
+
+  def visible_targets(%Person{} = person) do
+    kpi_ids = from k in visible_kpis(person), select: k.id
+    from t in Target, where: is_nil(t.baseline_period) or t.kpi_id in subquery(kpi_ids)
+  end
+
+  def visible_targets(_requester), do: from(t in Target, where: false)
+
+  def visible_kpis(%Person{} = person) do
+    from(k in Operately.Kpis.Kpi, join: s in assoc(k, :space), as: :space, where: s.company_id == ^person.company_id)
+    |> Operately.Access.Filters.filter_by_view_access(person.id, named_binding: :space)
+  end
+
+  @doc """
+  Preloads visible goal targets for display. An open KPI-backed target reads its
+  value and period from the latest reading. Closed goals use the reading
+  captured at closure. A missing reading is returned as nil in either case.
+  """
+  def targets_with_current_values(person) do
+    latest = from e in latest_target_reading(), select: %{value: e.value, period: e.period}
+
+    from t in visible_targets(person), as: :target,
+      join: g in assoc(t, :goal), as: :target_goal,
+      left_lateral_join: reading in subquery(latest), on: is_nil(g.closed_at),
+      select_merge: %{
+        value: fragment("""
+        CASE WHEN ? IS NULL THEN ?
+             WHEN ? IS NOT NULL THEN ?
+             ELSE ? END
+        """, t.baseline_period, t.value, g.closed_at, t.closing_value, reading.value),
+        reading_period: fragment("CASE WHEN ? IS NULL THEN ? ELSE ? END", g.closed_at, reading.period, t.closing_period)
+      }
+  end
+
+  def targets_with_kpi_sources(person) do
+    from t in targets_with_current_values(person),
+      left_join: k in assoc(t, :kpi),
+      select_merge: %{kpi_name: k.name, kpi_space_id: k.space_id}
+  end
+
+  @doc "Copies each measured target's latest value and period in a single update when closing its goal."
+  def capture_closing_readings_query(goal_id) do
+    latest_id = from e in latest_target_reading(), select: e.id
+
+    from t in measured_targets_for_closure(goal_id),
+      join: e in KpiEntry, on: e.kpi_id == t.kpi_id,
+      where: e.id == subquery(latest_id),
+      update: [set: [closing_value: e.value, closing_period: e.period]]
+  end
+
+  def measured_targets_for_closure(goal_id) do
+    # Reordering locks sibling targets by ID. Take the same locks in that order
+    # before writing any readings, both when closing and when reopening.
+    locked_ids =
+      from t in Target, where: t.goal_id == ^goal_id and not is_nil(t.baseline_period),
+        order_by: t.id, lock: "FOR UPDATE", select: t.id
+
+    from t in Target, as: :target, where: t.id in subquery(locked_ids)
+  end
+
+  defp latest_target_reading do
+    from e in KpiEntry,
+      where: e.kpi_id == parent_as(:target).kpi_id,
+      order_by: [desc: e.period, desc: e.inserted_at, desc: e.id],
+      limit: 1
+  end
 
   def list_targets(goal_id) do
     from(target in Target, where: target.goal_id == ^goal_id, order_by: target.index)
@@ -111,7 +181,6 @@ defmodule Operately.Goals do
 
       cond do
         goal.closed_at != nil -> false
-        goal.deleted_at != nil -> false
         update_missed_by > 3 -> true
         true -> false
       end
@@ -153,6 +222,18 @@ defmodule Operately.Goals do
   end
 
   @doc """
+  Locks the company row until the transaction ends, so parent changes run one at a time
+  and cycle checks see a stable hierarchy.
+  """
+  def lock_hierarchy(%Ecto.Multi{} = multi) do
+    Ecto.Multi.run(multi, :hierarchy_lock, fn _, %{me: me} -> {:ok, lock_hierarchy(me.company_id)} end)
+  end
+
+  def lock_hierarchy(company_id) do
+    Repo.one!(from c in Operately.Companies.Company, where: c.id == ^company_id, select: c.id, lock: "FOR NO KEY UPDATE")
+  end
+
+  @doc """
   Allows removing the parent, but rejects a goal itself or any descendant as its parent to prevent cycles.
   """
   def validate_parent_goal(_goal, nil), do: {:ok, nil}
@@ -179,23 +260,11 @@ defmodule Operately.Goals do
     |> Fetch.join_access_level(requester.id)
   end
 
-  def list_goal_discussions(goal_id) do
+  def delete_goal_activity_threads(goal_id) do
     from(t in Operately.Comments.CommentThread,
       join: a in Operately.Activities.Activity,
       on: a.comment_thread_id == t.id,
-      where: a.action in ^@goal_actions,
-      where: a.content["goal_id"] == ^goal_id,
-      select: t
-    )
-    |> Repo.all()
-  end
-
-  def delete_goal_discussions(goal_id) do
-    from(t in Operately.Comments.CommentThread,
-      join: a in Operately.Activities.Activity,
-      on: a.comment_thread_id == t.id,
-      where: a.action in ^@goal_actions,
-      where: a.content["goal_id"] == ^goal_id,
+      where: a.action in ^@goal_actions and a.content["goal_id"] == ^goal_id,
       select: t.id
     )
     |> Repo.delete_all()
@@ -213,12 +282,14 @@ defmodule Operately.Goals do
   def create_update(attrs \\ %{}) do
     %Update{}
     |> Update.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.insert()
   end
 
   def update_update(%Update{} = update, attrs) do
     update
     |> Update.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update()
   end
 end

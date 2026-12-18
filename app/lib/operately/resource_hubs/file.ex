@@ -36,7 +36,6 @@ defmodule Operately.ResourceHubs.File do
     field :path_to_file, :any, virtual: true
 
     timestamps()
-    soft_delete()
     request_info()
   end
 
@@ -48,6 +47,7 @@ defmodule Operately.ResourceHubs.File do
     file
     |> cast(attrs, [:node_id, :author_id, :blob_id, :preview_blob_id, :name, :description, :subscription_list_id])
     |> validate_required([:node_id, :author_id, :blob_id, :name, :subscription_list_id])
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   def getter_profile(:default) do

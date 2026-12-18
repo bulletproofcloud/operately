@@ -6,6 +6,7 @@ import { defaultFormattedTimePreferences } from "../FormattedTime";
 import { createKpiDemoFixtures, useKpiDemo } from "../demos";
 import { showErrorToast } from "../Toasts";
 import { SpaceKpisPage } from "./index";
+import { storyPath } from "../utils/storybook/storypath";
 
 const kpisLink = "/spaces/space-growth/kpis";
 const referenceDate = new Date("2026-07-31T12:00:00Z");
@@ -33,6 +34,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<HarnessArgs>;
 
+
 function Harness(args: HarnessArgs) {
   const [fixtures] = React.useState(() =>
     createKpiDemoFixtures({ referenceDate, kpisLink, scenario: args.emptySpace ? "empty" : "populated" }),
@@ -51,6 +53,7 @@ function Harness(args: HarnessArgs) {
       navigation={[{ to: demo.space.link, label: demo.space.name }]}
       kpisLink={demo.kpisLink}
       kpis={demo.kpis}
+      goalPath={() => storyPath("Pages/GoalPage", "Default")}
       selectedKpi={selectedKpi}
       currentUser={demo.currentUser}
       championSearch={

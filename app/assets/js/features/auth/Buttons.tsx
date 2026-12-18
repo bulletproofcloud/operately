@@ -52,9 +52,10 @@ export function SignUpWithGoogleButton() {
 }
 
 export function SignInWithOidcButton() {
+  const { t } = useTranslation();
   return (
     <AuthProviderButton
-      title={`Sign in with ${window.appConfig.oidcProviderName || "SSO"}`}
+      title={t("Sign in with {{provider}}", { provider: window.appConfig.oidcProviderName || "SSO" })}
       link={oidcLinkFromLocation()}
       icon={<IconShieldLock size={24} className="text-content-dimmed" />}
       external
@@ -64,9 +65,10 @@ export function SignInWithOidcButton() {
 }
 
 export function SignUpWithOidcButton() {
+  const { t } = useTranslation();
   return (
     <AuthProviderButton
-      title={`Sign up with ${window.appConfig.oidcProviderName || "SSO"}`}
+      title={t("Sign up with {{provider}}", { provider: window.appConfig.oidcProviderName || "SSO" })}
       link={oidcLinkFromLocation()}
       icon={<IconShieldLock size={24} className="text-content-dimmed" />}
       external

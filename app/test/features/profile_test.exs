@@ -58,11 +58,35 @@ defmodule Operately.Features.ProfileTest do
     |> Steps.assert_recent_activity_visible()
   end
 
-  feature "view how to contact the person", ctx do
+  feature "open contact details from the company policy button when GitHub is missing", ctx do
     ctx
+    |> Steps.require_github_contact_method()
+    |> Steps.visit_profile_page()
+    |> Steps.click_update_contact_details_button()
+    |> Steps.assert_github_contact_policy_warning()
+  end
+
+  feature "add a GitHub username from the profile editor and view it on the profile", ctx do
+    ctx
+    |> Steps.visit_profile_edit_page()
+    |> Steps.add_contact_method(type: "github", value: "@Alex-Dev")
     |> Steps.visit_profile_page()
     |> Steps.click_about_tab()
-    |> Steps.assert_contact_email_visible()
+    |> Steps.assert_contact_method_linked(href: "https://github.com/Alex-Dev", value: "Alex-Dev")
+  end
+
+  feature "add LinkedIn and X profile links from the profile editor and view them on the profile", ctx do
+    linkedin = "https://www.linkedin.com/in/alex?trk=public_profile"
+    x = "https://twitter.com/alex"
+
+    ctx
+    |> Steps.visit_profile_edit_page()
+    |> Steps.add_contact_method(type: "linkedin", value: linkedin)
+    |> Steps.add_contact_method(type: "x", value: x)
+    |> Steps.visit_profile_page()
+    |> Steps.click_about_tab()
+    |> Steps.assert_contact_method_linked(href: linkedin, value: linkedin)
+    |> Steps.assert_contact_method_linked(href: x, value: x)
   end
 
   feature "view about me on your profile", ctx do
@@ -279,7 +303,7 @@ defmodule Operately.Features.ProfileTest do
     |> Steps.refute_item_visible(name: closed_status_task_name)
   end
 
-  feature "clicking on a project task redirects to the task page", ctx do
+  feature "clicking on a project task opens a slide-in over My Work", ctx do
     task_name = "Project Task"
 
     ctx
@@ -287,10 +311,11 @@ defmodule Operately.Features.ProfileTest do
     |> Steps.visit_profile_page()
     |> Steps.click_tasks_tab()
     |> Steps.click_task(task_name: task_name)
-    |> Steps.assert_on_task_page()
+    |> Steps.assert_task_slide_in_open(task_name: task_name, parent: :task_project)
+    |> Steps.close_task_and_assert_back_on_profile(task_name: task_name)
   end
 
-  feature "clicking on a space task redirects to the space kanban page with the task open", ctx do
+  feature "clicking on a space task opens a slide-in over My Work", ctx do
     task_name = "Space Task"
 
     ctx
@@ -298,8 +323,28 @@ defmodule Operately.Features.ProfileTest do
     |> Steps.visit_profile_page()
     |> Steps.click_tasks_tab()
     |> Steps.click_task(task_name: task_name)
-    |> Steps.assert_on_space_kanban_page()
-    |> Steps.assert_task_slide_in_open(task_name: task_name)
+    |> Steps.assert_task_slide_in_open(task_name: task_name, parent: :space)
+    |> Steps.close_task_and_assert_back_on_profile(task_name: task_name)
+  end
+
+  feature "a profile link opens the completed project task on its own page", ctx do
+    task_name = "Completed project task"
+
+    ctx
+    |> Steps.given_task_assigned_to_person(task_name: task_name)
+    |> Steps.given_task_has_closed_status(task_key: :task, project_key: :task_project)
+    |> Steps.visit_profile_task_link(:task)
+    |> Steps.assert_project_task_page_open(task_name: task_name)
+  end
+
+  feature "a profile link opens the completed space task on its board", ctx do
+    task_name = "Completed space task"
+
+    ctx
+    |> Steps.given_space_task_assigned_to_person(task_name: task_name)
+    |> Steps.given_space_task_is_completed()
+    |> Steps.visit_profile_task_link(:space_task)
+    |> Steps.assert_space_task_board_open(task_name: task_name)
   end
 
   feature "assignments email toggle controls cron emails", ctx do
@@ -321,17 +366,17 @@ defmodule Operately.Features.ProfileTest do
       |> Steps.assert_person_cant_see_space()
       |> Steps.visit_profile_page()
       |> Steps.click_tasks_tab()
-      |> Steps.assert_task_space_hidden()
+      |> Steps.assert_project_task_context()
     end
 
-    feature "Task space is visible when user has access", ctx do
+    feature "Project tasks show their project even when the user can also see its space", ctx do
       ctx
       |> Steps.given_task_and_project_assigned_to_person()
       |> Steps.given_person_is_member_of_space()
       |> Steps.assert_person_can_see_space()
       |> Steps.visit_profile_page()
       |> Steps.click_tasks_tab()
-      |> Steps.assert_task_space_visible()
+      |> Steps.assert_project_task_context()
     end
 
     feature "Project space is hidden when user has no access", ctx do

@@ -54,7 +54,9 @@ defmodule Operately.Tasks.Task do
     field :size, :string
     field :description, :map
 
+    # Company transfers still include this legacy database column.
     field :deprecated_due_date, :naive_datetime
+
     embeds_one :due_date, Operately.ContextualDates.ContextualDate, on_replace: :update
     embeds_many :reminders, Operately.Tasks.Reminder, on_replace: :delete
 
@@ -72,7 +74,7 @@ defmodule Operately.Tasks.Task do
     field :available_statuses, {:array, :map}, virtual: true
     field :assigned_at, :naive_datetime, virtual: true
 
-    timestamps()
+    timestamps(type: :naive_datetime_usec)
     requester_access_level()
     request_info()
   end
@@ -85,7 +87,6 @@ defmodule Operately.Tasks.Task do
     task
     |> cast(attrs, [
       :name,
-      :deprecated_due_date,
       :description,
       :size,
       :priority,
@@ -107,6 +108,7 @@ defmodule Operately.Tasks.Task do
     |> validate_required([:name, :description, :creator_id, :subscription_list_id])
     |> validate_project_or_group()
     |> prepare_changes(&assign_and_validate_board/1)
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   def status_change_attrs(task, new_status) do
@@ -121,6 +123,20 @@ defmodule Operately.Tasks.Task do
   def getter_profile(:default) do
     %Profile{access_contexts: [:project_access_context, :space_access_context]}
   end
+
+  def creation_order, do: [asc: :inserted_at, asc: :id]
+
+  def sort_by_creation(tasks) do
+    Enum.sort(tasks, fn a, b ->
+      case NaiveDateTime.compare(created_at(a), created_at(b)) do
+        :lt -> true
+        :gt -> false
+        :eq -> a.id <= b.id
+      end
+    end)
+  end
+
+  defp created_at(task), do: task.inserted_at || ~N[0001-01-01 00:00:00]
 
   @impl Operately.WorkMaps.WorkMapItem
   def status(task = %__MODULE__{}) do

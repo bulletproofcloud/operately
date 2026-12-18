@@ -27,12 +27,19 @@ import AdminApi from "@/ee/admin_api";
 import "./i18n";
 
 import "@/api/socket";
-import { ToasterBar } from "turboui";
-import { installSentryAxiosInterceptor } from "@/utils/axiosErrorReporting";
+import { useTranslation } from "react-i18next";
+import { showSuccessToast, ToasterBar } from "turboui";
+import { filterExpectedRequestErrors, installSentryAxiosInterceptor } from "@/utils/axiosErrorReporting";
 import { configureSentryUser } from "@/utils/sentryContext";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/api/queryClient";
-import { registerApplicationTeardown } from "@/applicationTeardown";
+import { recordDynamicImportError } from "@/api/staleClient";
+import { registerApplicationTeardown, teardownApplication } from "@/applicationTeardown";
+import { openDesktopOnEntry } from "@/features/desktopLinks";
+import { DesktopLinkLandingPage, trackDesktopLinkLandingPage } from "@/features/desktopLinks/landingPage";
+
+// Development can reload the entry module while its previous root is still mounted.
+if (window.appConfig.environment === "dev") teardownApplication();
 
 Api.default.setBasePath("/api/v2");
 AdminApi.default.setBasePath("/admin/api/v1");
@@ -54,27 +61,44 @@ if (window.appConfig.sentry.enabled) {
       }),
     ],
     tracesSampleRate: 0,
+    beforeSend: filterExpectedRequestErrors,
   });
 
   configureSentryUser();
   installSentryAxiosInterceptor(axios);
 }
 
+window.addEventListener("vite:preloadError", recordDynamicImportError);
+
 const createRouter = window.appConfig.sentry.enabled
   ? Sentry.wrapCreateBrowserRouterV7(createBrowserRouter)
   : createBrowserRouter;
+openDesktopOnEntry();
 const routes = createAppRoutes(createRouter);
+const getDesktopLinkLandingKey = window.appConfig.desktopLinksEnabled ? trackDesktopLinkLandingPage(routes) : undefined;
 startAnalytics(routes);
 
 const rootElement: HTMLElement | null = document.getElementById("root");
+
+function DesktopSwitchConfirmation() {
+  const { t } = useTranslation();
+  React.useEffect(() => {
+    const email = window.appConfig.switchedAccountEmail;
+    if (email) showSuccessToast(t("Switched to {{email}}", { email }), "", { id: "desktop-account-switched" });
+  }, [t]);
+  return null;
+}
 
 const App: JSX.Element = (
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToasterBar />
+      {window.appConfig.switchedAccountEmail && <DesktopSwitchConfirmation />}
       <ThemeProvider>
         <PagePreloading router={routes}>
-          <RouterProvider router={routes} onError={reportError} />
+          <DesktopLinkLandingPage.Provider value={getDesktopLinkLandingKey}>
+            <RouterProvider router={routes} onError={reportError} />
+          </DesktopLinkLandingPage.Provider>
         </PagePreloading>
       </ThemeProvider>
     </QueryClientProvider>
@@ -84,6 +108,7 @@ const App: JSX.Element = (
 if (rootElement !== null) {
   const root = createRoot(rootElement);
   registerApplicationTeardown(() => {
+    window.removeEventListener("vite:preloadError", recordDynamicImportError);
     root.unmount();
     routes.dispose();
   });

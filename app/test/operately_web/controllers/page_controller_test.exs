@@ -3,6 +3,21 @@ defmodule OperatelyWeb.PageControllerTest do
 
   import Operately.PeopleFixtures
   import Operately.CompaniesFixtures
+  alias Operately.Support.Factory
+
+  test "desktop links are enabled only for current accounts in the pilot", %{conn: conn} do
+    pilot = Factory.setup(%{})
+    outsider = Factory.setup(%{})
+    signed_in = log_in_account(conn, pilot.account)
+
+    refute get(signed_in, "/").assigns.app_config.desktopLinksEnabled
+
+    Factory.enable_feature(pilot, "desktop_links")
+
+    assert get(signed_in, "/").assigns.app_config.desktopLinksEnabled
+    refute get(log_in_account(conn, outsider.account), "/").assigns.app_config.desktopLinksEnabled
+    refute get(conn, "/").assigns.app_config.desktopLinksEnabled
+  end
 
   test "GET / renders configured false when there are no companies and no accounts", %{conn: conn} do
     conn = get(conn, "/")
@@ -27,6 +42,24 @@ defmodule OperatelyWeb.PageControllerTest do
 
     assert html_response(conn, 200)
     assert conn.resp_body =~ ~s("configured":true)
+  end
+
+  test "GET /sign_up loads only the application entry as a production module script", %{conn: conn} do
+    original_ci = System.get_env("CI")
+    on_exit(fn -> restore_system_env("CI", original_ci) end)
+    System.put_env("CI", "true")
+
+    manifest_path = Path.join(:code.priv_dir(:operately), "static/.vite/manifest.json")
+    manifest = manifest_path |> File.read!() |> Jason.decode!()
+    app_entry = manifest["assets/js/app.tsx"]["file"]
+    stylesheet = manifest |> Map.values() |> Enum.find(&String.ends_with?(&1["file"], ".css")) |> Map.fetch!("file")
+
+    conn = get(conn, "/sign_up")
+    html = html_response(conn, 200)
+    module_scripts = Regex.scan(~r/<script type="module" src="([^"]+)"><\/script>/, html, capture: :all_but_first) |> List.flatten()
+
+    assert module_scripts == ["/" <> app_entry]
+    assert html =~ ~s(<link rel="stylesheet" href="/#{stylesheet}")
   end
 
   describe "OIDC app config" do

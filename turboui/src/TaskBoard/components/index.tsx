@@ -66,6 +66,7 @@ export function TaskBoard({
   canManageStatuses,
   canCreateMilestone,
   canCreateTask,
+  calendarEnabled,
   displayMode = "list",
   onDisplayModeChange,
   formattedTimePreferences,
@@ -312,6 +313,7 @@ export function TaskBoard({
         canManageStatuses={Boolean(onSaveCustomStatuses) && canManageStatuses}
         canCreateMilestone={Boolean(onMilestoneCreate) && canCreateMilestone}
         canCreateTask={Boolean(onTaskCreate) && canCreateTask}
+        calendarEnabled={calendarEnabled}
         displayMode={displayMode}
         onDisplayModeChange={onDisplayModeChange}
       />
@@ -374,12 +376,12 @@ export function TaskBoard({
                     {Boolean(onTaskCreate) && canCreateTask && (
                       <SecondaryButton
                         size="xs"
-                        icon={IconPlus}
+                        ariaLabel={t("Add task")}
                         className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
                         onClick={openNoMilestoneCreator}
                         testId="no-milestone-add-task"
                       >
-                        <span className="sr-only">{t("Add task")}</span>
+                        <IconPlus size={14} aria-hidden="true" />
                       </SecondaryButton>
                     )}
                   </div>
@@ -447,6 +449,7 @@ interface ActionBarProps {
   canManageStatuses: boolean;
   canCreateMilestone: boolean;
   canCreateTask: boolean;
+  calendarEnabled?: boolean;
   displayMode: Types.TaskDisplayMode;
   onDisplayModeChange: (mode: Types.TaskDisplayMode) => void;
 }
@@ -462,6 +465,7 @@ function StickyActionBar({
   canManageStatuses,
   canCreateMilestone,
   canCreateTask,
+  calendarEnabled,
   displayMode,
   onDisplayModeChange,
 }: ActionBarProps) {
@@ -504,7 +508,7 @@ function StickyActionBar({
           />
         )}
 
-        <TaskDisplayMenu mode={displayMode} onChange={onDisplayModeChange} />
+        <TaskDisplayMenu calendarEnabled={calendarEnabled} mode={displayMode} onChange={onDisplayModeChange} />
       </div>
     </header>
   );

@@ -6,12 +6,14 @@ import { useNavigate } from "react-router";
 import { useMe } from "@/contexts/CurrentCompanyContext";
 import { useTranslation } from "react-i18next";
 import { PageModule } from "@/routes/types";
-import { usePaths } from "@/routes/paths";
+import { compareIds, usePaths } from "@/routes/paths";
 import { emptyContent, parseContent, ProfileEditPage } from "turboui";
 import * as Blobs from "@/models/blobs";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import type { PeopleUpdateInput } from "@/api";
+import { useMyProfilePolicy } from "@/models/companies/profilePolicy";
 
+import { EditableContactDetails } from "./EditableContactDetails";
 import { loader, useLoadedData } from "./loader";
 export type { FromLocation } from "./loader";
 
@@ -24,7 +26,8 @@ function Page() {
   const { person, from } = useLoadedData();
   const { mutateAsync: updateProfile } = People.useUpdateProfile();
 
-  const isCurrentUser = me?.id === person.id;
+  const isCurrentUser = compareIds(me?.id, person.id);
+  const policy = useMyProfilePolicy(isCurrentUser && (me?.permissions?.canEditProfile ?? false));
 
   // Form state
   const [fullName, setFullName] = React.useState(person.fullName || "");
@@ -33,9 +36,8 @@ function Page() {
     if (!person.description) return emptyContent();
     return parseContent(person.description);
   });
-  const [manager, setManager] = React.useState<ProfileEditPage.Person | null>(
-    person.manager ? People.parsePersonForTurboUi(paths, person.manager) : null,
-  );
+  const [selectedManager, setManager] = React.useState<ProfileEditPage.Person | null>();
+  const manager = selectedManager === undefined ? People.parsePersonForTurboUi(paths, person.manager) : selectedManager;
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const richTextHandlers = useRichEditorHandlers({ scope: People.CompanyWideSearchScope });
 
@@ -67,8 +69,11 @@ function Page() {
         id: person.id,
         fullName: fullName.trim(),
         title: title.trim(),
-        managerId: manager?.id || null,
       };
+
+      if (selectedManager !== undefined && selectedManager?.id !== person.manager?.id) {
+        updateParams.managerId = selectedManager?.id ?? null;
+      }
 
       if (isCurrentUser) {
         updateParams.description = JSON.stringify(aboutMe);
@@ -86,7 +91,18 @@ function Page() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [fullName, title, aboutMe, manager, person.id, isCurrentUser, navigate, paths, updateProfile]);
+  }, [
+    fullName,
+    title,
+    aboutMe,
+    selectedManager,
+    person.id,
+    person.manager?.id,
+    isCurrentUser,
+    navigate,
+    paths,
+    updateProfile,
+  ]);
 
   const displayPerson: ProfileEditPage.Person = {
     id: person.id,
@@ -114,10 +130,20 @@ function Page() {
       avatarUploadProgress={avatar.avatarUploadProgress}
       avatarError={avatar.avatarError}
       canChangeAvatar={true}
+      missingProfileRequirements={policy.data?.missingRequirements ?? []}
       managerSearch={managerSearch}
       richTextHandlers={richTextHandlers}
       localDraftKeyBase={`profile:${person.id}`}
       isCurrentUser={isCurrentUser}
+      contactDetails={
+        isCurrentUser && (
+          <EditableContactDetails
+            key={person.id}
+            personId={person.id}
+            canEdit={me?.permissions?.canEditProfile ?? false}
+          />
+        )
+      }
       fromLocation={from}
       companyAdminPath={paths.companyAdminPath()}
       managePeoplePath={paths.companyManagePeoplePath()}

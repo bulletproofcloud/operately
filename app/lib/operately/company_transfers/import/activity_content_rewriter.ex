@@ -6,6 +6,7 @@ defmodule Operately.CompanyTransfers.Import.ActivityContentRewriter do
   """
 
   alias Operately.Activities
+  alias Operately.Notifications.ReactionTarget
   alias Operately.CompanyTransfers.Import.TranslationPlan
 
   @override_registry %{
@@ -36,6 +37,14 @@ defmodule Operately.CompanyTransfers.Import.ActivityContentRewriter do
     "company_members_permissions_edited" => [
       %{path: ["company_id"], table: "companies"}
     ],
+    "reaction_received" => [
+      %{
+        path: ["target_id"],
+        type_path: ["target_type"],
+        table_map: Map.new(ReactionTarget.types(), fn type -> {Atom.to_string(type), ReactionTarget.schema(type).__schema__(:source)} end)
+      },
+      %{path: ["reactor_ids", :all], table: "people"}
+    ],
     "resource_hub_parent_folder_edited" => [
       %{
         path: ["resource_id"],
@@ -56,18 +65,23 @@ defmodule Operately.CompanyTransfers.Import.ActivityContentRewriter do
   def rewrite_row_content(row, "activities", %TranslationPlan{} = plan) when is_map(row) do
     with action when is_binary(action) <- row["action"],
          content when is_map(content) <- row["content"] do
+      action = imported_action(action)
+
       content =
         content
         |> translate_schema_fields(action, plan)
         |> apply_overrides(action, plan)
 
-      {:ok, Map.put(row, "content", content)}
+      {:ok, %{row | "action" => action, "content" => content}}
     else
       _ -> {:ok, row}
     end
   end
 
   def rewrite_row_content(row, _table, %TranslationPlan{}), do: {:ok, row}
+
+  defp imported_action("goal_discussion_editing"), do: "discussion_editing"
+  defp imported_action(action), do: action
 
   defp translate_schema_fields(content, action, %TranslationPlan{} = plan) do
     case Activities.content_module(action) do
@@ -134,6 +148,10 @@ defmodule Operately.CompanyTransfers.Import.ActivityContentRewriter do
     Enum.reduce(Map.get(@override_registry, action, []), content, fn override, acc ->
       rewrite_override(acc, override.path, override, plan)
     end)
+  end
+
+  defp rewrite_override(value, [:all], %{table: table}, %TranslationPlan{} = plan) when is_list(value) do
+    Enum.map(value, fn source_id -> TranslationPlan.translate(plan, table, source_id) || source_id end)
   end
 
   defp rewrite_override(value, [:all | rest], override, %TranslationPlan{} = plan) when is_list(value) do

@@ -18,17 +18,34 @@ defmodule Operately.Operations.SpaceDeletingTest do
     |> Factory.add_inline_thread(:other_thread, :other_document, from: 1, to: 6, quote: "Hello")
   end
 
-  @table [
-    %{parent: :space, deleted_document: false},
-    %{parent: :space, deleted_document: true},
-    %{parent: :project, deleted_document: false},
-    %{parent: :project, deleted_document: true},
-    %{parent: :goal, deleted_document: false},
-    %{parent: :goal, deleted_document: true}
-  ]
+  test "removes replies and reactions on project and goal discussions in the deleted space", ctx do
+    ctx =
+      ctx
+      |> Factory.add_project_discussion(:project_discussion, :project)
+      |> Factory.add_goal_discussion(:goal_discussion, :goal)
+      |> Factory.add_reactions(:project_reaction, :project_discussion)
+      |> Factory.add_reactions(:goal_reaction, :goal_discussion)
+
+    replies =
+      for discussion <- [ctx.project_discussion, ctx.goal_discussion] do
+        Operately.CommentsFixtures.comment_fixture(ctx.creator, %{entity_id: discussion.id, entity_type: :message})
+      end
+
+    reply_reactions = for reply <- replies, do: ctx |> Map.put(:reply, reply) |> Factory.add_reactions(:reaction, :reply) |> Map.fetch!(:reaction)
+    unrelated_reaction = Reaction.changeset(%{entity_id: hd(replies).id, entity_type: :message, person_id: ctx.creator.id, emoji: "👍"}) |> Repo.insert!()
+
+    assert {:ok, _} = ctx.space |> Repo.preload(:company) |> SpaceDeleting.run()
+    for reply <- replies, do: refute(Repo.get(Comment, reply.id))
+    for reaction <- reply_reactions, do: refute(Repo.get(Reaction, reaction.id))
+    refute Repo.get(Reaction, ctx.project_reaction.id)
+    refute Repo.get(Reaction, ctx.goal_reaction.id)
+    assert Repo.get(Reaction, unrelated_reaction.id)
+  end
+
+  @table [%{parent: :space}, %{parent: :project}, %{parent: :goal}]
 
   tabletest @table do
-    test "removes inline messages and reactions for #{@test.parent} documents, deleted=#{@test.deleted_document}", ctx do
+    test "removes inline messages and reactions for #{@test.parent} documents", ctx do
       ctx =
         ctx
         |> Factory.add_resource_hub(:hub, @test.parent, :creator)
@@ -44,7 +61,6 @@ defmodule Operately.Operations.SpaceDeletingTest do
 
       [other_message] = ctx.other_thread.messages
       other = ctx |> Map.put(:other_message, other_message) |> Factory.add_reactions(:other_reaction, :other_message)
-      maybe_delete_document(ctx.document, @test.deleted_document)
 
       assert {:ok, _} = ctx.space |> Repo.preload(:company) |> SpaceDeleting.run()
 
@@ -57,12 +73,5 @@ defmodule Operately.Operations.SpaceDeletingTest do
       assert Repo.get!(Comment, other_message.id)
       assert Repo.get!(Reaction, other.other_reaction.id)
     end
-  end
-
-  defp maybe_delete_document(_document, false), do: :ok
-
-  defp maybe_delete_document(document, true) do
-    Repo.soft_delete!(document)
-    document |> Repo.preload(:node) |> Map.fetch!(:node) |> Repo.soft_delete!()
   end
 end

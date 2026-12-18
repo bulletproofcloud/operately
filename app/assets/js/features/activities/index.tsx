@@ -69,6 +69,7 @@ export const DISPLAYED_IN_FEED = [
   "kpi_deleted",
   "kpi_entry_logged",
   "kpi_edited",
+  "kpi_goal_link_changed",
   "kpi_entry_commented",
   "kpi_entry_edited",
   "kpi_entry_deleted",
@@ -105,6 +106,7 @@ export const DISPLAYED_IN_FEED = [
   "company_admin_added",
   "company_admin_removed",
   "discussion_posting",
+  "discussion_editing",
   "goal_archived",
   "goal_check_in",
   "goal_check_in_acknowledgement",
@@ -218,6 +220,7 @@ import CompanyMemberConvertedToGuest from "@/features/activities/CompanyMemberCo
 import GuestInvited from "@/features/activities/GuestInvited";
 import DiscussionCommentSubmitted from "@/features/activities/DiscussionCommentSubmitted";
 import DiscussionPosting from "@/features/activities/DiscussionPosting";
+import DiscussionEditing from "@/features/activities/DiscussionEditing";
 import GoalArchived from "@/features/activities/GoalArchived";
 import GoalCheckIn from "@/features/activities/GoalCheckIn";
 import GoalCheckInAcknowledgement from "@/features/activities/GoalCheckInAcknowledgement";
@@ -229,6 +232,7 @@ import KpiCreated from "@/features/activities/KpiCreated";
 import KpiDeleted from "@/features/activities/KpiDeleted";
 import KpiEntryLogged from "@/features/activities/KpiEntryLogged";
 import KpiEdited from "@/features/activities/KpiEdited";
+import KpiGoalLinkChanged from "@/features/activities/KpiGoalLinkChanged";
 import KpiEntryCommented from "@/features/activities/KpiEntryCommented";
 import KpiEntryEdited from "@/features/activities/KpiEntryEdited";
 import KpiEntryDeleted from "@/features/activities/KpiEntryDeleted";
@@ -333,12 +337,14 @@ import ProjectMilestoneUpdating from "./ProjectMilestoneUpdating";
 import GoalCheckAdding from "./GoalCheckAdding";
 import GoalCheckRemoving from "./GoalCheckRemoving";
 import GoalCheckToggled from "./GoalCheckToggled";
+import ReactionReceived from "./ReactionReceived";
 
 function handler(activity: Activity) {
   return match(activity.action)
     .with("message_archiving", () => MessageArchiving)
     .with("company_editing", () => CompanyEditing)
     .with("comment_added", () => CommentAdded)
+    .with("reaction_received", () => ReactionReceived)
     .with("company_adding", () => CompanyAdding)
     .with("company_admin_added", () => CompanyAdminAdded)
     .with("company_admin_removed", () => CompanyAdminRemoved)
@@ -351,6 +357,7 @@ function handler(activity: Activity) {
     .with("company_member_converted_to_guest", () => CompanyMemberConvertedToGuest)
     .with("guest_invited", () => GuestInvited)
     .with("discussion_posting", () => DiscussionPosting)
+    .with("discussion_editing", () => DiscussionEditing)
     .with("discussion_comment_submitted", () => DiscussionCommentSubmitted)
     .with("goal_archived", () => GoalArchived)
     .with("goal_check_in", () => GoalCheckIn)
@@ -363,6 +370,7 @@ function handler(activity: Activity) {
     .with("kpi_deleted", () => KpiDeleted)
     .with("kpi_entry_logged", () => KpiEntryLogged)
     .with("kpi_edited", () => KpiEdited)
+    .with("kpi_goal_link_changed", () => KpiGoalLinkChanged)
     .with("kpi_entry_commented", () => KpiEntryCommented)
     .with("kpi_entry_edited", () => KpiEntryEdited)
     .with("kpi_entry_deleted", () => KpiEntryDeleted)

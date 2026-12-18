@@ -6,7 +6,11 @@ import { logOutAndRedirect } from "@/routes/auth";
 import CompanyLayout from "./index";
 
 jest.mock("turboui", () => ({ CompanyNavigation: jest.fn(() => null) }));
-jest.mock("react-router", () => ({ Outlet: () => null, useNavigate: () => jest.fn() }));
+jest.mock("react-router", () => ({
+  Outlet: () => null,
+  useLocation: () => ({ pathname: "/path" }),
+  useNavigate: () => jest.fn(),
+}));
 jest.mock("./MemberOnboarding", () => ({ MemberOnboarding: () => null }));
 jest.mock("./contactUsLink", () => ({ contactUsLink: () => "mailto:support@operately.com" }));
 jest.mock("./KeyboardShortcutsModal", () => ({
@@ -14,9 +18,12 @@ jest.mock("./KeyboardShortcutsModal", () => ({
   useKeyboardShortcutsModal: () => ({ open: jest.fn(), close: jest.fn(), isOpen: false }),
 }));
 jest.mock("./BillingDangerBanner", () => ({ BillingDangerBanner: () => null }));
+jest.mock("./ContactPolicyBanner", () => ({ ContactPolicyBanner: () => null }));
 jest.mock("./ProductReleaseAnnouncementBanner", () => ({ ProductReleaseAnnouncementBanner: () => null }));
 jest.mock("./SiteMessageBanner", () => ({ SiteMessageBanner: () => null }));
 jest.mock("./SupportSessionBanner", () => ({ SupportSessionBanner: () => null }));
+jest.mock("@/features/desktopLinks", () => ({ useBrowserDesktopLinks: () => undefined }));
+jest.mock("@/features/desktopLinks/BrowserDesktopLinkPrompt", () => ({ BrowserDesktopLinkPrompt: () => null }));
 jest.mock("@/features/DevBar", () => ({ DevBar: () => null }));
 jest.mock("@/hooks/useScrollToTopOnNavigationChange", () => ({ useScrollToTopOnNavigationChange: jest.fn() }));
 jest.mock("@/models/billing", () => ({ useBillingUpdatedSignal: jest.fn() }));
@@ -31,7 +38,11 @@ jest.mock("@/models/productReleases/useProductRelease", () => ({
   useProductRelease: () => ({ productRelease: null, canAnnounce: false }),
 }));
 jest.mock("@/routes/useCompanyLoaderData", () => ({
-  useCompanyLoaderData: () => ({ company: { id: "company-1", name: "Acme" }, canAddGoal: false, canAddProject: false }),
+  useCompanyLoaderData: () => ({
+    company: { id: "company-1", name: "Acme" },
+    canAddGoal: false,
+    canAddProject: false,
+  }),
   useRefreshCompanyLoader: () => jest.fn(),
 }));
 jest.mock("@/contexts/CurrentCompanyContext", () => ({ useMe: () => ({ id: "person-1" }) }));
@@ -41,19 +52,24 @@ jest.mock("@/routes/paths", () => ({
   usePaths: () => new Proxy({}, { get: () => () => "/path" }),
 }));
 
-it("wires the existing company navigation logout control to shared teardown and redirect", () => {
+function renderNavigation() {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   window.appConfig = { ...window.appConfig, releaseVersion: "1.0.0" };
   const root = createRoot(document.createElement("div"));
   try {
     act(() => root.render(<CompanyLayout />));
-    expect(jest.mocked(CompanyNavigation).mock.calls[0]?.[0].onLogOut).toBe(logOutAndRedirect);
-    expect(jest.mocked(CompanyNavigation).mock.calls[0]?.[0]).toMatchObject({
-      companyCount: 1,
-      isSiteAdmin: true,
-      links: { adminPanel: "/admin", newCompany: "/new" },
-    });
+    return jest.mocked(CompanyNavigation).mock.lastCall?.[0];
   } finally {
     act(() => root.unmount());
   }
+}
+
+it("wires the existing company navigation logout control to shared teardown and redirect", () => {
+  const navigation = renderNavigation();
+  expect(navigation?.onLogOut).toBe(logOutAndRedirect);
+  expect(navigation).toMatchObject({
+    companyCount: 1,
+    isSiteAdmin: true,
+    links: { adminPanel: "/admin", newCompany: "/new" },
+  });
 });

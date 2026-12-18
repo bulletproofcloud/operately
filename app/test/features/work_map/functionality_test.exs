@@ -40,22 +40,24 @@ defmodule Operately.Features.WorkMap.FunctionalityTest do
       |> Steps.assert_work_map_item_visible(:company_child_project2)
       |> Steps.collapse_work_map_goal(:company_goal1)
       |> Steps.assert_work_map_item_hidden(:company_child_project1)
-      |> Steps.go_to_goals_tab()
+      |> Steps.visit_company_work_map_tab(:goals)
+      |> Steps.assert_company_goals_are_displayed()
       |> Steps.assert_work_map_item_hidden(:company_child_project1)
-      |> Steps.go_to_all_tab()
+      |> Steps.visit_company_work_map()
       |> Steps.collapse_work_map_goal(:company_goal2)
       |> Steps.open_work_map_goal(:company_goal1)
       |> Steps.assert_on_goal_page(:company_goal1)
       |> Steps.visit_company_work_map()
+      |> Steps.assert_company_goals_are_displayed()
       |> Steps.assert_work_map_item_hidden(:company_child_project1)
       |> Steps.assert_work_map_item_hidden(:company_child_project2)
     end
 
-    feature "Projects with future start dates show as Pending, not Outdated", ctx do
+    feature "A future project shows that its first check-in is pending", ctx do
       ctx
       |> Steps.given_project_with_future_start_date_exists()
       |> Steps.visit_company_work_map()
-      |> Steps.assert_project_status_is_pending()
+      |> Steps.assert_project_check_in_is_pending()
     end
   end
 end

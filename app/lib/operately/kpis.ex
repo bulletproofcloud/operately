@@ -2,11 +2,13 @@ defmodule Operately.Kpis do
   import Ecto.Query, warn: false
 
   alias Operately.Repo
+  alias Operately.Goals.Goal
   alias Operately.Kpis.{Kpi, KpiAnnotation, KpiEntry, KpiEntryEdit}
 
   @kpi_actions [
     "kpi_created",
     "kpi_edited",
+    "kpi_goal_link_changed",
     "kpi_deleted",
     "kpi_entry_logged",
     "kpi_entry_edited",
@@ -18,6 +20,16 @@ defmodule Operately.Kpis do
   ]
 
   def kpi_actions, do: @kpi_actions
+
+  def in_company(company_id, space_id) do
+    query = from k in Kpi, join: s in assoc(k, :space), as: :space, where: s.company_id == ^company_id
+    if space_id, do: where(query, [k], k.space_id == ^space_id), else: query
+  end
+
+  def visible_in_company(person, space_id) do
+    in_company(person.company_id, space_id)
+    |> Operately.Access.Filters.filter_by_view_access(person.id, named_binding: :space)
+  end
 
   def list_kpis(space_id) do
     from(k in Kpi, where: k.space_id == ^space_id, order_by: k.name)
@@ -38,10 +50,30 @@ defmodule Operately.Kpis do
   def get_kpi(id), do: Repo.get(Kpi, id)
   def get_kpi!(id), do: Repo.get!(Kpi, id)
 
+  @doc "Loads the goals this KPI measures, their matching targets, and any parents visible to the viewer."
+  def load_measured_goals(kpi, person) do
+    visible_goals =
+      Goal
+      |> Goal.scope_company(person.company_id)
+      |> Operately.Access.Filters.filter_by_view_access(person.id)
+
+    targets = from t in Operately.Goals.targets_with_current_values(person), where: t.kpi_id == ^kpi.id
+
+    goals =
+      from(g in visible_goals,
+        join: t in subquery(targets), on: t.goal_id == g.id,
+        order_by: [g.name, g.id, t.index, t.id],
+        preload: [targets: t, parent_goal: ^visible_goals]
+      )
+      |> Repo.all()
+
+    %{kpi | measured_goals: goals}
+  end
+
   def get_entry(id), do: Repo.get(KpiEntry, id)
 
   def list_entries(kpi_id) do
-    from(e in KpiEntry, where: e.kpi_id == ^kpi_id, order_by: e.period)
+    from(e in KpiEntry, where: e.kpi_id == ^kpi_id, order_by: [e.period, e.inserted_at, e.id])
     |> Repo.all()
   end
 
@@ -87,7 +119,7 @@ defmodule Operately.Kpis do
         where: e.kpi_id in ^kpi_ids,
         select: %{
           id: e.id,
-          rank: row_number() |> over(partition_by: e.kpi_id, order_by: [desc: e.period, desc: e.inserted_at])
+          rank: row_number() |> over(partition_by: e.kpi_id, order_by: [desc: e.period, desc: e.inserted_at, desc: e.id])
         }
       )
 
@@ -95,7 +127,7 @@ defmodule Operately.Kpis do
       join: r in subquery(ranked),
       on: r.id == e.id,
       where: r.rank <= ^limit,
-      order_by: [asc: e.kpi_id, asc: e.period, asc: e.inserted_at]
+      order_by: [asc: e.kpi_id, asc: e.period, asc: e.inserted_at, asc: e.id]
     )
     |> Repo.all()
     |> Repo.preload(:recorded_by)

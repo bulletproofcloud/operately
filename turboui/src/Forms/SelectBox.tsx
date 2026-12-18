@@ -1,6 +1,7 @@
+import { portalPosition, useEmbedding } from "../Embedding";
 import { useSelectLocalization } from "../SelectLocalization";
 import * as React from "react";
-import Select, { type StylesConfig } from "react-select";
+import Select, { type SelectComponentsConfig, type GroupBase, type StylesConfig } from "react-select";
 
 import { createTestId } from "../TestableElement";
 import classNames from "../utils/classnames";
@@ -19,30 +20,65 @@ export function SelectBox(props: SelectBoxProps) {
   );
 }
 
-function SelectBoxInput({ field, placeholder, options }: SelectBoxProps) {
-  const localization = useSelectLocalization<SelectBoxOption>();
+function SelectBoxInput({ field, ...props }: SelectBoxProps) {
   const [value, setValue] = useFieldValue(field);
   const error = useFieldError(field);
 
+  return <SelectBoxControl {...props} id={field} value={value} onChange={setValue} error={!!error} />;
+}
+
+interface SelectBoxControlProps extends Omit<SelectBoxProps, "field" | "label" | "labelIcon" | "hidden" | "required"> {
+  id: string;
+  value: unknown;
+  onChange: (value: SelectBoxOption["value"] | undefined) => void;
+  error?: boolean;
+  components?: SelectComponentsConfig<SelectBoxOption, false, GroupBase<SelectBoxOption>>;
+}
+
+// The select box without a Forms context, for forms that keep their own state.
+export function SelectBoxControl({
+  id,
+  value,
+  onChange,
+  error,
+  placeholder,
+  options,
+  portalMenu,
+  searchable,
+  maxMenuHeight,
+  components,
+}: SelectBoxControlProps) {
+  const embedding = useEmbedding();
+  const localization = useSelectLocalization<SelectBoxOption>();
+
   return (
-    <div data-test-id={createTestId(field)} className="min-w-0 flex-1">
+    <div data-test-id={createTestId(id)} className="min-w-0 flex-1">
       <Select
         {...localization}
+        inputId={id}
+        components={components}
+        isSearchable={searchable}
+        maxMenuHeight={maxMenuHeight}
+        menuPosition={portalMenu ? "fixed" : undefined}
+        menuPlacement={portalMenu ? "auto" : undefined}
+        menuPortalTarget={
+          portalMenu && typeof document !== "undefined" ? (embedding?.portalContainer ?? document.body) : undefined
+        }
         unstyled={true}
         className="min-w-0 flex-1"
         placeholder={placeholder ?? localization.placeholder}
         classNames={selectBoxClassNames(!!error)}
         value={options.find(({ value: optionValue }) => optionValue === value)}
-        onChange={(option) => setValue(option?.value)}
+        onChange={(option) => onChange(option?.value)}
         options={options}
         formatOptionLabel={(option, { context }) =>
           context === "menu" ? (
-            <span data-test-id={createTestId(field, "option", String(option.value))}>{option.label}</span>
+            <span data-test-id={createTestId(id, "option", String(option.value))}>{option.label}</span>
           ) : (
             option.label
           )
         }
-        styles={selectBoxStyles()}
+        styles={selectBoxStyles(embedding?.portalContainer)}
       />
     </div>
   );
@@ -75,8 +111,16 @@ function selectBoxOptionStyles({ isFocused }: { isFocused: boolean }) {
   });
 }
 
-function selectBoxStyles(): StylesConfig<SelectBoxOption, false> {
+function selectBoxStyles(container?: HTMLElement): StylesConfig<SelectBoxOption, false> {
   return {
+    menuPortal: (provided) => ({
+      ...provided,
+      ...portalPosition(
+        { left: Number(provided.left), top: Number(provided.top), width: Number(provided.width) },
+        container,
+      ),
+      zIndex: 60,
+    }),
     valueContainer: (provided) => ({ ...provided, minWidth: 0 }),
     singleValue: (provided) => ({
       ...provided,

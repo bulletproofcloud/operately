@@ -50,7 +50,8 @@ defmodule OperatelyWeb.Api.InlineThreads.ReplyTest do
     setup ctx, do: ctx |> Support.add_document() |> Support.create()
 
     test "rejects deleted documents", ctx do
-      ctx.document |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update!()
+      document = Repo.preload(ctx.document, [:node, :resource_hub])
+      assert {:ok, _} = Operately.Operations.ResourceHubDocumentDeleting.run(ctx.creator, document)
       assert {404, _} = mutation(ctx.conn, [:inline_threads, :reply], inputs(ctx))
     end
 
@@ -75,6 +76,14 @@ defmodule OperatelyWeb.Api.InlineThreads.ReplyTest do
     test "invalid content does not insert a reply", ctx do
       assert {400, _} = mutation(ctx.conn, [:inline_threads, :reply], %{inputs(ctx) | content: "{}"})
       assert Repo.aggregate(Operately.Updates.Comment, :count) == 1
+    end
+
+    test "returns a preview when replying to a long thread", ctx do
+      for number <- 1..2, do: Support.add_reply(ctx, number)
+
+      assert {200, %{thread: thread}} = mutation(ctx.conn, [:inline_threads, :reply], inputs(ctx))
+      assert thread.earlier_reply_count == 1
+      assert length(thread.messages) == 3
     end
   end
 

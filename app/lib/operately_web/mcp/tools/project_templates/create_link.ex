@@ -38,7 +38,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateLink do
             "parent_folder_id" => JsonSchema.nullable(JsonSchema.string("Optional parent folder identifier.")),
             "name" => JsonSchema.string("The link name."),
             "url" => JsonSchema.string("The external URL.", format: "uri"),
-            "description" => JsonSchema.nullable(JsonSchema.string("Optional Markdown description.")),
+            "description" => JsonSchema.nullable(JsonSchema.markdown("Optional Markdown description.")),
             "type" => JsonSchema.string("The link provider type.", enum: @link_types)
           },
           required: ["template_id", "name", "url", "type"]
@@ -51,7 +51,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateLink do
   def call(conn, arguments) do
     with {:ok, template_id} <- Helpers.decode_id(arguments["template_id"]),
          {:ok, parent_folder_id} <- Helpers.decode_optional_id(arguments["parent_folder_id"]),
-         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(arguments["description"]),
+         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(conn, arguments["description"]),
          {:ok, type} <- Helpers.decode_enum(arguments["type"], @link_types) do
       CreateLink.call(conn, %{template_id: template_id, parent_folder_id: parent_folder_id, name: arguments["name"], url: arguments["url"], description: description, type: type})
     end

@@ -39,7 +39,6 @@ defmodule Operately.Projects.Milestone do
     field :available_statuses, {:array, :map}, virtual: true
 
     timestamps()
-    soft_delete()
     request_info()
     requester_access_level()
   end
@@ -57,7 +56,6 @@ defmodule Operately.Projects.Milestone do
       :deadline_at,
       :status,
       :completed_at,
-      :deleted_at,
       :description,
       :tasks_kanban_state,
       :tasks_ordering_state,
@@ -65,6 +63,7 @@ defmodule Operately.Projects.Milestone do
     ])
     |> cast_embed(:timeframe)
     |> validate_required([:title, :tasks_kanban_state, :project_id, :subscription_list_id])
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   def set_status(milestone, :pending) do
@@ -117,17 +116,7 @@ defmodule Operately.Projects.Milestone do
     fn milestone ->
       comment_ids = Enum.map(milestone.comments, &(&1.comment_id))
 
-      notifications_map =
-        from(n in Operately.Notifications.Notification,
-          join: a in assoc(n, :activity),
-          where: a.action == "project_milestone_commented",
-          where: a.content["comment_id"] in ^comment_ids,
-          where: n.person_id == ^person.id,
-          where: not n.read,
-          select: {a.content["comment_id"], n}
-        )
-        |> Repo.all()
-        |> Map.new()
+      notifications_map = Operately.Notifications.UnreadNotificationsLoader.for_comments(comment_ids, person, ["project_milestone_commented"])
 
       comments =
         Enum.map(milestone.comments, fn comment ->

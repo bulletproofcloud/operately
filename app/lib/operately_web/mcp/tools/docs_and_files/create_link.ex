@@ -52,16 +52,13 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.CreateLink do
             "name" => JsonSchema.string("The link name."),
             "url" => JsonSchema.string("The absolute URL for the link.", format: "uri"),
             "type" => JsonSchema.string("The link type.", enum: @valid_link_types),
-            "description" => JsonSchema.string("An optional plain text or markdown link description."),
+            "description" => JsonSchema.markdown("An optional plain text or markdown link description."),
             "notify_person_ids" =>
               JsonSchema.array(
                 JsonSchema.string("A person identifier."),
-                description: "Optional people to notify about this link. Defaults to none beyond the author."
+                description: "Person IDs to notify on publication. An empty list opts out of automatic notifications unless notify_everyone is true."
               ),
-            "notify_everyone" =>
-              JsonSchema.boolean(
-                "When true, notify everyone eligible for this resource hub. Defaults to false."
-              )
+            "notify_everyone" => JsonSchema.boolean("Enable the existing broadcast on publication. Defaults to true only when both notification options are omitted.")
           },
           required: ["name", "url", "type"]
         ),
@@ -81,8 +78,8 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.CreateLink do
     with {:ok, scope_inputs} <- Helpers.decode_hub_scope(arguments),
          {:ok, folder_id} <- Helpers.decode_optional_id(arguments["folder_id"]),
          {:ok, type} <- decode_link_type(arguments["type"]),
-         {:ok, description} <- decode_optional_description(arguments["description"]),
-         {:ok, notification_inputs} <- Helpers.decode_notification_inputs(arguments) do
+         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(conn, arguments["description"]),
+         {:ok, notification_inputs} <- Helpers.decode_posting_notification_inputs(arguments) do
       LinkCreate.call(
         conn,
         Map.merge(
@@ -101,7 +98,4 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.CreateLink do
 
   defp decode_link_type(type) when type in @valid_link_types, do: {:ok, String.to_existing_atom(type)}
   defp decode_link_type(_), do: {:error, :invalid_arguments}
-
-  defp decode_optional_description(nil), do: {:ok, nil}
-  defp decode_optional_description(description), do: Helpers.markdown_to_rich_text_allow_blank(description)
 end

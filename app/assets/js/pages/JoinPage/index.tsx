@@ -162,7 +162,11 @@ function OidcLogin({ member }: Pick<LoadedData, "member">) {
       <div className="space-y-2">
         <SignInWithOidcButton />
         <div className="text-xs text-content-dimmed">
-          * Sign in with the account for <span className="font-semibold break-all">{member.email}</span>.
+          <Trans
+            i18nKey="* Sign in with the account for <email>{{email}}</email>."
+            values={{ email: member.email }}
+            components={{ email: <span className="font-semibold break-all" /> }}
+          />
         </div>
       </div>
     </div>

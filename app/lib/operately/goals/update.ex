@@ -34,6 +34,7 @@ defmodule Operately.Goals.Update do
     embeds_many :checks, Operately.Goals.Update.Check, on_replace: :delete
 
     # populated with after load hooks
+    field :visible_kpis, :map, virtual: true, default: %{}
     field :potential_subscribers, :any, virtual: true
     field :notifications, :any, virtual: true, default: []
     field :permissions, :any, virtual: true
@@ -70,7 +71,7 @@ defmodule Operately.Goals.Update do
       states: [
         %{name: :draft, allow_transition_to: [:scheduled, :published]},
         %{name: :scheduled, allow_transition_to: [:draft, :published]},
-        %{name: :published, allow_transition_to: [], on_enter: &set_published_at/1}
+        %{name: :published, allow_transition_to: [], on_enter: &publish/1}
       ]
     })
     |> validate_required([
@@ -81,6 +82,7 @@ defmodule Operately.Goals.Update do
       :state,
       :subscription_list_id
     ])
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   def valid_statuses, do: @valid_statuses
@@ -95,8 +97,10 @@ defmodule Operately.Goals.Update do
   defp cast_timeframe(changeset, %{"timeframe" => nil}), do: put_embed(changeset, :timeframe, %Timeframe{})
   defp cast_timeframe(changeset, _attrs), do: cast_embed(changeset, :timeframe)
 
-  defp set_published_at(changeset) do
-    put_change(changeset, :published_at, Operately.Time.utc_datetime_now())
+  defp publish(changeset) do
+    changeset
+    |> put_change(:published_at, Operately.Time.utc_datetime_now())
+    |> prepare_changes(&Operately.Goals.CheckInTargets.capture/1)
   end
 
   #

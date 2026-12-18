@@ -4,8 +4,9 @@ import * as Popover from "../Embedding/Popover";
 import * as React from "react";
 
 import { IconCircleX, IconExternalLink, IconSearch, IconUser, IconUserPlus } from "../icons";
+import { UnstyledButton } from "../Button/UnstalyedButton";
 import { Avatar } from "../Avatar";
-import { DivLink } from "../Link";
+import { BlackLink, DivLink } from "../Link";
 import { createTestId } from "../TestableElement";
 import classNames from "../utils/classnames";
 
@@ -32,7 +33,14 @@ export namespace PersonField {
     onSearch: (query: string) => Promise<void>;
   }
 
+  export interface Picker {
+    title: string;
+    placeholder: string;
+    removeLabel: string;
+  }
+
   interface BaseProps {
+    picker?: Picker;
     person: Person | null;
 
     isOpen?: boolean;
@@ -44,6 +52,7 @@ export namespace PersonField {
     emptyStateReadOnlyMessage?: string;
     extraDialogMenuOptions?: DialogMenuOptionProps[];
     variant?: "inline" | "form-field";
+    trigger?: Pick<Popover.PopoverTriggerProps, "children" | "className" | "aria-label">;
     testId?: string;
     onOpenChange?: (isOpen: boolean) => void;
     onCloseAutoFocus?: (event: Event) => void;
@@ -66,6 +75,7 @@ export namespace PersonField {
   export type Props = ReadonlyProps | EditableProps;
 
   export interface State {
+    picker?: Picker;
     isOpen: boolean;
     setIsOpen: (isOpen: boolean) => void;
 
@@ -98,7 +108,7 @@ export function PersonField(props: PersonField.Props) {
 
   return (
     <Popover.Root open={state.isOpen} onOpenChange={state.setIsOpen}>
-      <Trigger state={state} />
+      <Trigger state={state} trigger={props.trigger} />
       <Dialog state={state} />
     </Popover.Root>
   );
@@ -157,6 +167,7 @@ export function useState(props: PersonField.Props): PersonField.State {
   };
 
   return {
+    picker: props.picker,
     person: props.person,
     setPerson: props.setPerson,
 
@@ -182,7 +193,11 @@ export function useState(props: PersonField.Props): PersonField.State {
   };
 }
 
-function Trigger({ state }: { state: PersonField.State }) {
+function Trigger({ state, trigger }: { state: PersonField.State; trigger: PersonField.Props["trigger"] }) {
+  if (trigger) {
+    return <Popover.Trigger {...trigger} data-test-id={state.testId} aria-disabled={state.readonly || undefined} />;
+  }
+
   const triggerContent = (
     <>
       <TriggerIcon state={state} />
@@ -237,7 +252,7 @@ function calcTriggerClass(state: PersonField.State) {
     });
   } else {
     return classNames({
-      "flex items-center gap-2 truncate text-left": true,
+      "flex max-w-full items-center gap-2 truncate text-left": true,
       "focus:outline-none focus:ring-2 focus:ring-primary-base hover:bg-surface-dimmed px-1.5 py-1 -my-1 -mx-1.5 rounded":
         !state.readonly || hasMenuActions,
       "cursor-pointer": !state.readonly || hasClickableProfile || hasMenuActions,
@@ -270,7 +285,7 @@ function TriggerIcon({ state }: { state: PersonField.State }) {
       <div
         className={classNames(
           {
-            "border border-content-subtle border-dashed rounded-full flex items-center justify-center": true,
+            "border border-content-subtle border-dashed rounded-full flex shrink-0 items-center justify-center": true,
             "hover:border-content-accent transition-all duration-200": state.avatarOnly && !state.readonly,
             "hover:scale-105": state.avatarOnly && !state.readonly,
           },
@@ -294,14 +309,16 @@ function TriggerText({ state }: { state: PersonField.State }) {
   if (state.person) {
     return (
       <div className="-mt-0.5 truncate">
-        <div className={(state.size === "small" ? "text-xs" : "text-sm") + " font-medium"}>{state.person.fullName}</div>
+        <div className={(state.size === "small" ? "text-xs" : "text-sm") + " truncate font-medium"}>
+          {state.person.fullName}
+        </div>
         {state.showTitle && state.person.title && <div className="text-xs truncate">{state.person.title}</div>}
       </div>
     );
   } else {
     return (
       <div className="truncate">
-        <div className={(state.size === "small" ? "text-xs" : "text-sm") + " font-medium text-content-dimmed"}>
+        <div className={(state.size === "small" ? "text-xs" : "text-sm") + " truncate font-medium text-content-dimmed"}>
           {state.readonly ? state.emptyStateReadOnlyMessage : state.emptyStateMessage}
         </div>
       </div>
@@ -330,8 +347,39 @@ function Dialog({ state }: { state: PersonField.State }) {
           }
         }}
       >
-        {state.dialogMode === "menu" && <DialogMenu state={state} />}
-        {state.dialogMode === "search" && <DialogSearch state={state} />}
+        {state.picker ? (
+          <>
+            <div className="flex items-center justify-between gap-2 border-b border-surface-outline px-2 py-1.5 text-sm font-semibold">
+              {state.picker.title}
+              {state.person?.profileLink && (
+                <BlackLink
+                  to={state.person.profileLink}
+                  aria-label={i18n.t("View profile")}
+                  title={i18n.t("View profile")}
+                >
+                  <IconExternalLink size={14} />
+                </BlackLink>
+              )}
+            </div>
+            <DialogSearch state={state} />
+            {state.person && (
+              <UnstyledButton
+                className="w-full border-t border-surface-outline px-2 py-1.5 text-left text-sm hover:bg-surface-highlight"
+                testId={`${state.testId}-clear-assignment`}
+                onClick={() => {
+                  state.setPerson?.(null);
+                  state.setIsOpen(false);
+                }}
+              >
+                {state.picker.removeLabel}
+              </UnstyledButton>
+            )}
+          </>
+        ) : state.dialogMode === "menu" ? (
+          <DialogMenu state={state} />
+        ) : (
+          <DialogSearch state={state} />
+        )}
       </Popover.Content>
     </Popover.Portal>
   );
@@ -532,7 +580,8 @@ function DialogSearch({ state }: { state: PersonField.State }) {
         {/* Use text-base (16px) on mobile to prevent auto-zoom and text-sm (14px) on desktop for consistency */}
         <input
           className="w-full border border-surface-outline rounded-lg px-2 py-1.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary-base bg-surface-base text-content-base"
-          placeholder={t("Search...")}
+          aria-label={state.picker?.placeholder}
+          placeholder={state.picker?.placeholder ?? t("Search...")}
           value={state.searchQuery}
           autoFocus
           onChange={(e) => state.setSearchQuery(e.target.value)}

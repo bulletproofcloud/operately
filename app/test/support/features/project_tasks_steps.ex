@@ -288,7 +288,12 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
   step :add_task_from_milestone_page, ctx, title do
     ctx
     |> UI.click(testid: "tasks-section-add-task")
-    |> UI.fill(Wallaby.Query.css("[data-test-id^=\"inline-task-creator-milestonepage\"]"), with: title)
+    |> enter_task_on_milestone_page(title)
+  end
+
+  step :enter_task_on_milestone_page, ctx, title do
+    ctx
+    |> UI.fill(testid: "inline-task-creator-milestonepage", with: title)
     |> UI.press_enter()
     |> UI.sleep(500)
   end
@@ -390,7 +395,7 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     ctx
     |> UI.find(UI.query(testid: "task-activity-section"), fn el ->
       el
-      |> UI.click_text("Write a comment here...")
+      |> UI.click(testid: "add-comment")
       |> UI.fill_rich_text(comment)
       |> UI.click_button("Post")
     end)
@@ -401,7 +406,7 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     ctx
     |> UI.find(UI.query(testid: "task-activity-section"), fn el ->
       el
-      |> UI.click_text("Write a comment here...")
+      |> UI.click(testid: "add-comment")
       |> UI.mention_person_in_rich_text(person)
       |> UI.click_button("Post")
     end)
@@ -604,6 +609,23 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     task = Task.get!(:system, name: title)
 
     Map.put(ctx, :task, task)
+  end
+
+  step :assert_task_row_order, ctx, titles do
+    expected_ids =
+      Enum.map(titles, fn title ->
+        Task.get!(:system, name: title, milestone_id: ctx.milestone.id)
+        |> Paths.task_id()
+      end)
+
+    for id <- expected_ids do
+      UI.assert_has(ctx, css: ~s([data-task-row-id="#{id}"]))
+    end
+
+    rows = Wallaby.Browser.all(ctx.session, Wallaby.Query.css("[data-task-row-id]"))
+    assert Enum.map(rows, &Wallaby.Element.attr(&1, "data-task-row-id")) == expected_ids
+
+    ctx
   end
 
   step :assert_task_name, ctx, name do
@@ -940,16 +962,6 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     })
   end
 
-  step :assert_space_member_task_description_updated_email_sent, ctx do
-    ctx
-    |> EmailSteps.assert_activity_email_sent(%{
-      where: ctx.project.name,
-      to: ctx.space_member,
-      author: ctx.contributor,
-      action: "updated the description for \"#{ctx.task.name}\""
-    })
-  end
-
   #
   # Notifications
   #
@@ -1050,7 +1062,8 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     ctx
     |> UI.login_as(ctx.space_member)
     |> NotificationsSteps.visit_notifications_page()
-    |> UI.refute_text("Updated the description of: #{ctx.task.name}")
+    |> UI.assert_has(testid: "notifications-bell")
+    |> UI.refute_has(testid: "notification-item-task_description_change")
   end
 
   step :assert_task_description_indicator_visible, ctx do
@@ -1071,8 +1084,8 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     end)
   end
 
-  step :assert_task_comment_indicator_not_visible, ctx do
-    task_id = Paths.task_id(ctx.task_without_comments)
+  step :assert_task_comment_indicator_not_visible, ctx, task_key \\ :task_without_comments do
+    task_id = Paths.task_id(Map.fetch!(ctx, task_key))
 
     ctx
     |> UI.find(UI.query(testid: UI.testid(["task", task_id])), fn el ->
@@ -1080,14 +1093,13 @@ defmodule Operately.Support.Features.ProjectTasksSteps do
     end)
   end
 
-  step :assert_task_comment_count, ctx, expected_count do
-    task_id = Paths.task_id(ctx.task_with_comments)
+  step :assert_task_comment_count, ctx, count: expected_count, task: task_key do
+    task_id = Paths.task_id(Map.fetch!(ctx, task_key))
 
     ctx
     |> UI.find(UI.query(testid: UI.testid(["task", task_id])), fn el ->
       el
-      |> UI.assert_has(testid: "comments-indicator")
-      |> UI.assert_text(Integer.to_string(expected_count))
+      |> UI.assert_text(Integer.to_string(expected_count), testid: "comments-indicator")
     end)
   end
 

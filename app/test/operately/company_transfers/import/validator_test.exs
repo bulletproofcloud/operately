@@ -12,6 +12,73 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
     assert :ok = Validator.validate(build_package())
   end
 
+  test "accepts an export with a different Operately version when its resource activities are valid" do
+    node_id = Ecto.UUID.generate()
+    activity = %{"action" => "resource_hub_file_created", "content" => %{"files" => [%{"node_id" => node_id}]}}
+
+    assert :ok = Validator.validate(package_with_resource_activity(activity, node_id, "1.0.0"))
+  end
+
+  test "rejects obsolete deletion events and missing resource nodes even when versions match" do
+    existing_node = Ecto.UUID.generate()
+    missing_node = Ecto.UUID.generate()
+
+    for {action, content} <- [
+          {"resource_hub_link_deleted", %{"node_id" => existing_node}},
+          {"resource_hub_document_edited", %{"node_id" => missing_node}},
+          {"resource_hub_parent_folder_edited", %{"resource_type" => "folder"}},
+          {"resource_hub_file_created", %{"files" => [%{"node_id" => existing_node}, %{"node_id" => missing_node}]}}
+        ] do
+      activity = %{"action" => action, "content" => content}
+      assert {:error, [%{"code" => "unsupported_resource_activities"}]} = Validator.validate(package_with_resource_activity(activity, existing_node, Operately.version()))
+    end
+  end
+
+  test "validate/1 rejects project discussion activities without a matching project message" do
+    project_id = Ecto.UUID.generate()
+    discussion_id = Ecto.UUID.generate()
+
+    package =
+      build_package(%{
+        tables: [
+          company_table([company_row()]),
+          %{
+            "name" => "activities",
+            "rows" => [
+              %{
+                "id" => Ecto.UUID.generate(),
+                "action" => "project_discussion_submitted",
+                "content" => %{"project_id" => project_id, "discussion_id" => discussion_id}
+              }
+            ]
+          }
+        ]
+      })
+
+    assert {:error, [%{"code" => "unsupported_project_discussions"}]} = Validator.validate(package)
+  end
+
+  test "rejects legacy goal discussion threads and references to another goal's message" do
+    goal_id = Ecto.UUID.generate()
+    discussion_id = Ecto.UUID.generate()
+    message = %{"id" => discussion_id, "goal_id" => goal_id, "author_id" => Ecto.UUID.generate()}
+    creation = %{"id" => Ecto.UUID.generate(), "action" => "goal_discussion_creation", "content" => %{"goal_id" => goal_id, "discussion_id" => discussion_id}}
+
+    for action <- ["goal_discussion_creation", "goal_discussion_editing", "discussion_editing"],
+        content <- [%{"goal_id" => goal_id, "activity_id" => creation["id"]}, %{"goal_id" => Ecto.UUID.generate(), "discussion_id" => discussion_id}] do
+      package =
+        build_package(%{
+          tables: [
+            company_table([company_row()]),
+            %{"name" => "messages", "rows" => [message]},
+            %{"name" => "activities", "rows" => [creation, %{"action" => action, "id" => Ecto.UUID.generate(), "content" => content}]}
+          ]
+        })
+
+      assert {:error, [%{"code" => "unsupported_goal_discussions"}]} = Validator.validate(package)
+    end
+  end
+
   test "validate/1 rejects packages without exactly one company row" do
     package =
       build_package(%{
@@ -62,8 +129,11 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
   end
 
   test "validate/1 rejects discussion and goal update rows without valid authors" do
-    invalid_message_id = Ecto.UUID.generate()
+    space_discussion_id = Ecto.UUID.generate()
+    project_draft_id = Ecto.UUID.generate()
+    project_discussion_id = Ecto.UUID.generate()
     invalid_goal_update_id = Ecto.UUID.generate()
+    project_id = Ecto.UUID.generate()
 
     package =
       build_package(%{
@@ -72,8 +142,22 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
           account_table([account_row()]),
           message_table([
             %{
-              "id" => invalid_message_id,
-              "author_id" => nil
+              "id" => space_discussion_id,
+              "author_id" => nil,
+              "messages_board_id" => Ecto.UUID.generate(),
+              "state" => "published"
+            },
+            %{
+              "id" => project_draft_id,
+              "author_id" => nil,
+              "project_id" => project_id,
+              "state" => "draft"
+            },
+            %{
+              "id" => project_discussion_id,
+              "author_id" => "invalid",
+              "project_id" => project_id,
+              "state" => "published"
             }
           ]),
           goal_update_table([
@@ -87,7 +171,7 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
 
     assert {:error, errors} = Validator.validate(package)
 
-    assert find_error(errors, "invalid_message_authors")["details"]["row_ids"] == [invalid_message_id]
+    assert find_error(errors, "invalid_message_authors")["details"]["row_ids"] == [space_discussion_id, project_draft_id, project_discussion_id]
     assert find_error(errors, "invalid_goal_update_authors")["details"]["row_ids"] == [invalid_goal_update_id]
   end
 
@@ -136,7 +220,17 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
         manifest: %{
           "files_count" => 1
         },
-        tables: [],
+        tables: [
+          account_table([account_row(email: "member@example.com"), account_row(email: "member@example.com")]),
+          %{
+            "name" => "activities",
+            "rows" => [
+              %{"action" => "project_discussion_submitted", "content" => %{}},
+              %{"action" => "resource_hub_file_deleted", "content" => %{}}
+            ]
+          },
+          message_table([%{"id" => Ecto.UUID.generate(), "author_id" => nil}])
+        ],
         files: [%{"path" => "files.zip"}]
       })
 
@@ -144,6 +238,10 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
 
     assert Enum.map(errors, & &1["code"]) == [
              "invalid_company_count",
+             "duplicate_account_emails",
+             "unsupported_project_discussions",
+             "unsupported_resource_activities",
+             "invalid_message_authors",
              "invalid_file_entries"
            ]
   end
@@ -164,6 +262,17 @@ defmodule Operately.CompanyTransfers.Import.ValidatorTest do
       table_map: Map.new(tables, &{&1["name"], &1}),
       files: files
     }
+  end
+
+  defp package_with_resource_activity(activity, node_id, version) do
+    build_package(%{
+      manifest: %{"operately_version" => version},
+      tables: [
+        company_table([company_row()]),
+        %{"name" => "resource_nodes", "rows" => [%{"id" => node_id}]},
+        %{"name" => "activities", "rows" => [activity]}
+      ]
+    })
   end
 
   defp company_table(rows) do

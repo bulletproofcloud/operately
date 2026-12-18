@@ -2,10 +2,11 @@ import react from "@vitejs/plugin-react";
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { defineConfig, splitVendorChunkPlugin } from "vite";
+import { defineConfig } from "vite";
 import { moduleAnalyzerPlugin, resumeStdinPlugin } from "./assets/custom-vite-plugins.mjs";
 
 const isProd = process.env.NODE_ENV === "production";
+const isDev = process.env.NODE_ENV === "development";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devHost = process.env.OPERATELY_DEV_HOST;
 const portOffset = Number.parseInt(process.env.PORT_OFFSET || "4000", 10);
@@ -48,7 +49,7 @@ const copyStaticAssetsPlugin = () => ({
 });
 
 export default defineConfig({
-  plugins: [resumeStdinPlugin, moduleAnalyzerPlugin, react(), splitVendorChunkPlugin(), copyStaticAssetsPlugin()],
+  plugins: [resumeStdinPlugin, moduleAnalyzerPlugin, react(), copyStaticAssetsPlugin()],
 
   root: __dirname,
 
@@ -56,10 +57,16 @@ export default defineConfig({
     outDir: "priv/static",
     emptyOutDir: true,
     minify: isProd,
-    sourcemap: !isProd || "inline",
+    sourcemap: isProd ? "inline" : isDev,
     target: "es2020",
     manifest: true,
-    rollupOptions: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Keep vendor assets cacheable without pulling lazy dependencies into the app entry.
+          groups: [{ name: "vendor", test: /node_modules/, entriesAware: true }],
+        },
+      },
       input: {
         app: path.resolve(__dirname, "assets/js/app.tsx"),
       },

@@ -26,7 +26,7 @@ defmodule OperatelyWeb.Mcp.Tools.Kpis.CreateKpi do
             "unit" => JsonSchema.string("Measurement unit, such as USD or percent."),
             "cadence" => JsonSchema.string("Measurement cadence.", enum: ["weekly", "monthly"]),
             "champion_id" => JsonSchema.nullable(JsonSchema.string("The champion id.")),
-            "description" => JsonSchema.nullable(JsonSchema.string("Optional description in Markdown."))
+            "description" => JsonSchema.nullable(JsonSchema.markdown("Optional description in Markdown."))
           },
           required: ["space_id", "name", "unit", "cadence"]
         ),
@@ -43,7 +43,7 @@ defmodule OperatelyWeb.Mcp.Tools.Kpis.CreateKpi do
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "unit", :unit, &{:ok, &1}),
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "cadence", :cadence, &Helpers.decode_enum(&1, ["weekly", "monthly"])),
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "champion_id", :champion_id, &Helpers.decode_optional_id/1),
-         {:ok, inputs} <- Helpers.put_present(inputs, arguments, "description", :description, &Helpers.markdown_to_rich_text_nullable/1) do
+         {:ok, inputs} <- Helpers.put_present(inputs, arguments, "description", :description, &Helpers.markdown_to_rich_text_nullable(conn, &1)) do
       Api.call(conn, inputs)
     end
   end

@@ -10,6 +10,18 @@ function storyUrl(story: string) {
   return url.href;
 }
 
+test("the navbar shows the Work Map link with a hierarchy icon on desktop and mobile", async () => {
+  await page.setViewportSize({ width: 1440, height: 805 });
+  await page.goto(storyUrl("default"));
+
+  const workMapIcon = page.getByRole("link", { name: "Work Map", exact: true }).locator("svg.tabler-icon-sitemap");
+  await workMapIcon.waitFor();
+
+  await page.setViewportSize({ width: 374, height: 812 });
+  await page.getByRole("button", { name: "Navigation menu", exact: true }).click();
+  await workMapIcon.waitFor();
+});
+
 async function assertExpanded(trigger: Locator, expanded: boolean) {
   await trigger
     .page()
@@ -77,7 +89,7 @@ describe("mobile navigation in a browser", () => {
     await panel.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
-    const lastItem = await panel.locator("div").last().boundingBox();
+    const lastItem = await panel.locator('[data-test-id="log-out-button"]').boundingBox();
     assert.ok(lastItem && lastItem.y + lastItem.height <= 360);
     assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight));
 

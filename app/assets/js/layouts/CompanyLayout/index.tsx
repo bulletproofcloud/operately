@@ -4,12 +4,15 @@ import * as React from "react";
 
 import { CompanyNavigation } from "turboui";
 
+import csrfToken from "@/utils/csrf_token";
 import { logOutAndRedirect } from "@/routes/auth";
-import { Outlet, useNavigate } from "react-router";
+import { Outlet, useLocation, useNavigate } from "react-router";
 
 import { KeyboardShortcutsModal, useKeyboardShortcutsModal } from "./KeyboardShortcutsModal";
 
 import { useMe } from "@/contexts/CurrentCompanyContext";
+import { useBrowserDesktopLinks } from "@/features/desktopLinks";
+import { BrowserDesktopLinkPrompt } from "@/features/desktopLinks/BrowserDesktopLinkPrompt";
 import { DevBar } from "@/features/DevBar";
 import { useScrollToTopOnNavigationChange } from "@/hooks/useScrollToTopOnNavigationChange";
 import * as Billing from "@/models/billing";
@@ -23,6 +26,7 @@ import { useProductRelease } from "@/models/productReleases/useProductRelease";
 import { useCompanyLoaderData, useRefreshCompanyLoader } from "@/routes/useCompanyLoaderData";
 import { toAvailableUpdate } from "@/utils/versions";
 import { BillingDangerBanner } from "./BillingDangerBanner";
+import { ContactPolicyBanner } from "./ContactPolicyBanner";
 import { ProductReleaseAnnouncementBanner } from "./ProductReleaseAnnouncementBanner";
 import { SiteMessageBanner } from "./SiteMessageBanner";
 import { SupportSessionBanner } from "./SupportSessionBanner";
@@ -38,14 +42,16 @@ export default function CompanyLayout() {
 
   return (
     <div className="flex flex-col h-screen">
+      <BrowserDesktopLinkPrompt />
       <SiteMessageBanner />
       <ProductReleaseAnnouncementBanner productRelease={productRelease} canAnnounce={canAnnounce} />
       <Navigation onOpenKeyboardShortcuts={keyboardShortcutsModal.open} productRelease={productRelease} />
       <SupportSessionBanner />
 
       <BillingDangerBanner />
+      <ContactPolicyBanner />
 
-      <div className="relative flex-1 min-h-0 overflow-y-auto" ref={outletDiv}>
+      <div className="relative flex-1 min-h-0 overflow-y-auto [anchor-name:--company-page]" ref={outletDiv}>
         <Outlet />
       </div>
 
@@ -69,13 +75,40 @@ function Navigation({
   const me = useMe()!;
   const paths = usePaths();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const unreadNotificationCount = Notifications.useUnreadCount();
   const [reviewCount, refetchReviewCount] = useAssignmentsCount();
   useReviewRefreshSignal(refetchReviewCount);
   const search = useGlobalSearchHandler();
   const fullTextSearchPath = companySearchPathBuilder(paths);
 
+  const switchAccountInput = React.useRef<HTMLInputElement>(null);
+  const desktopAccounts = window.appConfig.desktopAccounts;
+  const browserDesktopLinks = useBrowserDesktopLinks();
+  function activeSection(): CompanyNavigation.Props["activeSection"] {
+    if (/\/work-map(?:\/v2)?\/?$/.test(pathname)) return "workMap";
+    if (pathname === paths.homePath()) return "home";
+    if (pathname === paths.profilePath(me.id)) return "profile";
+    if (pathname === paths.reviewPath()) return "review";
+    return undefined;
+  }
+
   const props: CompanyNavigation.Props = {
+    activeSection: activeSection(),
+    browserDesktopLinks,
+    desktopAccounts: desktopAccounts && {
+      accounts: desktopAccounts,
+      currentAccountId: window.appConfig.account.id,
+      onAdd: () => window.location.assign("/desktop/add"),
+      onOpenChooser: () => window.location.assign("/desktop/accounts"),
+      onSwitch: (id) => {
+        const input = switchAccountInput.current;
+        if (input) {
+          input.value = id;
+          input.form?.requestSubmit();
+        }
+      },
+    },
     companyName: company.name,
     companyCount: companiesData?.companies.length,
     isSiteAdmin: accountData?.account.siteAdmin ?? false,
@@ -91,7 +124,6 @@ function Navigation({
       profile: paths.profilePath(me.id),
       review: paths.reviewPath(),
       people: paths.peoplePath(),
-      orgChart: paths.orgChartPath(),
       notifications: paths.notificationsPath(),
       account: paths.accountPath(),
       companyAdmin: paths.companyAdminPath(),
@@ -127,5 +159,15 @@ function Navigation({
     availableUpdate: toAvailableUpdate(productRelease, window.appConfig.releaseVersion),
   };
 
-  return <CompanyNavigation {...props} />;
+  return (
+    <>
+      <CompanyNavigation {...props} />
+      {desktopAccounts && (
+        <form hidden method="post" action="/desktop/switch">
+          <input type="hidden" name="_csrf_token" value={csrfToken() ?? ""} />
+          <input ref={switchAccountInput} type="hidden" name="account_id" />
+        </form>
+      )}
+    </>
+  );
 }

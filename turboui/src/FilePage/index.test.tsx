@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { MemoryRouter } from "react-router";
@@ -29,6 +29,7 @@ jest.mock("../icons", () => {
     IconTrash: HiddenIcon,
     IconEdit: HiddenIcon,
     IconLink: HiddenIcon,
+    IconPaperclip: HiddenIcon,
     IconDownload: HiddenIcon,
   };
 });
@@ -165,6 +166,70 @@ describe("FilePage", () => {
 
     await user.click(screen.getByText("Download"));
     expect(onDownload).toHaveBeenCalled();
+  });
+
+  test("opens the original image in an in-app preview when enabled", async () => {
+    const user = userEvent.setup();
+    const viewUrl = "/blobs/original-photo";
+
+    render(
+      <MemoryRouter>
+        <FilePage
+          {...baseProps}
+          viewUrl={viewUrl}
+          previewImagesInApp
+          taskList={{ canEdit: false }}
+          hideReactions
+          hideComments
+          hideSubscriptions
+          hideDeleteModal
+        />
+      </MemoryRouter>,
+    );
+
+    const viewImage = screen.getByRole("button", { name: "View" });
+    await user.click(viewImage);
+
+    const preview = screen.getByRole("dialog", { name: baseProps.title });
+    expect(within(preview).getByRole("img")).toHaveAttribute("src", viewUrl);
+    expect(within(preview).getByRole("button", { name: "Close image preview" })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(preview).not.toBeInTheDocument();
+    expect(viewImage).toHaveFocus();
+  });
+
+  test.each([
+    ["local", "application/pdf"],
+    ["local", "application/octet-stream"],
+    ["s3", "application/pdf"],
+  ] as const)("offers the supported PDF actions for %s storage and %s", (storageType, contentType) => {
+    const pdf = { url: "/blobs/report", contentType, storageType };
+    const { container } = render(
+      <MemoryRouter>
+        <FilePage
+          {...baseProps}
+          taskList={{ canEdit: false }}
+          filename="report.pdf"
+          blob={pdf}
+          viewUrl={pdf.url}
+          previewImagesInApp
+          hideReactions
+          hideComments
+          hideSubscriptions
+          hideDeleteModal
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("button", { name: "Download" })).toBeVisible();
+    if (storageType === "s3") {
+      expect(container.querySelector("iframe")).toHaveAttribute("src", pdf.url + "#toolbar=0");
+      expect(screen.getByRole("link", { name: "View" })).toHaveAttribute("href", pdf.url);
+    } else {
+      expect(container.querySelector("iframe")).toBeNull();
+      expect(screen.queryByRole("link", { name: "View" })).toBeNull();
+    }
   });
 
   test("confirms deletion with a danger button", async () => {

@@ -23,7 +23,8 @@ defmodule Operately.Notifications.DirectMentionClassifier do
     {"task_adding", "description"},
     {"milestone_description_updating", "description"},
     {"goal_description_changed", "new_description"},
-    {"resource_hub_document_edited", "content"}
+    {"resource_hub_document_edited", "content"},
+    {"discussion_editing", "body"}
   ]
 
   @preloaded_content_actions [
@@ -36,12 +37,11 @@ defmodule Operately.Notifications.DirectMentionClassifier do
     {"kpi_entry_commented", %{resource: :comment, resource_id: {:content, "comment_id"}}},
     {"discussion_comment_submitted", %{resource: :comment, resource_id: {:content, "comment_id"}}},
     {"discussion_posting", %{resource: :message, resource_id: {:content, "discussion_id"}}},
-    {"discussion_editing", %{resource: :message, resource_id: {:content, "discussion_id"}}},
     {"goal_check_in", %{resource: :goal_update, resource_id: {:content, "update_id"}}},
     {"project_check_in_submitted", %{resource: :project_check_in, resource_id: {:content, "check_in_id"}}},
-    {"project_discussion_submitted", %{resource: :comment_thread, resource_id: {:content, "discussion_id"}}},
+    {"project_discussion_submitted", %{resource: :message, resource_id: {:content, "discussion_id"}}},
     {"goal_closing", %{resource: :comment_thread, resource_id: {:activity, :comment_thread_id}}},
-    {"goal_discussion_creation", %{resource: :comment_thread, resource_id: {:activity, :comment_thread_id}}},
+    {"goal_discussion_creation", %{resource: :message, resource_id: {:content, "discussion_id"}}},
     {"goal_reopening", %{resource: :comment_thread, resource_id: {:activity, :comment_thread_id}}},
     {"goal_timeframe_editing", %{resource: :comment_thread, resource_id: {:activity, :comment_thread_id}}},
     {"project_resuming", %{resource: :comment_thread, resource_id: {:activity, :comment_thread_id}}},
@@ -71,6 +71,7 @@ defmodule Operately.Notifications.DirectMentionClassifier do
     "password_first_time_changed",
     "group_edited",
     "message_archiving",
+    "reaction_received",
     "space_added",
     "space_joining",
     "space_member_removed",
@@ -85,7 +86,6 @@ defmodule Operately.Notifications.DirectMentionClassifier do
     "goal_check_in_edit",
     "goal_check_removing",
     "goal_check_toggled",
-    "goal_discussion_editing",
     "goal_due_date_changed",
     "goal_due_date_updating",
     "goal_editing",

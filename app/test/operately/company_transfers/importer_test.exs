@@ -1,5 +1,6 @@
 defmodule Operately.CompanyTransfers.ImporterTest do
   use Operately.DataCase
+  use Oban.Testing, repo: Operately.Repo
   import Ecto.Query, only: [from: 2]
 
   alias Operately.Activities
@@ -25,12 +26,83 @@ defmodule Operately.CompanyTransfers.ImporterTest do
   alias Operately.ResourceHubs.DocumentVersion
   alias Operately.ResourceHubs.File, as: ResourceHubFile
   alias Operately.Repo
+  alias Operately.Search
+  alias Operately.Search.CompanyIndexWorker
+  alias Operately.Support.RichText
   alias Operately.Support.CompanyTransfer.Helpers, as: Transfers
   alias OperatelyWeb.Paths, as: WebPaths
 
   setup do
     on_exit(fn -> File.rm_rf!(Paths.root()) end)
     {:ok, Factory.setup(%{})}
+  end
+
+  test "successful import queues destination indexing and makes imported bodies searchable", ctx do
+    ctx =
+      ctx
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space, name: "Imported project")
+      |> Factory.add_resource_hub(:hub, :space, :creator)
+      |> Factory.add_document(:document, :hub,
+        name: "Imported document",
+        content: RichText.rich_text("Unicorn archive material")
+      )
+
+    ctx.project
+    |> Project.changeset(%{description: RichText.rich_text("Quasar planning material")})
+    |> Operately.Blobs.Attachments.track(nil)
+    |> Repo.update!()
+
+    Oban.Testing.with_testing_mode(:manual, fn ->
+      assert {:ok, import_run} = export_and_stage_import(ctx)
+      assert {:ok, completed} = Importer.run(import_run)
+      assert completed.status == :completed
+      assert_enqueued(worker: CompanyIndexWorker, args: %{company_id: completed.company_id})
+
+      assert :ok = perform_job(Operately.CompanyTransfers.ImportWorker, %{import_run_id: completed.id})
+      assert Repo.reload!(completed) == completed
+
+      imported_project = Repo.get_by!(Project, company_id: completed.company_id, name: ctx.project.name)
+      imported_document = Document |> Repo.all() |> Enum.find(&(&1.name == ctx.document.name and &1.id != ctx.document.id))
+      imported_person = Repo.get_by!(Person, company_id: completed.company_id, account_id: ctx.account.id)
+
+      assert imported_project.id != ctx.project.id
+      assert imported_document.id != ctx.document.id
+      assert Search.search_company(imported_person, "Quasar") == []
+      assert Search.search_company(imported_person, "Unicorn") == []
+
+      assert %{failure: 0} = Oban.drain_queue(queue: :search_maintenance, with_recursion: true)
+
+      assert Enum.map(Search.search_company(imported_person, "Quasar"), & &1.id) == [imported_project.id]
+      assert Enum.map(Search.search_company(imported_person, "Unicorn"), & &1.id) == [imported_document.id]
+    end)
+  end
+
+  test "a rejected import queues no company indexing job", ctx do
+    Oban.Testing.with_testing_mode(:manual, fn ->
+      assert {:ok, import_run} = export_and_stage_import(ctx, &add_unknown_company_column(&1, "unknown", "value"))
+      assert {:error, {:unknown_columns, "companies", ["unknown"]}} = Importer.run(import_run)
+      refute_enqueued(worker: CompanyIndexWorker)
+    end)
+  end
+
+  test "a failed indexing job insert rolls back the destination company before onboarding", ctx do
+    ctx = Factory.add_company_member(ctx, :member)
+    member_email = ctx.member.email
+
+    Oban.Testing.with_testing_mode(:manual, fn ->
+      assert {:ok, import_run} = export_and_stage_import(ctx)
+      company_count = Repo.aggregate(Company, :count)
+
+      Repo.query!("ALTER TABLE oban_jobs ADD CONSTRAINT reject_company_index CHECK (worker <> 'Operately.Search.CompanyIndexWorker')")
+
+      assert {:error, {:exception, message}} = Importer.run(import_run)
+      assert message =~ "reject_company_index"
+      assert Repo.aggregate(Company, :count) == company_count
+      refute_received {:email, %{to: [{_, ^member_email}]}}
+      refute CompanyTransfers.get_import_run(import_run.id).status == :completed
+      refute_enqueued(worker: CompanyIndexWorker)
+    end)
   end
 
   test "run/1 imports the minimal relational package with translated ids and reused accounts", ctx do
@@ -104,6 +176,34 @@ defmodule Operately.CompanyTransfers.ImporterTest do
              "reused_count" => 2,
              "created_count" => 0
            }
+  end
+
+  test "run/1 preserves company and space Work Maps with imported resource IDs", ctx do
+    alias Operately.{Groups.Group, Kpis.Kpi, ShortUuid, WorkMaps.Settings}
+
+    ctx = ctx |> Factory.add_space(:space) |> Factory.add_project(:project, :space) |> Factory.add_goal(:goal, :space)
+    kpi = Operately.KpisFixtures.kpi_fixture(ctx.creator, %{space_id: ctx.space.id})
+    filters = [
+      %{"field" => "space", "operator" => "is", "values" => [ShortUuid.encode!(ctx.space.id)]},
+      %{"field" => "champion", "operator" => "is", "values" => [ShortUuid.encode!(ctx.creator.id)]},
+      %{"field" => "name", "operator" => "contains", "values" => ["release"]}
+    ]
+    Repo.insert!(%Settings{company_id: ctx.company.id, default_view: %{"view" => "timeline", "filters" => filters}, ordered_item_ids: [ctx.project.id, ctx.goal.id]})
+    Repo.insert!(%Settings{space_id: ctx.space.id, pinned_kpi_ids: [kpi.id]})
+
+    assert {:ok, import_run} = export_and_stage_import(ctx)
+    assert {:ok, imported} = Importer.run(import_run)
+    space = Repo.get_by!(Group, company_id: imported.company_id, name: ctx.space.name)
+    project = Repo.get_by!(Project, company_id: imported.company_id, name: ctx.project.name)
+    goal = Repo.get_by!(Goal, company_id: imported.company_id, name: ctx.goal.name)
+    creator = Repo.get_by!(Person, company_id: imported.company_id, account_id: ctx.creator.account_id)
+    imported_kpi = Repo.get_by!(Kpi, space_id: space.id, name: kpi.name)
+
+    settings = Repo.get_by!(Settings, company_id: imported.company_id)
+    assert settings.ordered_item_ids == [project.id, goal.id]
+    assert settings.default_view["view"] == "timeline"
+    assert Enum.map(settings.default_view["filters"], & &1["values"]) == [[ShortUuid.encode!(space.id)], [ShortUuid.encode!(creator.id)], ["release"]]
+    assert Repo.get_by!(Settings, space_id: space.id).pinned_kpi_ids == [imported_kpi.id]
   end
 
   test "run/1 preserves board state when a transitional package also contains legacy group fields", ctx do
@@ -425,6 +525,8 @@ defmodule Operately.CompanyTransfers.ImporterTest do
     imported_preview_blob = imported_file_node.file.preview_blob
 
     assert imported_embedded_blob.id != ctx.embedded_blob.id
+    assert imported_embedded_blob.attachment_state == :claimed
+    assert Repo.get_by!(Operately.Blobs.Attachment, blob_id: imported_embedded_blob.id, resource_type: "project_template_document", resource_id: imported_document_node.document.id)
     assert imported_file_blob.id != ctx.file_blob.id
     assert imported_preview_blob.id != ctx.preview_blob.id
 
@@ -783,6 +885,151 @@ defmodule Operately.CompanyTransfers.ImporterTest do
     assert imported_activity.content["new_champion_id"] == missing_champion_id
   end
 
+  test "rejects an export with stale resource activity before importing company data", ctx do
+    Operately.ActivitiesFixtures.activity_fixture(
+      author_id: ctx.creator.id,
+      action: "resource_hub_document_created",
+      content: %{"company_id" => ctx.company.id, "node_id" => Ecto.UUID.generate()}
+    )
+
+    assert {:ok, import_run} = export_and_stage_import(ctx)
+    company_count = Repo.aggregate(Company, :count)
+    assert :ok = Operately.CompanyTransfers.ImportWorker.perform(%Oban.Job{args: %{"import_run_id" => import_run.id}})
+
+    failed = Repo.reload!(import_run)
+    assert failed.status == :failed
+    assert [%{"code" => "unsupported_resource_activities"}] = failed.validation_errors
+    assert failed.error_message == "This export contains activity for deleted Docs & Files items. Update the source installation and export the company again."
+    assert Repo.aggregate(Company, :count) == company_count
+  end
+
+  test "rejects a legacy project discussion export before importing a company", ctx do
+    alias Operately.Comments.CommentThread
+    alias Operately.CompanyTransfers.ImportWorker
+
+    ctx = ctx |> Factory.add_space(:space) |> Factory.add_project(:project, :space)
+    thread_id = Ecto.UUID.generate()
+    list = Repo.insert!(%SubscriptionList{parent_id: thread_id, parent_type: :comment_thread})
+
+    Repo.insert!(%CommentThread{
+      id: thread_id,
+      parent_id: ctx.project.id,
+      parent_type: :project,
+      author_id: ctx.creator.id,
+      subscription_list_id: list.id,
+      title: "Project discussion",
+      message: Operately.Support.RichText.rich_text("Legacy discussion")
+    })
+
+    assert {:ok, import_run} =
+             export_and_stage_import(ctx, fn package ->
+               put_in(package, ["manifest", "operately_version"], "1.0.0")
+             end)
+
+    company_count = Repo.aggregate(Company, :count)
+
+    assert :ok = ImportWorker.perform(%Oban.Job{args: %{"import_run_id" => import_run.id}})
+
+    failed = Repo.reload!(import_run)
+    assert failed.status == :failed
+    assert failed.manifest_summary["operately_version"] == "1.0.0"
+    assert [%{"code" => "unsupported_project_discussions"}] = failed.validation_errors
+    assert Repo.aggregate(Company, :count) == company_count
+  end
+
+  test "restores a migrated company when a goal discussion edit outlived its creation activity", ctx do
+    ctx =
+      ctx
+      |> Factory.add_space(:space)
+      |> Factory.add_goal(:goal, :space)
+      |> Factory.Goals.add_legacy_goal_discussion(:thread, :goal)
+
+    creation = Repo.get!(Activity, ctx.thread.parent_id)
+    Repo.insert!(%Activity{
+      action: "goal_discussion_editing",
+      author_id: ctx.creator.id,
+      content: %{"company_id" => ctx.company.id, "space_id" => ctx.space.id, "goal_id" => ctx.goal.id, "activity_id" => creation.id}
+    })
+    Repo.delete!(creation)
+    :ok = Operately.Data.Change125MigratePublishedGoalDiscussions.run()
+
+    assert {:ok, import_run} = export_and_stage_import(ctx)
+    assert {:ok, imported} = Importer.run(import_run)
+    goal = Repo.get_by!(Goal, company_id: imported.company_id, name: ctx.goal.name)
+    edit = Repo.one!(from a in Activity, where: a.action == "discussion_editing" and a.content["goal_id"] == ^goal.id)
+    assert edit.content["activity_id"] == creation.id
+    refute Map.has_key?(edit.content, "discussion_id")
+  end
+
+  test "run/1 imports messages with their translated board, project, and goal owners", ctx do
+    alias Operately.Messages.{Message, MessagesBoard}
+
+    ctx =
+      ctx
+      |> Factory.add_space(:space)
+      |> Factory.add_messages_board(:board, :space, name: "Team discussions")
+      |> Factory.add_message(:space_message, :board)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_project_discussion(:project_discussion, :project)
+      |> Factory.add_goal(:goal, :space)
+      |> Factory.add_goal_discussion(:goal_discussion, :goal)
+      |> Factory.add_comment(:reply, :goal_discussion)
+
+    {:ok, _} = Operately.Operations.DiscussionEditing.run(ctx.creator, ctx.goal_discussion, %{title: "Edited goal discussion"})
+
+    assert {:ok, import_run} = export_and_stage_import(ctx)
+    assert {:ok, imported} = Importer.run(import_run)
+
+    space = Repo.get_by!(Operately.Groups.Group, company_id: imported.company_id, name: ctx.space.name)
+    board = Repo.get_by!(MessagesBoard, space_id: space.id, name: ctx.board.name)
+    project = Repo.get_by!(Project, company_id: imported.company_id, name: ctx.project.name)
+    goal = Repo.get_by!(Goal, company_id: imported.company_id, name: ctx.goal.name)
+
+    assert Repo.get_by!(Message, messages_board_id: board.id).title == ctx.space_message.title
+    discussion = Repo.get_by!(Message, project_id: project.id)
+    assert discussion.title == ctx.project_discussion.title
+    goal_discussion = Repo.get_by!(Message, goal_id: goal.id)
+    assert goal_discussion.title == "Edited goal discussion"
+    assert Repo.get_by!(Operately.Updates.Comment, entity_type: :message, entity_id: goal_discussion.id).content == ctx.reply.content
+
+    for action <- ["goal_discussion_creation", "discussion_editing", "discussion_comment_submitted"] do
+      event = Repo.one!(from a in Activity, where: a.action == ^action and a.content["goal_id"] == ^goal.id)
+      assert event.content["discussion_id"] == goal_discussion.id
+    end
+
+    activity = Repo.one!(from a in Activity, where: a.action == "project_discussion_submitted" and a.content["project_id"] == ^project.id)
+    assert activity.content["discussion_id"] == discussion.id
+  end
+
+  test "run/1 restores published project and goal discussions after their author is removed", ctx do
+    alias Operately.Messages.Message
+
+    ctx =
+      ctx
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_company_member(:author, has_open_invitation: true)
+
+    ctx = Factory.add_goal(ctx, :goal, :space)
+    goal_discussion = Operately.MessagesFixtures.message_fixture(ctx.author.id, nil, goal_id: ctx.goal.id)
+    discussion = Operately.MessagesFixtures.message_fixture(ctx.author.id, nil, project_id: ctx.project.id)
+    assert {:ok, _} = Operately.Operations.CompanyMemberRemoving.run(ctx.creator, ctx.author)
+    assert Repo.reload!(discussion).author_id == nil
+
+    assert {:ok, import_run} = export_and_stage_import(ctx)
+    assert {:ok, imported} = Importer.run(import_run)
+
+    project = Repo.get_by!(Project, company_id: imported.company_id, name: ctx.project.name)
+    restored = Repo.get_by!(Message, project_id: project.id)
+    assert %{author_id: nil, state: :published} = restored
+    assert restored.title == discussion.title
+    assert restored.body == discussion.body
+
+    goal = Repo.get_by!(Goal, company_id: imported.company_id, name: ctx.goal.name)
+    assert %Message{author_id: nil, state: :published, title: title} = Repo.get_by!(Message, goal_id: goal.id)
+    assert title == goal_discussion.title
+  end
+
   test "run/1 fails when a message author_id cannot be translated", ctx do
     ctx =
       ctx
@@ -800,6 +1047,28 @@ defmodule Operately.CompanyTransfers.ImporterTest do
     assert {:ok, import_run} = CompanyTransfers.mark_import_run_running(import_run)
 
     assert {:error, {:missing_reference_translation, "messages", "author_id", "people", ^missing_author_id}} = Importer.run(import_run)
+  end
+
+  test "imported check-in readings reference the imported target and source KPI", ctx do
+    ctx = ctx |> Factory.add_space(:space) |> Factory.add_goal(:goal, :space, targets: [])
+    kpi = Operately.KpisFixtures.kpi_fixture(ctx.creator, space_id: ctx.space.id)
+    entry = Operately.KpisFixtures.kpi_entry_fixture(ctx.creator, kpi, period: ~D[2026-10-01], value: 120)
+
+    ctx
+    |> Factory.add_goal_target(:target, :goal, kpi_id: kpi.id, baseline_period: entry.period)
+    |> Factory.add_goal_update(:update, :goal, :creator)
+
+    assert {:ok, run} = export_and_stage_import(ctx)
+    assert {:ok, run} = CompanyTransfers.mark_import_run_running(run)
+    assert {:ok, imported} = Importer.run(run)
+    goal = Repo.get_by!(Goal, company_id: imported.company_id, name: ctx.goal.name)
+    [target] = Operately.Goals.list_targets(goal.id)
+    [snapshot] = Repo.get_by!(Update, goal_id: goal.id).targets
+
+    assert snapshot.value == 120
+    assert snapshot.kpi_id == target.kpi_id
+    assert snapshot.kpi_id != kpi.id
+    assert snapshot.id == target.id
   end
 
   test "run/1 fails when a goal update author_id cannot be translated", ctx do
@@ -959,7 +1228,9 @@ defmodule Operately.CompanyTransfers.ImporterTest do
     imported_blob = Blobs.get_blob!(imported_blob_id)
 
     assert imported_blob.id != ctx.embedded_blob.id
+    assert Repo.get_by!(Operately.Blobs.Attachment, blob_id: imported_blob.id, resource_type: "document", resource_id: imported_document.id)
     assert imported_blob.storage_type == String.to_existing_atom(Application.get_env(:operately, :storage_type))
+    assert completed_run.files_count == 1
     assert File.read!(storage_path(imported_blob)) == "embedded payload"
 
     [blob_node] = imported_document.content["content"]
@@ -1101,6 +1372,8 @@ defmodule Operately.CompanyTransfers.ImporterTest do
     imported_blob = Blobs.get_blob!(imported_blob_id)
 
     assert imported_blob.id != ctx.historical_blob.id
+    assert Repo.get_by!(Operately.Blobs.Attachment, blob_id: imported_blob.id, resource_type: "document_version", resource_id: Enum.at(imported_versions, 1).id)
+    refute Repo.get_by(Operately.Blobs.Attachment, blob_id: imported_blob.id, resource_type: "document")
     assert File.read!(storage_path(imported_blob)) == "historical-only payload"
 
     _ = File.rm(storage_path(imported_blob))
@@ -1332,6 +1605,7 @@ defmodule Operately.CompanyTransfers.ImporterTest do
   defp upload_blob_payload!(blob, content) do
     source_path = Path.join(System.tmp_dir!(), "blob-payload-#{blob.id}")
     File.write!(source_path, content)
+    {:ok, blob} = Blobs.update_blob(blob, %{size: byte_size(content)})
     assert {:ok, _blob} = BlobIO.upload_to_blob(blob, source_path)
     File.rm!(source_path)
   end

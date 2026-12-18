@@ -2,7 +2,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
   import Ecto.Query, only: [from: 2]
 
   alias Ecto.Multi
-  alias Operately.Comments.CommentThread
+  alias Operately.Messages.Message
   alias Operately.People.Person
   alias Operately.Projects.{Contributor, Project}
   alias Operately.Repo
@@ -31,7 +31,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
   end
 
   defp load_project(repo, project_id) do
-    case repo.get(Project, project_id, with_deleted: true) do
+    case repo.get(Project, project_id) do
       nil ->
         {:error, :project_not_found}
 
@@ -49,11 +49,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
   end
 
   defp load_project_discussions(repo, project_id) do
-    from(discussion in CommentThread,
-      where: discussion.parent_id == ^project_id and discussion.parent_type == :project,
-      order_by: [desc: discussion.inserted_at, desc: discussion.id],
-      preload: [:author]
-    )
+    Message.for_project(project_id)
     |> repo.all()
   end
 
@@ -339,8 +335,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
     alias Operately.Tasks.Task
 
     def validate(%Project{} = project, %Person{} = creator) do
-      with :ok <- validate_active(project),
-           :ok <- validate_creator_scope(project, creator),
+      with :ok <- validate_creator_scope(project, creator),
            :ok <- validate_changeset(project, :project, &Project.changeset(&1, %{})),
            :ok <- validate_changesets(project.milestones, :milestone, &Milestone.changeset(&1, %{})),
            :ok <- validate_changesets(project.tasks, :task, &Task.changeset(&1, %{})),
@@ -349,9 +344,6 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
         :ok
       end
     end
-
-    defp validate_active(%Project{deleted_at: deleted_at}) when not is_nil(deleted_at), do: {:error, :project_not_active}
-    defp validate_active(_project), do: :ok
 
     defp validate_creator_scope(project, creator) do
       if project.company_id == creator.company_id, do: :ok, else: {:error, :creator_scope_mismatch}
@@ -396,7 +388,11 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
     alias Operately.ProjectTemplates.{Comment, Discussion, Milestone, Person, ProjectTemplate, Task, TaskAssignment}
     alias Operately.ProjectTemplates.Resources
 
-    def template_changeset(plan), do: ProjectTemplate.changeset(plan.template_attrs)
+    def template_changeset(plan) do
+      attrs = plan.template_attrs
+      ProjectTemplate.changeset(attrs)
+      |> Operately.Blobs.Attachments.track(%{id: attrs.creator_id, company_id: attrs.company_id}, %Operately.Projects.Project{id: attrs.source_project_id})
+    end
 
     def insert_children(repo, plan, template) do
       with {:ok, milestones} <- insert_milestones(repo, plan.milestones, template),
@@ -422,6 +418,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
             tasks_ordering_state: planned.tasks_ordering_state,
             tasks_kanban_state: planned.tasks_kanban_state
           })
+          |> Operately.Blobs.Attachments.copy(planned.source)
         end,
         repo,
         :milestone
@@ -442,6 +439,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
             reminders: Enum.map(planned.reminders, &reminder_attrs/1),
             task_status: planned.task_status
           })
+          |> Operately.Blobs.Attachments.copy(planned.source)
         end,
         repo,
         :task
@@ -488,9 +486,10 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProject do
             project_template_id: template.id,
             author_id: planned.source.author_id,
             title: planned.source.title,
-            body: planned.source.message,
+            body: planned.source.body,
             position: planned.position
           })
+          |> Operately.Blobs.Attachments.copy(planned.source)
         end,
         repo,
         :discussion

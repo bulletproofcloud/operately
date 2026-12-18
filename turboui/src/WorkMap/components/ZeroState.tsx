@@ -1,5 +1,5 @@
 import React from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 
 import type { WorkMap } from "..";
 import { PrimaryButton } from "../../Button";
@@ -7,6 +7,7 @@ import * as Forms from "../../Forms";
 import { ActionLink } from "../../Link";
 import type { ProjectTemplateSelection } from "../../ProjectTemplateSelection";
 import { SpaceField } from "../../SpaceField";
+import { Trans } from "../../Translate";
 import { IconGoal, IconGrowth, IconProject } from "../../icons";
 import { AddItemModal } from "./AddItemModal";
 
@@ -15,6 +16,7 @@ interface ZeroStateProps {
   spaceSearch: SpaceField.SearchSpaceFn;
   addItem: WorkMap.AddNewItemFn;
   addItemDefaultSpace: SpaceField.Space;
+  getSpacePrivacy?: AddItemModal.Props["getSpacePrivacy"];
   hideCompanyAccess?: boolean;
   zeroStateMessage?: string;
   variant?: WorkMap.EmptyStateVariant;
@@ -112,7 +114,13 @@ export function ZeroStateCanAdd({
   );
 }
 
-function FirstProjectZeroState({ spaceSearch, addItem, addItemDefaultSpace, onItemCreated }: ZeroStateProps) {
+function FirstProjectZeroState({
+  spaceSearch,
+  addItem,
+  addItemDefaultSpace,
+  onItemCreated,
+  getSpacePrivacy,
+}: ZeroStateProps) {
   const { t } = useTranslation();
   const [navigationPending, setNavigationPending] = React.useState(false);
   const [goalModalOpen, setGoalModalOpen] = React.useState(false);
@@ -120,8 +128,12 @@ function FirstProjectZeroState({ spaceSearch, addItem, addItemDefaultSpace, onIt
   const form = Forms.useForm({
     fields: { name: "" },
     validate: (addError) => {
-      if (!form.values.name.trim()) {
+      const name = form.values.name.trim();
+
+      if (!name) {
         addError("name", t("Enter a project name."));
+      } else if (Array.from(name).length > 255) {
+        addError("name", t("Must be at most {{maxLength}} characters long", { maxLength: 255 }));
       }
     },
     submit: async () => {
@@ -148,17 +160,17 @@ function FirstProjectZeroState({ spaceSearch, addItem, addItemDefaultSpace, onIt
   const submitting = form.state === "submitting" || navigationPending;
 
   return (
-    <div className="px-4 py-12 sm:py-16" data-test-id="first-project-zero-state">
-      <div className="mx-auto flex max-w-sm flex-col items-center gap-6 text-center">
-        <div className="flex flex-col items-center gap-2">
-          <h2 className="text-balance text-xl font-semibold text-content-strong">{t("Add your first project")}</h2>
+    <div className="px-4 py-12 sm:pt-[102px]" data-test-id="first-project-zero-state">
+      <div className="mx-auto max-w-sm text-start">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-balance text-[23px] font-semibold text-content-strong">{t("Add your first project")}</h2>
           <p className="max-w-[42ch] text-pretty text-base text-content-dimmed sm:text-sm">
-            {t("Start with something already in motion. You can add tasks, milestones, and teammates next.")}
+            {t("The Work Map shows your team's projects and goals.")}
           </p>
         </div>
 
-        <Forms.Form form={form} className="w-full" testId="first-project-form">
-          <div className="flex w-full flex-col gap-3 text-left">
+        <Forms.Form form={form} className="mt-6 w-full" testId="first-project-form">
+          <div className="flex w-full flex-col gap-3">
             <Forms.FieldGroup>
               <Forms.TextInput
                 autoFocus
@@ -175,9 +187,9 @@ function FirstProjectZeroState({ spaceSearch, addItem, addItemDefaultSpace, onIt
           </div>
         </Forms.Form>
 
-        <p className="text-pretty text-base text-content-dimmed sm:text-sm">
+        <p className="mt-4 text-pretty text-base text-content-dimmed sm:text-sm">
           <Trans
-            i18nKey="Tracking an outcome instead? <goal>Add a goal</goal>."
+            i18nKey="<goal>Add a goal</goal> to track a result."
             components={{
               goal: (
                 <ActionLink
@@ -203,6 +215,7 @@ function FirstProjectZeroState({ spaceSearch, addItem, addItemDefaultSpace, onIt
         hideTypeSelector
         hideCreateMore
         keepOpenAfterSave={Boolean(onItemCreated)}
+        getSpacePrivacy={getSpacePrivacy}
         onSaved={onItemCreated}
       />
     </div>

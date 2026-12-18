@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import React from "react";
 
@@ -55,6 +55,78 @@ function expectMentionContent(container: HTMLElement) {
 }
 
 describe("RichContent", () => {
+  it("defers media from four images and videos onward and keeps it loaded after scrolling away", async () => {
+    const original = globalThis.IntersectionObserver;
+    const observers = new Map<Element, IntersectionObserverCallback>();
+    globalThis.IntersectionObserver = jest.fn((callback) => ({
+      observe: (target: Element) => observers.set(target, callback),
+      disconnect: jest.fn(),
+    })) as unknown as typeof IntersectionObserver;
+
+    const documentWith = (types: string[]) => ({
+      type: "doc",
+      content: types.map((filetype, i) => ({
+        type: "paragraph",
+        content: [
+          { type: "blob", attrs: { filetype, src: `/blobs/${i}`, width: 800, height: 400, status: "uploaded" } },
+        ],
+      })),
+    });
+    const types = ["image/png", "video/mp4", "image/jpeg", "application/pdf"];
+    try {
+      const small = renderRichContent(documentWith(types));
+      await waitFor(() => expect(small.container.querySelectorAll("img[src], video[src]")).toHaveLength(3));
+      small.unmount();
+
+      const { container } = renderRichContent(documentWith([...types, "image/png"]));
+      await waitFor(() => expect(container.querySelectorAll(".blob-container img, video")).toHaveLength(4));
+      expect(container.querySelectorAll("img[src], video[src]")).toHaveLength(0);
+      expect(IntersectionObserver).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({ rootMargin: "500px" }),
+      );
+
+      const video = container.querySelector("video");
+      if (!video) throw new Error("Expected an embedded video");
+      const intersect = observers.get(video);
+      if (!intersect) throw new Error("Expected video visibility tracking");
+      for (const isIntersecting of [true, false]) {
+        act(() => intersect([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver));
+        expect(video).toHaveAttribute("src", "/blobs/1");
+      }
+      expect(container.querySelector("img")).not.toHaveAttribute("src");
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
+  });
+
+  it.each([
+    { alt: "diagram.png", title: "diagram.png", row: /^diagram\.png\s*•\s*Download\s*•\s*View original$/ },
+    { alt: "System diagram", title: "diagram.png", row: /^System diagram\s*•\s*Download\s*•\s*View original$/ },
+    { alt: null, title: "diagram.png", row: /^diagram\.png\s*•\s*Download\s*•\s*View original$/ },
+    { alt: "", title: "diagram.png", row: /^Download\s*•\s*View original$/ },
+    { alt: null, title: null, row: /^Download\s*•\s*View original$/ },
+  ])("shows the image actions after the visible caption ($alt, $title)", async ({ alt, title, row }) => {
+    const { container } = renderRichContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "blob", attrs: { src: "/diagram.png", alt, title, filetype: "image/png", status: "uploaded" } },
+          ],
+        },
+      ],
+    });
+
+    expect(await screen.findByRole("link", { name: "Download" })).toHaveAttribute(
+      "href",
+      "/diagram.png?disposition=attachment",
+    );
+    expect(screen.getByRole("link", { name: "View original" })).toHaveAttribute("href", "/diagram.png");
+    expect(container).toHaveTextContent(row);
+  });
+
   it("refreshes read-only tables without discarding stored widths or attachments", async () => {
     const tableContent = (text: string) => ({
       type: "doc",

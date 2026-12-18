@@ -1,3 +1,4 @@
+import { useFocusTrap } from "../utils/useFocusTrap";
 import { useTranslation } from "react-i18next";
 import { useEmbedding, useEmbeddedOverlay } from "../Embedding";
 import React, { useEffect, useRef, useState } from "react";
@@ -16,9 +17,11 @@ export interface SlideInProps {
   width?: string;
   closeOnBackdropClick?: boolean;
   contentClassName?: string;
+  overlayClassName?: string;
   header?: React.ReactNode;
   testId?: string;
   showCloseButton?: boolean;
+  closeButtonAccessory?: React.ReactNode;
 }
 
 export function SlideIn({
@@ -28,9 +31,11 @@ export function SlideIn({
   width = "60%",
   closeOnBackdropClick = true,
   contentClassName = "",
+  overlayClassName = "",
   header,
   testId,
   showCloseButton = true,
+  closeButtonAccessory,
   trapFocus = false,
   title,
 }: SlideInProps) {
@@ -102,7 +107,7 @@ export function SlideIn({
     <div
       className={`fixed inset-0 z-50 flex justify-end ${
         isAnimating ? "bg-black/30" : "bg-black/0"
-      } transition-colors duration-300 ease-in-out`}
+      } transition-colors duration-300 ease-in-out ${overlayClassName}`}
       onClick={handleBackdropClick}
       aria-modal="true"
       aria-label={title}
@@ -120,15 +125,18 @@ export function SlideIn({
         {header && header}
 
         {showCloseButton && (
-          <button
-            onClick={onClose}
-            className="absolute top-3 right-3 z-10 cursor-pointer text-content-dimmed hover:text-content-base rounded-full hover:bg-surface-highlight transition-colors"
-            aria-label={t("Close")}
-            data-test-id="slide-in-close-button"
-            title={t("Close")}
-          >
-            <IconX size={18} />
-          </button>
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
+            {closeButtonAccessory}
+            <button
+              onClick={onClose}
+              className="cursor-pointer text-content-dimmed hover:text-content-base rounded-full hover:bg-surface-highlight transition-colors"
+              aria-label={t("Close")}
+              data-test-id="slide-in-close-button"
+              title={t("Close")}
+            >
+              <IconX size={18} />
+            </button>
+          </div>
         )}
 
         <div className="flex-1 overflow-auto">{children}</div>
@@ -138,45 +146,6 @@ export function SlideIn({
 
   // Use a portal to render the slide-in at the end of the document body
   return createPortal(slideInContent, embedding?.portalContainer ?? document.body);
-}
-
-// When enabled, keep keyboard focus inside the open panel and restore the previous focus on close.
-function useFocusTrap(panelRef: React.RefObject<HTMLDivElement>, enabled: boolean) {
-  React.useEffect(() => {
-    if (!enabled) return;
-
-    const panel = panelRef.current;
-    if (!panel) return;
-
-    const previous = document.activeElement;
-    const controls = () =>
-      Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [tabindex="0"], [contenteditable="true"]',
-        ),
-      ).filter((element) => !element.closest("[hidden]"));
-
-    if (!panel.contains(document.activeElement)) controls()[0]?.focus();
-
-    const trap = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.defaultPrevented) return;
-
-      const elements = controls();
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-
-      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      }
-    };
-    panel.addEventListener("keydown", trap);
-
-    return () => {
-      panel.removeEventListener("keydown", trap);
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-    };
-  }, [enabled, panelRef]);
 }
 
 export default SlideIn;

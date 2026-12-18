@@ -15,6 +15,9 @@ type Size = "tiny" | "small" | "medium" | "large" | "xlarge" | "xxlarge" | "xxxl
 interface MenuProps extends TestableElement {
   triggerIcon?: React.ComponentType<{ size: number }>;
   triggerLabel?: string;
+  showTriggerChevron?: boolean;
+  triggerClassName?: string;
+  triggerRef?: React.Ref<HTMLButtonElement>;
   ariaLabel?: string;
   children: React.ReactNode;
   customTrigger?: React.ReactNode;
@@ -33,6 +36,7 @@ interface MenuProps extends TestableElement {
 interface MenuItemProps extends TestableElement {
   children: React.ReactNode;
   icon?: React.ComponentType<{ size: any }>;
+  className?: string;
   danger?: boolean;
   hidden?: boolean;
 }
@@ -50,12 +54,11 @@ interface MenuActionItemProps extends MenuItemProps {
   onClick: () => void;
   keepOpen?: boolean;
   disabled?: boolean;
-  className?: string;
 }
 
 interface SubMenuProps {
   label: string;
-  valueLabel?: string;
+  valueLabel?: React.ReactNode;
   icon?: React.ComponentType<{ size: any }>;
   children: React.ReactNode;
   hidden?: boolean;
@@ -76,7 +79,7 @@ export function Menu(props: MenuProps) {
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             {...props.contentProps}
-            className={menuContentClass}
+            className={classNames(menuContentClass, props.contentProps?.className)}
             style={menuContentStyle(props.size)}
             align={props.align}
             onCloseAutoFocus={props.onCloseAutoFocus}
@@ -131,7 +134,12 @@ function Trigger(props: MenuProps) {
   } else {
     return (
       <DropdownMenu.Trigger
-        className={classNames(menuTriggerClass, props.triggerLabel && "flex items-center gap-2 text-sm font-medium")}
+        ref={props.triggerRef}
+        className={classNames(
+          menuTriggerClass,
+          props.triggerLabel && "flex items-center gap-2 text-sm font-medium",
+          props.triggerClassName,
+        )}
         aria-label={props.ariaLabel}
         data-test-id={props.testId}
         disabled={props.readonly}
@@ -139,8 +147,9 @@ function Trigger(props: MenuProps) {
       >
         {props.triggerLabel ? (
           <>
+            {props.triggerIcon && <TriggerIcon size={14} />}
             {props.triggerLabel}
-            <IconChevronDown size={16} />
+            {(!props.triggerIcon || props.showTriggerChevron) && <IconChevronDown size={props.triggerIcon ? 12 : 16} />}
           </>
         ) : (
           <TriggerIcon size={20} />
@@ -217,7 +226,7 @@ export function MenuActionItem(props: MenuActionItemProps) {
 
   return (
     <DropdownMenu.Item
-      className={classNames(menuItemClassNames(props), props.className)}
+      className={menuItemClassNames(props)}
       disabled={props.disabled}
       onPointerEnter={props.onPointerEnter}
       onPointerLeave={props.onPointerLeave}
@@ -316,7 +325,7 @@ function MenuItemIconAndTitle({ icon, children }: any) {
 }
 
 function menuItemClassNames(props: MenuItemProps) {
-  return classNames(menuItemClass, {
+  return classNames(menuItemClass, props.className, {
     "hover:text-content-base": !props.danger,
     "hover:text-content-error": props.danger,
   });

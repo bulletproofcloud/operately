@@ -74,6 +74,7 @@ defmodule Operately.CompanyTransfers.ExporterTest do
     assert {:ok, completed_run} = Exporter.run(run)
 
     completed_run = Repo.preload(completed_run, :package_blob)
+    assert completed_run.package_blob.attachment_state == :claimed
     temp_zip_path = Path.join(System.tmp_dir!(), "export_test_#{completed_run.id}.zip")
     :ok = Operately.Blobs.download_blob_to_file(completed_run.package_blob, temp_zip_path)
 
@@ -257,6 +258,7 @@ defmodule Operately.CompanyTransfers.ExporterTest do
   end
 
   defp upload_blob_payload!(blob, content) do
+    blob = blob |> Ecto.Changeset.change(size: byte_size(content)) |> Repo.update!()
     source_path = Path.join(System.tmp_dir!(), "blob-payload-#{blob.id}")
     File.write!(source_path, content)
     assert {:ok, _blob} = BlobIO.upload_to_blob(blob, source_path)

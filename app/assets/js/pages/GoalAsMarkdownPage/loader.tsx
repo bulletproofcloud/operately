@@ -17,6 +17,7 @@ export async function loader({ params }) {
     includeChecklist: true,
     includeProjects: true,
     includeMarkdown: true,
+    includeKpiTargets: true,
   };
 
   await Api.goals.getQuery(queryInput);
@@ -25,9 +26,11 @@ export async function loader({ params }) {
 
 type LoaderResult = Awaited<ReturnType<typeof loader>>;
 
-export function useLoadedData(): { markdown: string } {
+export function useLoadedData() {
   const { queryInput } = Pages.useLoadedData<LoaderResult>();
-  const { data } = useLoadedQuery(Api.goals.getQueryOptions(queryInput));
+  const { data, isPending } = useLoadedQuery(Api.goals.getQueryOptions(queryInput));
+
+  if (isPending) return { markdown: null };
 
   if (data?.markdown == null) {
     throw new Error(`Markdown is unavailable for goal "${queryInput.id}"`);

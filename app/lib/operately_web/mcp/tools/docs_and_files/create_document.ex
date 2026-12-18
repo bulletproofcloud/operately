@@ -32,8 +32,12 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.CreateDocument do
           }
         },
         %{
-          "title" => "Create a project document",
-          "arguments" => %{"project_id" => "project_123", "name" => "Launch plan", "content" => "# Launch plan"}
+          "title" => "Create a project document with an inline mention",
+          "arguments" => %{
+            "project_id" => "project_123",
+            "name" => "Launch plan",
+            "content" => "# Launch plan\n\nCould <@alex-morgan-AbC123> review this?"
+          }
         },
         %{
           "title" => "Create a document and notify people",
@@ -55,16 +59,13 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.CreateDocument do
             "folder_id" => JsonSchema.string("An optional parent folder identifier."),
             "name" => JsonSchema.string("The document name."),
             "post_as_draft" => JsonSchema.boolean("Save a draft when true; defaults to false. Edit with update_document and publish with publish_document.", default: false),
-            "content" => JsonSchema.string("The document body in plain text or markdown, including pipe tables."),
+            "content" => JsonSchema.markdown("The document body in plain text or markdown, including pipe tables."),
             "notify_person_ids" =>
               JsonSchema.array(
                 JsonSchema.string("A person identifier."),
-                description: "Optional people to notify about this document. Defaults to none beyond the author."
+                description: "Person IDs to notify on publication. An empty list opts out of automatic notifications unless notify_everyone is true. Place inline mentions in content."
               ),
-            "notify_everyone" =>
-              JsonSchema.boolean(
-                "When true, notify everyone eligible for this resource hub. Defaults to false."
-              )
+            "notify_everyone" => JsonSchema.boolean("Enable the existing broadcast on publication. Defaults to true only when both notification options are omitted.")
           },
           required: ["name", "content"]
         ),
@@ -84,8 +85,8 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.CreateDocument do
     with {:ok, scope_inputs} <- Helpers.decode_hub_scope(arguments),
          {:ok, post_as_draft} <- OperatelyWeb.Mcp.CollaborationInputs.boolean(Map.get(arguments, "post_as_draft", false)),
          {:ok, folder_id} <- Helpers.decode_optional_id(arguments["folder_id"]),
-         {:ok, content} <- Helpers.markdown_to_rich_text_allow_blank(arguments["content"]),
-         {:ok, notification_inputs} <- Helpers.decode_notification_inputs(arguments) do
+         {:ok, content} <- Helpers.markdown_to_rich_text_allow_blank(conn, arguments["content"]),
+         {:ok, notification_inputs} <- Helpers.decode_posting_notification_inputs(arguments) do
       DocumentCreate.call(
         conn,
         Map.merge(

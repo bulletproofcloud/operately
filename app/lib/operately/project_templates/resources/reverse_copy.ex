@@ -16,15 +16,15 @@ defmodule Operately.ProjectTemplates.Resources.ReverseCopy do
 
   defp load_source_nodes(repo, hub_id) do
     from(node in Node,
-      where: node.resource_hub_id == ^hub_id and is_nil(node.deleted_at),
+      where: node.resource_hub_id == ^hub_id,
       left_join: folder in Folder,
-      on: folder.node_id == node.id and is_nil(folder.deleted_at),
+      on: folder.node_id == node.id,
       left_join: document in Document,
-      on: document.node_id == node.id and is_nil(document.deleted_at) and document.state == :published,
+      on: document.node_id == node.id and document.state == :published,
       left_join: file in File,
-      on: file.node_id == node.id and is_nil(file.deleted_at),
+      on: file.node_id == node.id,
       left_join: link in Link,
-      on: link.node_id == node.id and is_nil(link.deleted_at),
+      on: link.node_id == node.id,
       preload: [folder: folder, document: {document, [:author]}, file: {file, [:author, :blob, :preview_blob]}, link: {link, [:author]}]
     )
     |> repo.all()
@@ -107,22 +107,28 @@ defmodule Operately.ProjectTemplates.Resources.ReverseCopy do
   defp insert_content(repo, %{type: :folder, folder: folder}, node_id),
     do: repo.insert(ResourceFolder.changeset(%{node_id: node_id, name: folder.name}))
 
-  defp insert_content(repo, %{type: :document, document: document}, node_id),
-    do: repo.insert(ResourceDocument.changeset(%{node_id: node_id, author_id: document.author_id, name: document.name, content: document.content}))
+  defp insert_content(repo, %{type: :document, document: document}, node_id) do
+    ResourceDocument.changeset(%{node_id: node_id, author_id: document.author_id, name: document.name, content: document.content})
+    |> Operately.Blobs.Attachments.copy(document)
+    |> repo.insert()
+  end
 
-  defp insert_content(repo, %{type: :file, file: file}, node_id),
-    do:
-      repo.insert(
-        ResourceFile.changeset(%{
-          node_id: node_id,
-          author_id: file.author_id,
-          blob_id: file.blob_id,
-          preview_blob_id: file.preview_blob_id,
-          name: file.name,
-          description: file.description
-        })
-      )
+  defp insert_content(repo, %{type: :file, file: file}, node_id) do
+    ResourceFile.changeset(%{
+      node_id: node_id,
+      author_id: file.author_id,
+      blob_id: file.blob_id,
+      preview_blob_id: file.preview_blob_id,
+      name: file.name,
+      description: file.description
+    })
+    |> Operately.Blobs.Attachments.copy(file)
+    |> repo.insert()
+  end
 
-  defp insert_content(repo, %{type: :link, link: link}, node_id),
-    do: repo.insert(ResourceLink.changeset(%{node_id: node_id, author_id: link.author_id, name: link.name, url: link.url, description: link.description, type: link.type}))
+  defp insert_content(repo, %{type: :link, link: link}, node_id) do
+    ResourceLink.changeset(%{node_id: node_id, author_id: link.author_id, name: link.name, url: link.url, description: link.description, type: link.type})
+    |> Operately.Blobs.Attachments.copy(link)
+    |> repo.insert()
+  end
 end

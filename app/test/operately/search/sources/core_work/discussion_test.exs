@@ -30,10 +30,7 @@ defmodule Operately.Search.Sources.CoreWork.DiscussionTest do
     assert attrs.state == nil
   end
 
-  test "includes archived published discussions and excludes drafts and scheduled posts", ctx do
-    Repo.soft_delete!(ctx.discussion)
-    assert entry_attrs(ctx.discussion.id).state == :archived
-
+  test "excludes drafts and scheduled posts", ctx do
     draft = add_message(ctx, :draft)
     scheduled = add_message(ctx, :scheduled)
 
@@ -41,14 +38,23 @@ defmodule Operately.Search.Sources.CoreWork.DiscussionTest do
     assert :skip = scheduled.id |> fetch_record() |> Discussion.to_entry()
   end
 
-  test "uses stable UUID keyset pagination and excludes discussions in deleted spaces", ctx do
+  test "paginates across space, project and goal owners and excludes discussions in deleted spaces", ctx do
+    ctx =
+      ctx
+      |> Factory.add_goal(:goal, :space)
+      |> Factory.add_goal_discussion(:goal_discussion, :goal)
+      |> Factory.add_project(:project, :space, goal: :goal)
+      |> Factory.add_project_discussion(:project_discussion, :project)
+
+    ids = Enum.sort([ctx.discussion.id, ctx.project_discussion.id, ctx.goal_discussion.id])
+
     {:ok, [first]} = Discussion.fetch_batch(nil, 1)
     {:ok, remaining} = Discussion.fetch_batch(first.id, 10)
 
-    assert Enum.all?(remaining, &(&1.id > first.id))
+    assert Enum.map([first | remaining], & &1.id) == ids
 
-    Repo.soft_delete!(ctx.space)
-    assert {:ok, []} = Discussion.fetch_by_ids([ctx.discussion.id])
+    assert {:ok, _} = Operately.Groups.delete_group(Repo.preload(ctx.space, :company))
+    assert {:ok, []} = Discussion.fetch_by_ids(ids)
   end
 
   defp add_message(ctx, state) do

@@ -18,6 +18,11 @@ defmodule Operately.People do
     Repo.all(from p in Person, where: p.company_id == ^company_id and not p.suspended)
   end
 
+  def active_internal_members_query(company_id) do
+    from person in Person,
+      where: person.company_id == ^company_id and person.type == :human and not person.suspended and is_nil(person.suspended_at)
+  end
+
   def count_accounts do
     Repo.aggregate(Account, :count, :id)
   end
@@ -72,7 +77,7 @@ defmodule Operately.People do
   end
 
   def get_account_by_email_and_password(email, password) when is_binary(email) and is_binary(password) do
-    account = Repo.get_by(Operately.People.Account, email: email)
+    account = Repo.get_by(Operately.People.Account, email: Account.normalize_email(email))
     if Operately.People.Account.valid_password?(account, password), do: account
   end
 
@@ -107,13 +112,30 @@ defmodule Operately.People do
     )
   end
 
-  def mark_account_first_login(%Account{first_login_at: nil} = account) do
-    account
-    |> Ecto.Changeset.change(first_login_at: DateTime.utc_now() |> DateTime.truncate(:second))
-    |> Repo.update()
-  end
+  def mark_account_first_login(%Account{} = account) do
+    # A caller may still hold an account loaded before another invitation completed.
+    Repo.transaction(fn ->
+      case Repo.one(from a in Account, where: a.id == ^account.id, lock: "FOR UPDATE") do
+        %Account{first_login_at: nil} = current ->
+          changeset = Ecto.Changeset.change(current, first_login_at: DateTime.utc_now() |> DateTime.truncate(:second))
 
-  def mark_account_first_login(%Account{} = account), do: {:ok, account}
+          case Repo.update(changeset) do
+            {:ok, updated} ->
+              Operately.InviteLinks.revoke_personal_invite_links_for_account(updated.id)
+              updated
+
+            {:error, changeset} ->
+              Repo.rollback(changeset)
+          end
+
+        %Account{} = current ->
+          current
+
+        nil ->
+          Repo.rollback(:not_found)
+      end
+    end)
+  end
 
   defdelegate insert_person(multi, callback), to: Operately.People.InsertPersonIntoOperation, as: :insert
 
@@ -122,7 +144,7 @@ defmodule Operately.People do
     previous_member_count = company && Billing.active_member_count(company)
 
     Multi.new()
-    |> Multi.insert(:person, Person.changeset(%Person{}, attrs))
+    |> Multi.insert(:person, Person.changeset(%Person{}, attrs) |> Operately.Blobs.Attachments.track(nil))
     |> Multi.run(:group, fn _, %{person: person} ->
       Access.create_group(%{person_id: person.id})
     end)
@@ -152,7 +174,7 @@ defmodule Operately.People do
     end
   end
 
-  def update_person(%Person{} = person, attrs) do
+  def update_person(%Person{} = person, attrs, editor \\ nil) do
     changeset = Person.changeset(person, attrs)
 
     try do
@@ -165,6 +187,7 @@ defmodule Operately.People do
         else
           changeset
         end
+        |> Operately.Blobs.Attachments.track(editor)
       end)
       |> IndexUpdates.enqueue(:search_person, "person", fn changes -> changes.person.id end)
       |> Repo.transaction()
@@ -261,7 +284,7 @@ defmodule Operately.People do
     Account.password_changeset(account, attrs, hash_password: false)
   end
 
-  def update_account_password(account, password, attrs) do
+  def update_account_password(account, password, attrs, session_token \\ nil) do
     changeset =
       account
       |> Account.password_changeset(attrs)
@@ -270,12 +293,16 @@ defmodule Operately.People do
     Ecto.Multi.new()
     |> Ecto.Multi.update(:account, changeset)
     |> Ecto.Multi.delete_all(:tokens, AccountToken.account_and_contexts_query(account, :all))
+    |> maybe_insert_session_token(session_token)
     |> Repo.transaction()
     |> case do
       {:ok, %{account: account}} -> {:ok, account}
-      {:error, :account, changeset, _} -> {:error, changeset}
+      {:error, _step, changeset, _} -> {:error, changeset}
     end
   end
+
+  defp maybe_insert_session_token(multi, nil), do: multi
+  defp maybe_insert_session_token(multi, session_token), do: Ecto.Multi.insert(multi, :session_token, session_token)
 
   def create_api_token(%Person{} = person, attrs \\ %{}) when is_map(attrs) do
     raw_token = ApiToken.generate_raw_token()
@@ -418,6 +445,42 @@ defmodule Operately.People do
     |> case do
       {:ok, %{account: account}} -> {:ok, account}
       {:error, :account, changeset, _} -> {:error, changeset}
+    end
+  end
+
+  def reset_account_password(account, attrs, token) do
+    Multi.new()
+    |> Multi.run(:consume_token, fn _, _ -> consume_reset_password_token(account, token) end)
+    |> Multi.run(:account, fn _, _ -> reset_account_password(account, attrs) end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{account: account}} -> {:ok, account}
+      {:error, _, reason, _} -> {:error, reason}
+    end
+  end
+
+  defp consume_reset_password_token(account, token) do
+    # Serialize all recovery attempts for this account before rechecking the token.
+    Repo.one(from a in Account, where: a.id == ^account.id, lock: "FOR UPDATE")
+
+    with {:ok, query} <- AccountToken.verify_email_token_query(token, "reset_password"),
+         {1, _} <- query |> where([_token, a], a.id == ^account.id) |> exclude(:select) |> Repo.delete_all() do
+      {:ok, :consumed}
+    else
+      _ -> {:error, :invalid_token}
+    end
+  end
+
+  def google_auth_allowed?(nil), do: Application.get_env(:operately, :allow_signup_with_google, false)
+  def google_auth_allowed?(%Account{}), do: Application.get_env(:operately, :allow_login_with_google, false)
+
+  def find_or_create_google_account(attrs) do
+    account = get_account_by_email(attrs.email)
+
+    if google_auth_allowed?(account) do
+      Operately.People.FetchOrCreateAccountOperation.call(attrs, account)
+    else
+      {:error, :forbidden}
     end
   end
 

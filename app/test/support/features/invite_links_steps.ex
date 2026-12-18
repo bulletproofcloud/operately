@@ -48,10 +48,19 @@ defmodule Operately.Support.Features.InviteLinksSteps do
   end
 
   step :given_that_an_invite_link_exists, ctx do
+    create_invite_link(ctx, [])
+  end
+
+  step :given_restricted_invite_link, ctx, domains do
+    create_invite_link(ctx, domains)
+  end
+
+  defp create_invite_link(ctx, allowed_domains) do
     {:ok, invite_link} =
       Operately.InviteLinks.create_invite_link(%{
         company_id: ctx.company.id,
-        author_id: ctx.creator.id
+        author_id: ctx.creator.id,
+        allowed_domains: allowed_domains
       })
 
     Map.put(ctx, :invite_link, invite_link)
@@ -292,10 +301,30 @@ defmodule Operately.Support.Features.InviteLinksSteps do
     |> UI.assert_has(testid: "invite-people-domain-input")
   end
 
+  step :disable_domain_restrictions, ctx do
+    UI.click(ctx, testid: "invite-people-domain-toggle-anyone")
+  end
+
   step :set_allowed_domains, ctx, domains do
+    UI.fill_text_field(ctx, testid: "invite-people-domain-input-input", with: domains, submit: true)
+  end
+
+  step :set_allowed_domains_on_blur, ctx, domains do
     ctx
-    |> UI.fill(testid: "invite-people-domain-input-input", with: domains)
-    |> UI.send_keys([:enter])
+    |> UI.fill_text_field(testid: "invite-people-domain-input-input", with: domains)
+    |> UI.send_keys([:tab])
+  end
+
+  step :assert_domain_input, ctx, domains do
+    UI.assert_has(ctx, testid: "invite-people-domain-input-input", value: domains)
+  end
+
+  step :assert_domain_error, ctx do
+    UI.assert_text(ctx, "Enter domain names only, such as example.com.", testid: "invite-people-domain-toggle")
+  end
+
+  step :assert_domain_error_cleared, ctx do
+    UI.refute_text(ctx, "Enter domain names only, such as example.com.", testid: "invite-people-domain-toggle")
   end
 
   step :assert_allowed_domains, ctx, expected_domains do
@@ -394,8 +423,16 @@ defmodule Operately.Support.Features.InviteLinksSteps do
     ctx
   end
 
-  step :assert_account_was_created, ctx do
-    assert Operately.People.get_account_by_email(ctx.new_member_email)
+  step :assert_signup_blocked_before_code_delivery, ctx do
+    ctx =
+      ctx
+      |> UI.assert_has(Wallaby.Query.css("[role=alert]", minimum: 1))
+      |> UI.assert_has(testid: "skip-invitation")
+      |> UI.refute_has(testid: "code")
+
+    refute Operately.People.get_account_by_email(ctx.new_member_email)
+    refute Operately.Repo.get_by(Operately.People.EmailActivationCode, email: ctx.new_member_email)
+    assert Operately.InviteLinks.get_invite_link!(ctx.invite_link.id).use_count == 0
     ctx
   end
 

@@ -11,8 +11,14 @@ defmodule Operately.Operations.ResourceHubFolderCopying.Resources do
   def copy(nodes) do
     nodes
     |> separate_nodes()
-    |> Enum.flat_map(&copy_node_children/1)
-    |> then(fn resources -> {:ok, resources} end)
+    |> Enum.reduce_while({:ok, []}, fn {_, sources} = group, {:ok, acc} ->
+      {resources, versions} = copy_node_children(group)
+
+      case Operately.Blobs.Attachments.copy_folder(resources, sources, versions) do
+        :ok -> {:cont, {:ok, update_subscription_list_reference(resources, sources) ++ acc}}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   defp copy_node_children({:documents, documents}) do
@@ -23,6 +29,7 @@ defmodule Operately.Operations.ResourceHubFolderCopying.Resources do
       |> Map.merge(%{
         name: d.name,
         content: d.content,
+        state: d.state,
         current_version: 1,
       })
     end)
@@ -47,7 +54,7 @@ defmodule Operately.Operations.ResourceHubFolderCopying.Resources do
     version_count = length(version_data)
     {^version_count, _} = Repo.insert_all(DocumentVersion, version_data)
 
-    update_subscription_list_reference(new_documents, documents)
+    {new_documents, version_data}
   end
 
   defp copy_node_children({:files, files}) do
@@ -64,7 +71,7 @@ defmodule Operately.Operations.ResourceHubFolderCopying.Resources do
     count = length(data)
     {^count, new_files} = Repo.insert_all(File, data, returning: true)
 
-    update_subscription_list_reference(new_files, files)
+    {new_files, []}
   end
 
   defp copy_node_children({:links, links}) do
@@ -81,7 +88,7 @@ defmodule Operately.Operations.ResourceHubFolderCopying.Resources do
     count = length(data)
     {^count, new_links} = Repo.insert_all(Link, data, returning: true)
 
-    update_subscription_list_reference(new_links, links)
+    {new_links, []}
   end
 
   defp common_data(resource) do

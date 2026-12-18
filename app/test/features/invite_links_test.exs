@@ -43,6 +43,35 @@ defmodule Operately.Features.InviteLinksTest do
       |> Steps.set_allowed_domains("operately.com, example.org")
       |> Steps.assert_allowed_domains(["operately.com", "example.org"])
     end
+
+    feature "correcting a full email address in the trusted domains field", ctx do
+      address = "invite-manager@example.com"
+
+      ctx
+      |> Steps.given_restricted_invite_link(["existing.example"])
+      |> Steps.open_invite_team_page()
+      |> Steps.set_allowed_domains_on_blur(address)
+      |> Steps.assert_domain_error()
+      |> Steps.assert_domain_input(address)
+      |> Steps.assert_allowed_domains(["existing.example"])
+      |> Steps.set_allowed_domains("example.com")
+      |> Steps.assert_domain_error_cleared()
+      |> Steps.assert_domain_input("example.com")
+      |> Steps.assert_allowed_domains(["example.com"])
+    end
+
+    feature "switching to anyone with the link discards a rejected domain edit", ctx do
+      ctx
+      |> Steps.given_restricted_invite_link(["existing.example"])
+      |> Steps.open_invite_team_page()
+      |> Steps.set_allowed_domains("invite-manager@example.com")
+      |> Steps.assert_domain_error()
+      |> Steps.disable_domain_restrictions()
+      |> Steps.assert_allowed_domains([])
+      |> Steps.enable_domain_restrictions()
+      |> Steps.assert_domain_input("")
+      |> Steps.assert_domain_error_cleared()
+    end
   end
 
   describe "logged in user" do
@@ -154,14 +183,13 @@ defmodule Operately.Features.InviteLinksTest do
       |> Steps.assert_email_delivery_not_configured_error()
     end
 
-    feature "signs up via email and is redirected to the blocked page when the company is full", ctx do
+    feature "rejects email signup before code delivery when the company is full", ctx do
       ctx
       |> Steps.fill_company_to_member_limit()
       |> Steps.given_that_an_invite_link_exists()
       |> Steps.visit_sign_up_page_with_invite_token()
-      |> Steps.sign_up_with_email()
-      |> Steps.assert_on_company_full_page()
-      |> Steps.assert_account_was_created()
+      |> Steps.attempt_sign_up_with_email()
+      |> Steps.assert_signup_blocked_before_code_delivery()
       |> Steps.assert_you_are_not_member_of_the_company()
     end
   end

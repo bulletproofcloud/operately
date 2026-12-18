@@ -286,9 +286,9 @@ defmodule Operately.Search.ResourceHubQueryTest do
     ctx.deleted_node
     |> Repo.preload(:node)
     |> Map.fetch!(:node)
-    |> Repo.soft_delete!()
+    |> Repo.delete!()
 
-    Repo.soft_delete!(ctx.parent_folder)
+    Repo.delete!(Repo.preload(ctx.parent_folder, :node).node)
     Repo.delete!(ctx.missing_source)
 
     for query <- ["Hidden draft", "Hidden node", "Hidden descendant", "missing_source"] do
@@ -361,6 +361,7 @@ defmodule Operately.Search.ResourceHubQueryTest do
         name: "Quarterly report",
         description: RichText.rich_text("Financial planning notes")
       })
+      |> Operately.Blobs.Attachments.track(nil)
       |> Repo.update!()
 
     link =
@@ -369,6 +370,7 @@ defmodule Operately.Search.ResourceHubQueryTest do
         name: "Research provider",
         description: RichText.rich_text("External vendor assessment")
       })
+      |> Operately.Blobs.Attachments.track(nil)
       |> Repo.update!()
 
     %{ctx | resource_file: file, resource_link: link}

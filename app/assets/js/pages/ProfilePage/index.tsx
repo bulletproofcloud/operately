@@ -11,6 +11,8 @@ import { PageModule } from "@/routes/types";
 import { assertPresentOr404 } from "@/utils/assertions";
 import { ProfilePage, WorkMap } from "turboui";
 
+import { ProfileContactDetailsSection } from "@/models/people/ProfileContactDetailsSection";
+import { ProfileTaskSlideIn } from "./ProfileTaskSlideIn";
 import { loader, useLoadedData } from "./loader";
 
 import { compareIds, usePaths } from "@/routes/paths";
@@ -52,7 +54,7 @@ function Page() {
 
   assertPresentOr404(parsedPerson);
 
-  const props = {
+  const props: ProfilePage.Props = {
     title: [person.fullName, t("Profile")],
 
     viewer,
@@ -67,12 +69,16 @@ function Page() {
     onTaskOrderingChange: taskOrderingMutation.save,
     taskOrderingSaving: taskOrderingMutation.isPending,
     onTaskStatusChange,
+    renderTaskSlideIn: (taskId, close, parent) => (
+      <ProfileTaskSlideIn key={taskId} taskId={taskId} close={close} parent={parent} />
+    ),
 
     canEditProfile: canEditProfile(person),
     editProfilePath: paths.profileEditPath(person.id),
 
     activityFeed: <ActivityFeed personId={person.id} />,
     aboutMe: person.description,
+    contactDetails: <ProfileContactDetailsSection key={person.id} personId={person.id} canEdit={false} />,
     mentionedPersonLookup,
     taskList,
     formattedTimePreferences,

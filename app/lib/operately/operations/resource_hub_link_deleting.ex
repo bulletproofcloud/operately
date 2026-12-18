@@ -1,25 +1,29 @@
 defmodule Operately.Operations.ResourceHubLinkDeleting do
+  import Ecto.Query
   alias Ecto.Multi
   alias Operately.Repo
   alias Operately.Activities
-  alias Operately.ResourceHubs.Parent
+  alias Operately.Notifications.SubscriptionList
+  alias Operately.Repo.Locking
+  alias Operately.Updates.{Comment, Reaction}
   alias Operately.Search.ResourceHubIndex
 
-  def run(author, link) do
+  def run(_author, link) do
     Multi.new()
-    |> Multi.run(:link, fn _, _ -> Repo.soft_delete(link) end)
-    |> Multi.run(:node, fn _, _ -> Repo.soft_delete(link.node) end)
+    |> Multi.run(:hub, fn repo, _ -> Locking.lock_resource_hub(repo, link.resource_hub.id) end)
+    |> Multi.run(:current, fn repo, _ -> Locking.lock_for_update(repo, link) end)
+    |> Multi.delete_all(:comments, from(c in Comment, where: c.entity_type == :resource_hub_link and c.entity_id == ^link.id))
+    |> Multi.delete_all(:reactions, from(r in Reaction, where: r.entity_type == :resource_hub_link and r.entity_id == ^link.id))
+    |> Multi.delete(:link, fn %{current: current} -> current end)
+    |> Multi.delete(:node, link.node)
+    |> Multi.run(:activities, fn _, %{node: node} -> {:ok, Activities.delete_for_resource_nodes([node.id])} end)
+    |> Multi.delete_all(:subscription_lists, from(l in SubscriptionList, where: l.parent_type == :resource_hub_link and l.parent_id == ^link.id))
     |> ResourceHubIndex.delete_resource(:search_link, :link, link.id)
-    |> Activities.insert_sync(author.id, :resource_hub_link_deleted, fn _changes ->
-      %{
-        resource_hub_id: link.resource_hub.id,
-        node_id: link.node_id,
-        link_id: link.id,
-      }
-      |> Map.merge(Parent.parent_fields(link.resource_hub))
-    end)
     |> Repo.transaction()
     |> OperatelyWeb.Api.Subscriptions.ProjectUpdated.broadcast_result(link.resource_hub.project_id)
-    |> Repo.extract_result(:link)
+    |> case do
+      {:error, step, :not_found, _} when step in [:hub, :current] -> {:error, :not_found}
+      result -> Repo.extract_result(result, :link)
+    end
   end
 end

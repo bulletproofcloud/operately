@@ -1,6 +1,7 @@
 defmodule Operately.Support.Features.WorkMapSteps do
   use Operately.FeatureCase
   alias Operately.Access.Binding
+  alias Operately.People.Person
 
   step :setup_company_work_map, ctx do
     ctx
@@ -137,6 +138,183 @@ defmodule Operately.Support.Features.WorkMapSteps do
     UI.visit(ctx, Paths.work_map_path(ctx.company))
   end
 
+  step :add_space_kpis, ctx do
+    kpi = Operately.KpisFixtures.kpi_fixture(ctx.creator, %{space_id: ctx.space.id})
+    other = Operately.KpisFixtures.kpi_fixture(ctx.creator, %{space_id: ctx.space.id, name: "Active teams"})
+    Map.merge(ctx, %{kpi: kpi, unpinned_kpi: other})
+  end
+
+  step :add_company_kpi, ctx do
+    Map.put(ctx, :kpi, Operately.KpisFixtures.kpi_fixture(ctx.creator, %{space_id: ctx.space1.id}))
+  end
+
+  step :add_kpi_from_add_work, ctx, space_name do
+    ctx
+    |> UI.assert_has(testid: "work-map-kpi-#{Paths.kpi_id(ctx.kpi)}")
+    |> UI.click(testid: "work-map-add-work")
+    |> UI.click(testid: "work-map-add-kpi")
+    |> UI.fill_text_field(testid: "kpi-name", with: "Weekly active teams")
+    |> UI.click(testid: "kpi-space")
+    |> UI.click(testid: UI.testid(["kpi-space", "search-result", space_name]))
+    |> UI.fill_text_field(testid: "kpi-unit", with: "teams")
+    |> UI.click(testid: "kpi-cadence")
+    |> UI.click(testid: "kpi-cadence-option-weekly")
+    |> UI.click(testid: "submit")
+  end
+
+  step :assert_kpi_created_and_opened, ctx, space_key do
+    space = Map.fetch!(ctx, space_key)
+
+    {:ok, kpi} =
+      Wallaby.Browser.retry(fn ->
+        case Operately.Repo.get_by(Operately.Kpis.Kpi, name: "Weekly active teams") do
+          nil -> {:error, :not_created}
+          kpi -> {:ok, kpi}
+        end
+      end)
+
+    assert kpi.space_id == space.id
+    assert kpi.unit == "teams"
+    assert kpi.cadence == :weekly
+
+    UI.assert_page(ctx, Paths.space_kpi_path(ctx.company, space, kpi))
+  end
+
+  step :pin_kpi, ctx do
+    ctx
+    |> UI.assert_has(testid: "work-map-kpi-#{Paths.kpi_id(ctx.kpi)}")
+    |> UI.click(testid: "manage-work-map-pins")
+    |> UI.click(testid: "pin-#{Paths.kpi_id(ctx.kpi)}")
+    |> UI.assert_has(testid: "unpin-#{Paths.kpi_id(ctx.kpi)}")
+    |> assert_saved_kpi_pins([space_id: ctx.space.id], [ctx.kpi.id])
+  end
+
+  # The optimistic button changes before a full page reload is safe.
+  def assert_saved_kpi_pins(ctx, owner, expected) do
+    assert {:ok, ^expected} =
+             Wallaby.Browser.retry(fn ->
+               settings = Operately.Repo.get_by(Operately.WorkMaps.Settings, owner)
+               saved = if settings, do: settings.pinned_kpi_ids, else: []
+               if saved == expected, do: {:ok, saved}, else: {:error, saved}
+             end)
+
+    ctx
+  end
+
+  step :assert_kpi_pinned, ctx do
+    pinned = "[data-test-id='work-map-kpi-#{Paths.kpi_id(ctx.kpi)}']"
+    unpinned = "[data-test-id='work-map-kpi-#{Paths.kpi_id(ctx.unpinned_kpi)}']"
+
+    ctx
+    |> UI.assert_has(css: pinned <> " + " <> unpinned)
+    |> UI.click(testid: "manage-work-map-pins")
+    |> UI.assert_has(testid: "unpin-#{Paths.kpi_id(ctx.kpi)}")
+  end
+
+  step :assign_project_reviewer, ctx do
+    field = "reviewer-#{Paths.project_id(ctx.project)}"
+    ctx = ctx
+      |> UI.click(testid: field)
+      |> UI.click(testid: UI.testid([field, "search-result", ctx.candidate.full_name]))
+      |> UI.wait_until_text(Person.short_name(ctx.candidate), testid: field)
+
+    assert Operately.Projects.get_reviewer(ctx.project).id == ctx.candidate.id
+    ctx
+  end
+
+  step :assign_goal_champion, ctx do
+    field = "champion-#{Paths.goal_id(ctx.goal)}"
+    ctx =
+      ctx
+      |> UI.click(testid: field)
+      |> UI.click(testid: UI.testid([field, "search-result", ctx.candidate.full_name]))
+      |> UI.wait_until_text(Person.short_name(ctx.candidate), testid: field)
+
+    assert Operately.Goals.get_goal!(ctx.goal.id).champion_id == ctx.candidate.id
+    ctx
+  end
+
+  step :change_goal_due_date, ctx do
+    field = "due-date-#{Paths.goal_id(ctx.goal)}"
+    date = Date.add(Date.utc_today(), 7)
+    ctx = UI.select_day_in_date_field(ctx, testid: field, date: date)
+
+    assert {:ok, ^date} =
+             Wallaby.Browser.retry(fn ->
+               goal = Operately.Goals.get_goal!(ctx.goal.id)
+               saved_date = Operately.ContextualDates.Timeframe.end_date(goal.timeframe)
+               if saved_date == date, do: {:ok, saved_date}, else: {:error, saved_date}
+             end)
+
+    ctx
+  end
+
+  step :assert_read_only_map, ctx do
+    ctx
+    |> UI.assert_has(css: "a[href='#{Paths.goal_path(ctx.company, ctx.goal)}']")
+    |> UI.refute_has(testid: "work-map-organize")
+    |> UI.refute_has(testid: "work-map-add-work")
+    |> UI.refute_has(testid: "reviewer-#{Paths.goal_id(ctx.goal)}")
+    |> UI.refute_has(testid: "champion-#{Paths.goal_id(ctx.goal)}")
+    |> UI.refute_has(testid: "due-date-#{Paths.goal_id(ctx.goal)}")
+  end
+
+  step :choose_project_template, ctx do
+    ctx
+    |> UI.click(testid: "work-map-add-work")
+    |> UI.click(testid: "work-map-template-picker")
+    |> UI.click(testid: "choose-template-#{Paths.project_template_id(ctx.template)}")
+    |> UI.click(testid: "use-template")
+  end
+
+  step :setup_first_company_map, ctx do
+    ctx = ctx |> Factory.setup() |> Factory.log_in_person(:creator)
+    {:ok, company} = Operately.Companies.update_company(ctx.company, %{setup_completed: false})
+    ctx |> Map.put(:company, company) |> Map.put(:person, ctx.creator)
+  end
+
+  step :stage_project_at_top_level, ctx do
+    ctx = UI.click(ctx, testid: "work-map-organize")
+
+    UI.execute("drag project beside a top-level project", ctx, fn session ->
+      session
+      |> Wallaby.Browser.hover(UI.query(testid: "drag-#{Paths.project_id(ctx.company_child_project1)}"))
+      |> Wallaby.Browser.button_down()
+      |> Wallaby.Browser.move_mouse_by(8, 0)
+      |> Wallaby.Browser.hover(UI.query(testid: "drag-#{Paths.project_id(ctx.company_root_project1)}"))
+      # Move off the handle and across the row to trigger dragover before releasing.
+      |> Wallaby.Browser.move_mouse_by(12, 0)
+      |> Wallaby.Browser.move_mouse_by(12, 0)
+      |> Wallaby.Browser.button_up()
+    end)
+    |> UI.assert_has(css: "[data-test-id='save-map-order']:enabled")
+  end
+
+  step :cancel_map_changes, ctx do
+    ctx = ctx |> UI.click(testid: "cancel-organize") |> UI.assert_has(testid: "work-map-organize")
+    assert Operately.Repo.reload!(ctx.company_child_project1).goal_id == ctx.company_goal1.id
+    ctx
+  end
+
+  step :save_project_at_top_level, ctx do
+    ctx = ctx |> UI.click(testid: "save-map-order") |> UI.assert_has(testid: "work-map-organize")
+    assert is_nil(Operately.Repo.reload!(ctx.company_child_project1).goal_id)
+    ctx
+  end
+
+  step :save_timeline_as_default, ctx do
+    ctx
+    |> UI.click(testid: "work-map-timeline")
+    |> UI.assert_has(testid: "work-map-reset-view")
+    |> UI.click(testid: "work-map-display")
+    |> UI.click(testid: "work-map-save-default")
+    |> UI.refute_has(testid: "work-map-reset-view")
+  end
+
+  step :assert_timeline_selected, ctx do
+    UI.assert_has(ctx, Wallaby.Query.css("[data-test-id='work-map-timeline'][aria-pressed='true']"))
+  end
+
   step :visit_space_work_map, ctx, space_name do
     UI.visit(ctx, Paths.space_work_map_path(ctx.company, ctx[space_name]))
   end
@@ -153,31 +331,17 @@ defmodule Operately.Support.Features.WorkMapSteps do
     UI.click(ctx, testid: "privacy-field")
   end
 
-  step :go_to_goals_tab, ctx do
-    UI.click(ctx, testid: "tab-goals")
+  step :visit_company_work_map_tab, ctx, tab do
+    UI.visit(ctx, Paths.work_map_path(ctx.company, tab: tab))
   end
 
-  step :go_to_projects_tab, ctx do
-    UI.click(ctx, testid: "tab-projects")
-  end
-
-  step :go_to_paused_tab, ctx do
-    UI.click(ctx, testid: "tab-paused")
-  end
-
-  step :go_to_completed_tab, ctx do
-    UI.click(ctx, testid: "tab-completed")
-  end
-
-  step :go_to_all_tab, ctx do
-    UI.click_text(ctx, "All work")
+  step :visit_space_work_map_tab, ctx, tab do
+    UI.visit(ctx, Paths.space_work_map_path(ctx.company, ctx.space) <> "?tab=#{tab}")
   end
 
   step :collapse_work_map_goal, ctx, goal_key do
-    goal = ctx[goal_key]
-    testid = UI.testid(["chevron-icon", goal.name])
-
-    UI.click(ctx, testid: testid)
+    path = Paths.goal_path(ctx.company, ctx[goal_key])
+    UI.click(ctx, css: "th:has(a[href='#{path}']) button[aria-expanded='true']")
   end
 
   step :open_work_map_goal, ctx, goal_key do
@@ -252,9 +416,9 @@ defmodule Operately.Support.Features.WorkMapSteps do
     |> UI.assert_text(ctx.company_child_project1.name)
   end
 
-  step :refute_company_goals_are_displayed, ctx do
+  step :assert_paused_project_parent_context, ctx do
     ctx
-    |> UI.refute_text(ctx.company_goal1.name)
+    |> UI.assert_text(ctx.company_goal1.name)
     |> UI.refute_text(ctx.company_goal2.name)
   end
 
@@ -356,11 +520,8 @@ defmodule Operately.Support.Features.WorkMapSteps do
     |> UI.refute_text(ctx.target1.name)
   end
 
-  step :assert_project_status_is_pending, ctx do
-    ctx
-    |> UI.assert_text("Future Project")
-    |> UI.assert_text("Pending")
-    |> UI.refute_text("Outdated")
+  step :assert_project_check_in_is_pending, ctx do
+    UI.assert_text(ctx, "Check-in pending", testid: "work-map-status")
   end
 
   #
@@ -399,7 +560,7 @@ defmodule Operately.Support.Features.WorkMapSteps do
 
   step :assert_can_add_items_zero_state, ctx do
     ctx
-    |> UI.assert_text("Start by adding a goal or project")
+    |> UI.assert_has(testid: "work-map-empty")
     |> UI.assert_has(testid: "add-goal")
     |> UI.assert_has(testid: "add-project")
     |> UI.click(testid: "add-goal")
@@ -407,16 +568,12 @@ defmodule Operately.Support.Features.WorkMapSteps do
   end
 
   step :assert_can_add_items, ctx do
-    ctx
-    |> UI.refute_has(testid: "add-item-modal")
-    |> UI.click_text("Add new item")
-    |> UI.assert_has(testid: "add-item-modal")
+    open_add_project_modal(ctx)
   end
 
   step :assert_cannot_add_items_zero_state, ctx do
     ctx
-    |> UI.assert_text("Nothing here yet.")
-    |> UI.refute_text("Start by adding a goal or project")
+    |> UI.assert_has(testid: "work-map-empty")
     |> UI.refute_has(testid: "add-goal")
     |> UI.refute_has(testid: "add-project")
   end
@@ -424,7 +581,7 @@ defmodule Operately.Support.Features.WorkMapSteps do
   step :assert_cannot_add_items, ctx do
     ctx
     |> UI.assert_text(ctx.goal.name)
-    |> UI.refute_text("Add new item")
+    |> UI.refute_has(testid: "work-map-add-work")
   end
 
   #
@@ -525,18 +682,11 @@ defmodule Operately.Support.Features.WorkMapSteps do
     |> Factory.log_in_person(:creator)
   end
 
-  step :open_add_new_item_modal, ctx do
+  step :open_add_project_modal, ctx do
     ctx
-    |> UI.click_text("Add new item")
+    |> UI.click(testid: "work-map-add-work")
+    |> UI.click(testid: "work-map-add-project")
     |> UI.assert_has(testid: "add-item-modal")
-  end
-
-  step :select_add_item_type_project, ctx do
-    UI.click(ctx, testid: "type-project")
-  end
-
-  step :select_add_item_type_goal, ctx do
-    UI.click(ctx, testid: "type-goal")
   end
 
   step :fill_work_map_item_name, ctx, name do

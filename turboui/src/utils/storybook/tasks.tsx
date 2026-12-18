@@ -82,19 +82,19 @@ export function useMockTaskBoardActions(opts: {
       const id = `mock-task-${Math.random().toString(36).slice(2)}`;
 
       setTasks((prev) => [
+        ...prev,
         {
           id,
           title: payload.title,
-          status: statuses[0] ?? null,
+          status: payload.status ?? statuses[0] ?? null,
           dueDate: payload.dueDate,
-          description: null,
+          description: payload.description ? JSON.stringify(payload.description) : null,
           assignees: payload.assignees,
           link: "#",
           milestone: payload.milestone,
           type: "project",
           _isHelperTask: false,
         },
-        ...prev,
       ]);
     },
     [setTasks, statuses],

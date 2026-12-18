@@ -26,7 +26,7 @@ function Page() {
   const redirectTo = React.useMemo(() => getRedirectTo(), []);
   const ssoError = React.useMemo(() => new URLSearchParams(window.location.search).get("sso_error"), []);
 
-  const ssoMessage = ssoErrorMessage(ssoError);
+  const ssoMessage = ssoErrorMessage(ssoError, t);
 
   React.useEffect(() => {
     if (shouldAutoStartSso(ssoError)) startSsoLogin(redirectTo);

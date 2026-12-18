@@ -5,15 +5,16 @@ defmodule OperatelyWeb.AccountOauthController do
 
   alias Operately.Billing.EnforceLimits.LimitError
   alias Operately.People
-  alias Operately.People.CliAuthSession
   alias Operately.InviteLinks
   alias Operately.Companies
   alias Operately.Oidc
   alias OperatelyWeb.AccountAuth
+  alias OperatelyWeb.CliLoginController
   alias OperatelyWeb.Paths
 
+  plug :oidc_proxy_headers when action in [:request, :callback]
   plug :require_oidc_enabled when action in [:request, :callback]
-  plug :store_redirect_in_state when action == :request
+  plug :store_redirect_in_state when action in [:request, :test_google]
   plug Ueberauth
 
   @cli_auth_session_key :oauth_cli_auth_session_id
@@ -24,10 +25,19 @@ defmodule OperatelyWeb.AccountOauthController do
   """
   def store_redirect_in_state(conn, _opts) do
     conn
+    |> start_cli_request()
     |> put_session(:analytics_context, OperatelyWeb.Analytics.context(conn))
     |> maybe_store_redirect(conn.params["redirect_to"])
     |> maybe_store_invite_token(conn.params["invite_token"])
   end
+
+  # Limit TLS proxy handling to the provider flow. Ueberauth compares the
+  # callback URL with the public redirect URI registered at the provider.
+  def oidc_proxy_headers(%{params: %{"provider" => "oidc"}} = conn, _opts) do
+    Plug.RewriteOn.call(conn, Plug.RewriteOn.init([:x_forwarded_proto, :x_forwarded_port]))
+  end
+
+  def oidc_proxy_headers(conn, _opts), do: conn
 
   def require_oidc_enabled(%{params: %{"provider" => "oidc"}} = conn, _opts) do
     cond do
@@ -55,10 +65,8 @@ defmodule OperatelyWeb.AccountOauthController do
   @doc """
   Handles the callback from Google OAuth authentication.
 
-  After successful authentication:
-  1. Retrieves the redirect_to parameter from the session
-  2. Creates or fetches the user account
-  3. Logs in the user and redirects them to the appropriate page
+  Browser sign-ins log in normally. CLI requests wait for explicit approval
+  before creating an account or authorizing the terminal.
   """
   def callback(
         %{assigns: %{ueberauth_auth: %{info: account_info}}} = conn,
@@ -76,23 +84,24 @@ defmodule OperatelyWeb.AccountOauthController do
 
     conn = delete_session(conn, :analytics_context)
 
-    case People.find_or_create_account_with_source(account_attrs) do
-      {:ok, account, account_source} ->
-        {conn, cli_auth_session_id} = get_and_clear_cli_auth_session_id(conn, params)
+    {conn, cli_auth_session_id} = get_and_clear_cli_auth_session_id(conn)
 
-        if cli_auth_session_id do
-          Operately.Analytics.on_login(account, account_attrs.analytics_context)
-          complete_cli_auth_without_browser_login(conn, account, invite_token, cli_auth_session_id, redirect_params, account_source)
-        else
+    if cli_auth_session_id do
+      CliLoginController.request_approval(conn, cli_auth_session_id, account_attrs, invite_token)
+    else
+      case People.find_or_create_google_account(account_attrs) do
+        {:ok, account, _source} ->
           {redirect_params, conn} = maybe_handle_invite(conn, account, invite_token, redirect_params)
-
           params = Map.put(redirect_params, "remember_me", "true")
           AccountAuth.log_in_account(conn, account, params, account_attrs.analytics_context)
-        end
 
-      e ->
-        Logger.error("Failed to fetch or create account: #{inspect(e)}")
-        conn |> redirect(to: "/")
+        {:error, :forbidden} ->
+          authentication_failed(conn)
+
+        error ->
+          Logger.error("Failed to fetch or create account: #{inspect(error)}")
+          redirect(conn, to: "/")
+      end
     end
   end
 
@@ -103,43 +112,44 @@ defmodule OperatelyWeb.AccountOauthController do
     end
   end
 
-  def callback(%{assigns: %{ueberauth_failure: failure}} = conn, %{"provider" => "oidc"}) do
-    Logger.warning("OIDC callback failed: #{inspect(Enum.map(failure.errors, &{&1.message_key, &1.message}))}")
+  def callback(conn, %{"provider" => "oidc"}) do
     sso_error(conn, "failed")
   end
 
   def callback(conn, _params) do
+    # An older tab can fail while a newer request is pending. The next sign-in clears abandoned CLI state.
+    authentication_failed(conn)
+  end
+
+  defp authentication_failed(conn) do
     conn
     |> put_flash(:error, gettext("Authentication failed"))
     |> redirect(to: "/")
   end
 
   defp handle_oidc_identity(conn, identity, params) do
-    {conn, redirect_params} = get_and_clear_redirect_params(conn, params)
+    {conn, redirect_params} = get_and_clear_redirect_params(conn, %{})
     {conn, invite_token} = get_and_clear_invite_token(conn, params)
 
     analytics_context = oauth_analytics_context(conn, invite_token)
     conn = delete_session(conn, :analytics_context)
 
-    case Oidc.FetchOrLinkAccountOperation.call(identity, invite?: valid_invite?(invite_token, identity), analytics_context: analytics_context) do
-      {:ok, account, source} ->
-        account_source = if source == :created, do: :created, else: :existing
-        {conn, cli_auth_session_id} = get_and_clear_cli_auth_session_id(conn, params)
+    {conn, cli_id} = get_and_clear_cli_auth_session_id(conn)
+    opts = [invite?: valid_invite?(invite_token, identity), analytics_context: analytics_context]
 
-        if cli_auth_session_id do
-          Operately.Analytics.on_login(account, analytics_context)
-          complete_cli_auth_without_browser_login(conn, account, invite_token, cli_auth_session_id, redirect_params, account_source)
-        else
-          {redirect_params, conn} = maybe_handle_invite(conn, account, invite_token, redirect_params)
+    if cli_id do
+      CliLoginController.request_oidc_approval(conn, cli_id, identity, invite_token, opts)
+    else
+      sign_in_with_oidc(conn, identity, invite_token, redirect_params, opts)
+    end
+  end
 
-          AccountAuth.log_in_account(
-            conn,
-            account,
-            Map.put(redirect_params, "remember_me", "true"),
-            analytics_context,
-            id_token_session(identity.id_token)
-          )
-        end
+  defp sign_in_with_oidc(conn, identity, invite_token, redirect_params, opts) do
+    case Oidc.FetchOrLinkAccountOperation.call(identity, opts) do
+      {:ok, account, _source} ->
+        {redirect_params, conn} = maybe_handle_invite(conn, account, invite_token, redirect_params)
+        params = Map.put(redirect_params, "remember_me", "true")
+        AccountAuth.log_in_account(conn, account, params, opts[:analytics_context], id_token_session(identity.id_token))
 
       {:error, :email_not_verified} ->
         sso_error(conn, "email_not_verified", redirect_params["redirect_to"], invite_token)
@@ -220,8 +230,25 @@ defmodule OperatelyWeb.AccountOauthController do
     {conn, normalize_invite_token(invite_token)}
   end
 
-  defp get_and_clear_cli_auth_session_id(conn, params) do
-    cli_auth_session_id = params["cli_auth_session_id"] || get_session(conn, @cli_auth_session_key)
+  # A launch link alone must not replace the CLI request already in OAuth.
+  defp start_cli_request(conn) do
+    id = get_session(conn, :cli_login_request_id)
+    conn = delete_session(conn, :cli_login_request_id)
+
+    cond do
+      id && conn.params["redirect_to"] == Paths.cli_login_success_path(id) ->
+        conn |> delete_session(:oauth_invite_token) |> put_session(@cli_auth_session_key, id)
+
+      get_session(conn, @cli_auth_session_key) ->
+        conn |> delete_session(@cli_auth_session_key) |> delete_session(:oauth_invite_token) |> delete_session(:oauth_redirect_to)
+
+      true ->
+        conn
+    end
+  end
+
+  defp get_and_clear_cli_auth_session_id(conn) do
+    cli_auth_session_id = get_session(conn, @cli_auth_session_key)
     conn = delete_session(conn, @cli_auth_session_key)
 
     {conn, cli_auth_session_id}
@@ -257,38 +284,6 @@ defmodule OperatelyWeb.AccountOauthController do
     end
   end
 
-  defp maybe_complete_cli_auth(nil, _account, _account_source), do: :ok
-
-  defp maybe_complete_cli_auth(cli_auth_session_id, account, account_source) do
-    case CliAuthSession.get_by_id(cli_auth_session_id) do
-      nil ->
-        :ok
-
-      session ->
-        case CliAuthSession.complete_google_auth(session, account, account_source) do
-          {:ok, _session} -> :ok
-          {:error, _reason} -> :ok
-        end
-    end
-  end
-
-  defp complete_cli_auth_without_browser_login(conn, account, invite_token, cli_auth_session_id, redirect_params, account_source) do
-    maybe_join_via_invite(account, invite_token)
-    maybe_complete_cli_auth(cli_auth_session_id, account, account_source)
-
-    redirect_to = redirect_params["redirect_to"] || Paths.cli_login_success_path(cli_auth_session_id)
-    redirect(conn, to: redirect_to)
-  end
-
-  defp maybe_join_via_invite(_account, nil), do: :ok
-
-  defp maybe_join_via_invite(account, invite_token) do
-    case InviteLinks.join_company_via_invite_link(account, invite_token) do
-      {:ok, _person} -> :ok
-      {:error, _reason} -> :ok
-    end
-  end
-
   defp normalize_invite_token(nil), do: nil
   defp normalize_invite_token(""), do: nil
   defp normalize_invite_token(token), do: token
@@ -313,40 +308,23 @@ defmodule OperatelyWeb.AccountOauthController do
     def test_google(conn, params) do
       verify_application_env()
 
-      # Test-only shortcut for Google OAuth. We still complete the real CLI auth session below.
-      {account, account_source} =
+      # Only the Google identity is mocked. Use the production callback for approval.
+      info =
         cond do
           params["account_id"] ->
-            {People.get_account!(params["account_id"]), :existing}
+            account = People.get_account!(params["account_id"])
+            %{email: account.email, name: account.full_name, image: default_google_avatar()}
 
           params["email"] ->
-            attrs = %{
-              email: params["email"],
-              name: params["name"] || params["email"],
-              image: params["image"] || default_google_avatar()
-            }
-
-            case People.find_or_create_account_with_source(attrs) do
-              {:ok, account, account_source} -> {account, account_source}
-              {:error, reason} -> raise "Failed to create account: #{inspect(reason)}"
-            end
+            %{email: params["email"], name: params["name"] || params["email"], image: params["image"] || default_google_avatar()}
 
           true ->
             raise "Missing account identifier"
         end
 
-      {conn, redirect_params} = get_and_clear_redirect_params(conn, params)
-      {conn, invite_token} = get_and_clear_invite_token(conn, params)
-      {conn, cli_auth_session_id} = get_and_clear_cli_auth_session_id(conn, params)
-
-      if cli_auth_session_id do
-        complete_cli_auth_without_browser_login(conn, account, invite_token, cli_auth_session_id, redirect_params, account_source)
-      else
-        {redirect_params, conn} = maybe_handle_invite(conn, account, invite_token, redirect_params)
-        params = Map.put(redirect_params, "remember_me", "true")
-
-        AccountAuth.log_in_account(conn, account, params)
-      end
+      conn
+      |> assign(:ueberauth_auth, %{info: info})
+      |> callback(Map.put(params, "provider", "google"))
     end
 
     defp verify_application_env() do

@@ -1,16 +1,16 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import Api, { type ProjectCheckIn, type Task, type CommentThread } from "@/api";
+import Api, { type ProjectCheckIn, type Task, type Discussion } from "@/api";
 import { useLoadedQuery } from "@/api/queryClient";
 
 const EMPTY_TASKS: Task[] = [];
 const EMPTY_CHECK_INS: ProjectCheckIn[] = [];
-const EMPTY_DISCUSSIONS: CommentThread[] = [];
+const EMPTY_DISCUSSIONS: Discussion[] = [];
 
 export function projectContentInputs(projectId: string) {
   return {
     checkInsInput: { projectId, includeAuthor: true },
-    discussionsInput: { projectId },
+    discussionsInput: { projectId, includeMyDrafts: true },
     tasksInput: { projectId },
   };
 }

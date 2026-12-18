@@ -17,16 +17,17 @@ defmodule OperatelyWeb.Api.Documents.Update do
     field? :expected_version, :integer, null: true
     field? :send_notifications_to_everyone, :boolean, null: true
     field? :subscriber_ids, list_of(:id), null: true
+    field? :edit_notification_recipient_ids, list_of(:id), null: true
   end
 
   outputs do
     field? :document, :resource_hub_document, null: true
   end
 
-  def call(conn, inputs) do
+  def call(conn, inputs, opts \\ []) do
     Action.new()
     |> run(:me, fn -> find_me(conn) end)
-    |> run(:attrs, fn -> parse_attrs(inputs) end)
+    |> run(:attrs, fn -> parse_attrs(inputs, conn.body_params, opts) end)
     |> run(:document, fn ctx -> find_document(ctx.me, ctx.attrs) end)
     |> run(:permissions, fn ctx -> Permissions.check(ctx.document.request_info.access_level, :can_edit_document, company_read_only: company_read_only(conn)) end)
     |> run(:operation, fn ctx -> ResourceHubDocumentEditing.run(ctx.me, ctx.document, ctx.attrs) end)
@@ -42,17 +43,36 @@ defmodule OperatelyWeb.Api.Documents.Update do
       {:error, :permissions, _} -> {:error, :forbidden}
       {:error, :operation, %{error: :version_conflict}} ->
         {:error, :bad_request, gettext("A newer version of this document exists"), %{reason: "version_conflict"}}
+      {:error, :operation, %{error: :not_found}} -> {:error, :not_found}
+      {:error, :operation, %{error: %Ecto.Changeset{}}} -> {:error, :bad_request}
       {:error, :operation, _} -> {:error, :internal_server_error}
       _ -> {:error, :internal_server_error}
     end
   end
 
-  defp parse_attrs(inputs) do
-    {:ok, Map.merge(inputs, %{
-      send_to_everyone: inputs[:send_notifications_to_everyone] || false,
-      subscriber_ids: inputs[:subscriber_ids] || [],
-      expected_version: inputs[:expected_version]
-    })}
+  defp parse_attrs(inputs, body_params, opts) do
+    subscriber_ids = Inputs.optional_list(inputs, body_params, :subscriber_ids)
+
+    subscription_attrs =
+      if is_nil(inputs[:send_notifications_to_everyone]) and is_nil(subscriber_ids) do
+        %{send_to_everyone: nil, subscriber_ids: nil}
+      else
+        %{
+          send_to_everyone: inputs[:send_notifications_to_everyone] || false,
+          subscriber_ids: subscriber_ids || []
+        }
+      end
+
+    # For edit notifications, null and omission mean all eligible subscribers. [] means no one.
+    recipient_ids = Inputs.optional_list(inputs, body_params, :edit_notification_recipient_ids)
+
+    attrs =
+      inputs
+      |> Map.merge(subscription_attrs)
+      |> Map.put(:edit_notification_recipients, recipient_ids || :all_subscribers)
+      |> Map.put(:draft_subscriptions_only, Keyword.get(opts, :draft_subscriptions_only, false))
+
+    {:ok, attrs}
   end
 
   defp find_document(me, inputs) do

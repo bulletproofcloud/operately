@@ -4,7 +4,9 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   import Ecto.Query, only: [from: 2]
 
   alias Operately.Access.Binding
+  alias Operately.Goals.Goal
   alias Operately.Groups.Group
+
   alias Operately.Operations.{
     ProjectCreation,
     ProjectTemplateCreationFromProject,
@@ -12,6 +14,7 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
     ProjectTemplateMaterialization,
     ProjectTemplateMilestoneOrderingUpdating
   }
+
   alias Operately.People.Person, as: CompanyPerson
 
   alias Operately.ProjectTemplates.{
@@ -98,6 +101,16 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   def ensure_template_belongs_to_space(multi) do
     Ecto.Multi.run(multi, :template_space, fn _repo, %{space: space, template: template} ->
       if template.space_id == space.id, do: {:ok, :same_space}, else: {:error, :template_scope_mismatch}
+    end)
+  end
+
+  def load_parent_goal(multi, nil) do
+    Ecto.Multi.run(multi, :parent_goal, fn _repo, _changes -> {:ok, nil} end)
+  end
+
+  def load_parent_goal(multi, goal_id) do
+    Ecto.Multi.run(multi, :parent_goal, fn _repo, %{me: requester, space: space} ->
+      Goal.get(requester, id: goal_id, company_id: space.company_id)
     end)
   end
 
@@ -234,15 +247,17 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
         position: next_comment_position(template.id, parent_type, parent_id)
       }
       |> Comment.changeset()
+      |> Operately.Blobs.Attachments.track(author)
       |> persist!()
       |> Repo.preload(:author)
     end)
   end
 
   def update_comment(multi, attrs) do
-    run_step(multi, :updated_comment, fn %{comment: comment} ->
+    run_step(multi, :updated_comment, fn %{me: me, comment: comment} ->
       comment
       |> Comment.changeset(attrs)
+      |> Operately.Blobs.Attachments.track(me)
       |> persist!()
       |> Repo.preload(:author)
     end)
@@ -272,18 +287,19 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
       |> Map.put(:company_id, creator.company_id)
       |> Map.put(:creator_id, creator.id)
       |> ProjectTemplate.changeset()
+      |> Operately.Blobs.Attachments.track(creator)
     end)
   end
 
   def update_template(multi, attrs) do
-    run_step(multi, :updated_template, fn %{template: template} ->
+    run_step(multi, :updated_template, fn %{me: me, template: template} ->
       replacements = Map.get(attrs, :deleted_status_replacements, [])
       previous_status_ids = Enum.map(template.task_statuses, & &1.id)
       state_attrs = Map.take(attrs, @template_state_fields)
       update_attrs = Map.drop(attrs, [:deleted_status_replacements | @template_state_fields])
 
       require_ok!(TemplateHelpers.validate_workflow(attrs))
-      updated_template = persist!(ProjectTemplate.changeset(template, update_attrs))
+      updated_template = template |> ProjectTemplate.changeset(update_attrs) |> Operately.Blobs.Attachments.track(me) |> persist!()
 
       if Map.has_key?(attrs, :task_statuses) do
         replace_task_statuses!(updated_template, previous_status_ids, replacements)
@@ -296,11 +312,12 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   end
 
   def create_milestone(multi, attrs) do
-    run_step(multi, :milestone, fn %{template: template} ->
+    run_step(multi, :milestone, fn %{me: me, template: template} ->
       milestone =
         attrs
         |> Map.put(:project_template_id, template.id)
         |> Milestone.changeset()
+        |> Operately.Blobs.Attachments.track(me)
         |> persist!()
 
       template = Repo.reload!(template)
@@ -312,11 +329,12 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   end
 
   def update_milestone(multi, attrs) do
-    run_step(multi, :updated_milestone, fn %{template: template, milestone: milestone} ->
+    run_step(multi, :updated_milestone, fn %{me: me, template: template, milestone: milestone} ->
       state_attrs = Map.take(attrs, @milestone_state_fields)
 
       milestone
       |> Milestone.changeset(Map.drop(attrs, @milestone_state_fields))
+      |> Operately.Blobs.Attachments.track(me)
       |> persist!()
       |> update_milestone_states!(template, state_attrs)
     end)
@@ -333,7 +351,7 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   end
 
   def create_task(multi, attrs) do
-    run_step(multi, :task, fn %{template: template} ->
+    run_step(multi, :task, fn %{me: me, template: template} ->
       milestone_id = Map.get(attrs, :project_template_milestone_id)
       validate_milestone!(template, milestone_id)
       status = require_ok!(TemplateHelpers.canonical_status(template, Map.get(attrs, :task_status)))
@@ -343,6 +361,7 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
         |> Map.put(:project_template_id, template.id)
         |> Map.put(:task_status, TemplateHelpers.status_attrs(status))
         |> Task.changeset()
+        |> Operately.Blobs.Attachments.track(me)
         |> persist!()
 
       if milestone_id, do: rebuild_container!(template, milestone_id)
@@ -352,7 +371,7 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   end
 
   def update_task(multi, attrs) do
-    run_step(multi, :updated_task, fn %{template: template, task: task} ->
+    run_step(multi, :updated_task, fn %{me: me, template: template, task: task} ->
       old_milestone_id = task.project_template_milestone_id
       new_milestone_id = if Map.has_key?(attrs, :project_template_milestone_id), do: attrs.project_template_milestone_id, else: old_milestone_id
       validate_milestone!(template, new_milestone_id)
@@ -365,7 +384,7 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
           attrs
         end
 
-      updated_task = task |> Task.changeset(attrs) |> persist!()
+      updated_task = task |> Task.changeset(attrs) |> Operately.Blobs.Attachments.track(me) |> persist!()
 
       update_task_containers!(template, old_milestone_id, new_milestone_id)
 
@@ -424,9 +443,18 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
 
   def update_task_assignees(multi, person_ids) do
     run_step(multi, :task_assignments, fn %{template: template, task: task} ->
-      person_ids = Enum.uniq(person_ids)
-      company_people = Enum.map(person_ids, &active_company_person!(template, &1))
-      template_people = Enum.map(company_people, &find_or_create_contributor!(template, &1))
+      person_ids =
+        person_ids
+        |> Enum.map(fn person_id ->
+          case Ecto.UUID.cast(person_id) do
+            {:ok, id} -> id
+            :error -> fail!(:not_found)
+          end
+        end)
+        |> Enum.uniq()
+
+      company_people = active_company_people!(template, person_ids)
+      template_people = find_or_create_contributors!(template, company_people)
       desired_ids = MapSet.new(template_people, & &1.id)
 
       Repo.all(from a in TaskAssignment, where: a.project_template_id == ^template.id and a.project_template_task_id == ^task.id)
@@ -457,15 +485,17 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
       attrs
       |> Map.merge(%{project_template_id: template.id, author_id: author.id, position: 0})
       |> Discussion.changeset()
+      |> Operately.Blobs.Attachments.track(author)
       |> persist!()
       |> Repo.preload(:author)
     end)
   end
 
   def update_discussion(multi, attrs) do
-    run_step(multi, :updated_discussion, fn %{discussion: discussion} ->
+    run_step(multi, :updated_discussion, fn %{me: me, discussion: discussion} ->
       discussion
       |> Discussion.changeset(attrs)
+      |> Operately.Blobs.Attachments.track(me)
       |> persist!()
       |> Repo.preload(:author)
     end)
@@ -491,14 +521,14 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
     end)
   end
 
-  def create_resource(multi, type, attrs) do
+  def create_resource(multi, type, attrs) when type in [:folder, :document, :link] do
     run_step(multi, :resource, fn %{template: template, me: author} ->
       parent_folder_id = Map.get(attrs, :parent_folder_id)
       validate_resource_parent!(template, parent_folder_id)
       position = insert_position!(template.id, parent_folder_id)
       node = persist!(ResourceNode.changeset(%{project_template_id: template.id, parent_folder_id: parent_folder_id, type: type, position: position}))
 
-      create_resource_content!(type, node.id, author.id, template.company_id, attrs)
+      create_resource_content!(type, node.id, author, attrs)
       |> preload_resource()
     end)
   end
@@ -507,13 +537,20 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
     run_step(multi, :files, fn %{template: template, me: author} ->
       validate_resource_parent!(template, parent_folder_id)
 
-      Enum.map(files, fn attrs ->
-        position = insert_position!(template.id, parent_folder_id)
-        node = persist!(ResourceNode.changeset(%{project_template_id: template.id, parent_folder_id: parent_folder_id, type: :file, position: position}))
+      case Operately.Blobs.claim_files(author, files) do
+        {:ok, _} -> :ok
+        {:error, :not_found} -> fail!({:validation, gettext("The uploaded file is unavailable")})
+      end
 
-        create_resource_content!(:file, node.id, author.id, template.company_id, attrs)
-        |> preload_resource()
-      end)
+      created_files =
+        Enum.map(files, fn attrs ->
+          position = insert_position!(template.id, parent_folder_id)
+          node = persist!(ResourceNode.changeset(%{project_template_id: template.id, parent_folder_id: parent_folder_id, type: :file, position: position}))
+
+          create_resource_content!(:file, node.id, author, attrs)
+        end)
+
+      Repo.preload(created_files, [:node, :author, :blob, :preview_blob])
     end)
   end
 
@@ -521,8 +558,10 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
     run_step(multi, :updated_resource, fn changes ->
       resource = Map.fetch!(changes, name)
 
-      schema
-      |> apply(:changeset, [resource, attrs])
+      changeset = schema.changeset(resource, attrs)
+      changeset = if schema == ResourceFolder, do: changeset, else: Operately.Blobs.Attachments.track(changeset, changes.me)
+
+      changeset
       |> persist!()
       |> preload_resource()
     end)
@@ -619,10 +658,15 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   end
 
   defp rebuild_all_kanban!(template) do
-    rebuild_board_kanban!(template)
+    tasks = all_tasks_for(template.id)
+    tasks_by_milestone = Enum.group_by(tasks, & &1.project_template_milestone_id)
+    milestones = Repo.all(from m in Milestone, where: m.project_template_id == ^template.id)
 
-    Repo.all(from m in Milestone, where: m.project_template_id == ^template.id)
-    |> Enum.each(&rebuild_container!(template, &1.id))
+    persist_board_kanban!(template, tasks)
+
+    Enum.each(milestones, fn milestone ->
+      persist_milestone_kanban!(milestone, Map.get(tasks_by_milestone, milestone.id, []), template.task_statuses)
+    end)
 
     template
   end
@@ -630,6 +674,10 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   defp rebuild_board_kanban!(template) do
     template = Repo.reload!(template)
     tasks = all_tasks_for(template.id)
+    persist_board_kanban!(template, tasks)
+  end
+
+  defp persist_board_kanban!(template, tasks) do
     state = TemplateHelpers.normalize_kanban(template.tasks_kanban_state, tasks, template.task_statuses)
     persist!(ProjectTemplate.changeset(template, %{tasks_kanban_state: state}))
   end
@@ -639,8 +687,12 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   defp rebuild_container!(template, milestone_id) do
     milestone = Repo.get_by!(Milestone, id: milestone_id, project_template_id: template.id)
     tasks = tasks_for(template.id, milestone_id)
+    persist_milestone_kanban!(milestone, tasks, template.task_statuses)
+  end
+
+  defp persist_milestone_kanban!(milestone, tasks, statuses) do
     ordering = TemplateHelpers.normalize_ordering(milestone.tasks_ordering_state, Enum.map(tasks, &Paths.project_template_task_id/1))
-    kanban = TemplateHelpers.normalize_kanban(milestone.tasks_kanban_state, tasks, template.task_statuses)
+    kanban = TemplateHelpers.normalize_kanban(milestone.tasks_kanban_state, tasks, statuses)
     persist!(Milestone.changeset(milestone, %{tasks_ordering_state: ordering, tasks_kanban_state: kanban}))
   end
 
@@ -724,19 +776,25 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
     end
   end
 
-  defp create_resource_content!(:folder, node_id, _author_id, _company_id, attrs), do: persist!(ResourceFolder.changeset(%{node_id: node_id, name: attrs.name}))
+  defp create_resource_content!(:folder, node_id, _author, attrs), do: persist!(ResourceFolder.changeset(%{node_id: node_id, name: attrs.name}))
 
-  defp create_resource_content!(:document, node_id, author_id, _company_id, attrs),
-    do: persist!(ResourceDocument.changeset(%{node_id: node_id, author_id: author_id, name: attrs.name, content: attrs.content}))
-
-  defp create_resource_content!(:file, node_id, author_id, company_id, attrs) do
-    validate_blob!(attrs.blob_id, company_id)
-    if attrs[:preview_blob_id], do: validate_blob!(attrs.preview_blob_id, company_id)
-    persist!(ResourceFile.changeset(%{node_id: node_id, author_id: author_id, blob_id: attrs.blob_id, preview_blob_id: attrs[:preview_blob_id], name: attrs.name, description: attrs[:description]}))
+  defp create_resource_content!(:document, node_id, author, attrs) do
+    ResourceDocument.changeset(%{node_id: node_id, author_id: author.id, name: attrs.name, content: attrs.content})
+    |> Operately.Blobs.Attachments.track(author)
+    |> persist!()
   end
 
-  defp create_resource_content!(:link, node_id, author_id, _company_id, attrs),
-    do: persist!(ResourceLink.changeset(%{node_id: node_id, author_id: author_id, name: attrs.name, url: attrs.url, description: attrs[:description], type: attrs.type}))
+  defp create_resource_content!(:file, node_id, author, attrs) do
+    ResourceFile.changeset(%{node_id: node_id, author_id: author.id, blob_id: attrs.blob_id, preview_blob_id: attrs[:preview_blob_id], name: attrs.name, description: attrs[:description]})
+    |> Operately.Blobs.Attachments.track(author)
+    |> persist!()
+  end
+
+  defp create_resource_content!(:link, node_id, author, attrs) do
+    ResourceLink.changeset(%{node_id: node_id, author_id: author.id, name: attrs.name, url: attrs.url, description: attrs[:description], type: attrs.type})
+    |> Operately.Blobs.Attachments.track(author)
+    |> persist!()
+  end
 
   defp validate_resource_parent!(_template, nil), do: :ok
 
@@ -795,11 +853,15 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
     end
   end
 
-  defp validate_blob!(blob_id, company_id) do
-    case Repo.get(Operately.Blobs.Blob, blob_id) do
-      %{company_id: ^company_id, status: :uploaded} -> :ok
-      _ -> fail!({:validation, gettext("The uploaded file is unavailable")})
-    end
+  defp active_company_people!(template, person_ids) do
+    people_by_id =
+      Repo.all(from p in CompanyPerson, where: p.company_id == ^template.company_id and p.id in ^person_ids)
+      |> Map.new(&{&1.id, &1})
+
+    Enum.map(person_ids, fn person_id ->
+      person = Map.get(people_by_id, person_id)
+      if CompanyPerson.active?(person), do: person, else: fail!(:not_found)
+    end)
   end
 
   defp preload_resource(%ResourceFolder{} = resource), do: Repo.preload(resource, :node)
@@ -853,16 +915,32 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   defp normalize_role_access(attrs, role) when role in [:champion, :reviewer], do: Map.put(attrs, :access_level, Binding.full_access())
   defp normalize_role_access(attrs, _role), do: attrs
 
-  defp find_or_create_contributor!(template, company_person) do
-    case Repo.get_by(Person, project_template_id: template.id, person_id: company_person.id) do
-      nil ->
-        %{project_template_id: template.id, person_id: company_person.id, role: :contributor, access_level: Binding.edit_access()}
-        |> Person.changeset()
-        |> persist!()
+  defp find_or_create_contributors!(template, company_people) do
+    person_ids = Enum.map(company_people, & &1.id)
 
-      template_person ->
-        template_person
-    end
+    existing_people =
+      Repo.all(from p in Person, where: p.project_template_id == ^template.id and p.person_id in ^person_ids)
+      |> Map.new(&{&1.person_id, &1})
+
+    {template_people, _people_by_id} =
+      Enum.map_reduce(company_people, existing_people, fn company_person, people_by_id ->
+        case Map.fetch(people_by_id, company_person.id) do
+          {:ok, template_person} ->
+            {template_person, people_by_id}
+
+          :error ->
+            template_person = create_contributor!(template, company_person)
+            {template_person, Map.put(people_by_id, company_person.id, template_person)}
+        end
+      end)
+
+    template_people
+  end
+
+  defp create_contributor!(template, company_person) do
+    %{project_template_id: template.id, person_id: company_person.id, role: :contributor, access_level: Binding.edit_access()}
+    |> Person.changeset()
+    |> persist!()
   end
 
   defp preload_template_person(template_person) do
@@ -929,9 +1007,11 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedSteps do
   defp handle_error({:error, _step, {:invalid_resource_tree, _reason}, _changes}), do: {:error, :bad_request}
   defp handle_error({:error, _step, :invalid_resource_parent, _changes}), do: {:error, :bad_request}
   defp handle_error({:error, _step, {:validation, message}, _changes}), do: {:error, :bad_request, message}
+
   defp handle_error({:error, _step, {:invalid_name, error}, _changes}) do
     {:error, :bad_request, Operately.I18n.ValidationErrors.translate(error)}
   end
+
   defp handle_error({:error, _step, %Ecto.Changeset{}, _changes}), do: {:error, :bad_request}
 
   defp handle_error(error) do

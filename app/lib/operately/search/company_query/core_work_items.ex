@@ -12,9 +12,9 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   alias Operately.Companies.Company
   alias Operately.Goals.{Goal, Update}
   alias Operately.Groups.Group
-  alias Operately.Messages.Message
   alias Operately.People.Person
   alias Operately.Projects.{CheckIn, Milestone, Project, Retrospective}
+  alias Operately.Search.DiscussionScope
   alias Operately.Tasks.Task
 
   def query(company_id) do
@@ -33,10 +33,8 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   defp milestone_query(company_id) do
     from(milestone in Milestone,
       join: project in assoc(milestone, :project),
-      join: space in assoc(project, :group),
       join: context in assoc(project, :access_context),
       where: project.company_id == ^company_id,
-      where: is_nil(milestone.deleted_at) and is_nil(project.deleted_at) and is_nil(space.deleted_at),
       select: %{
         source_type: type(^"milestone", :string),
         source_id: milestone.id,
@@ -69,10 +67,8 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   defp project_task_query(company_id) do
     from(task in Task,
       join: project in assoc(task, :project),
-      join: space in assoc(project, :group),
       join: context in assoc(project, :access_context),
       where: project.company_id == ^company_id,
-      where: is_nil(project.deleted_at) and is_nil(space.deleted_at),
       select: %{
         source_type: type(^"task", :string),
         source_id: task.id,
@@ -108,7 +104,7 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
       join: space in Group,
       on: space.id == task.space_id,
       join: context in assoc(space, :access_context),
-      where: space.company_id == ^company_id and is_nil(space.deleted_at),
+      where: space.company_id == ^company_id,
       select: %{
         source_type: type(^"task", :string),
         source_id: task.id,
@@ -164,7 +160,7 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
     from(project in Project,
       join: space in assoc(project, :group),
       join: context in assoc(project, :access_context),
-      where: project.company_id == ^company_id and is_nil(space.deleted_at),
+      where: project.company_id == ^company_id,
       select: %{
         source_type: type(^"project", :string),
         source_id: project.id,
@@ -187,7 +183,6 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
       join: space in assoc(goal, :group),
       join: context in assoc(goal, :access_context),
       where: goal.company_id == ^company_id,
-      where: is_nil(goal.deleted_at) and is_nil(space.deleted_at),
       select: %{
         source_type: type(^"goal", :string),
         source_id: goal.id,
@@ -206,12 +201,8 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   end
 
   defp discussion_query(company_id) do
-    from(message in Message,
-      join: board in assoc(message, :messages_board),
-      join: space in assoc(board, :space),
-      join: context in assoc(space, :access_context),
-      where: space.company_id == ^company_id,
-      where: message.state == :published and is_nil(space.deleted_at),
+    from([discussion: message, project: project, goal: goal, space: space, context: context] in DiscussionScope.query(),
+      where: space.company_id == type(^company_id, :binary_id) and message.state == :published,
       select: %{
         source_type: type(^"discussion", :string),
         source_id: message.id,
@@ -221,9 +212,9 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
         company_id: space.company_id,
         access_context_id: context.id,
         space_id: space.id,
-        project_id: type(^nil, :binary_id),
-        goal_id: type(^nil, :binary_id),
-        owner_name: space.name,
+        project_id: project.id,
+        goal_id: coalesce(goal.id, project.goal_id),
+        owner_name: coalesce(goal.name, coalesce(project.name, space.name)),
         expected_state: type(^nil, :string)
       }
     )
@@ -232,11 +223,9 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   defp project_check_in_query(company_id) do
     from(check_in in CheckIn,
       join: project in assoc(check_in, :project),
-      join: space in assoc(project, :group),
       join: context in assoc(project, :access_context),
       where: project.company_id == ^company_id,
       where: check_in.state == :published,
-      where: is_nil(project.deleted_at) and is_nil(space.deleted_at),
       select: %{
         source_type: type(^"project_check_in", :string),
         source_id: check_in.id,
@@ -267,11 +256,9 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   defp goal_check_in_query(company_id) do
     from(check_in in Update,
       join: goal in assoc(check_in, :goal),
-      join: space in assoc(goal, :group),
       join: context in assoc(goal, :access_context),
       where: goal.company_id == ^company_id,
       where: check_in.state == :published,
-      where: is_nil(goal.deleted_at) and is_nil(space.deleted_at),
       select: %{
         source_type: type(^"goal_check_in", :string),
         source_id: check_in.id,
@@ -297,10 +284,8 @@ defmodule Operately.Search.CompanyQuery.CoreWorkItems do
   defp project_retrospective_query(company_id) do
     from(retrospective in Retrospective,
       join: project in assoc(retrospective, :project),
-      join: space in assoc(project, :group),
       join: context in assoc(project, :access_context),
       where: project.company_id == ^company_id,
-      where: is_nil(project.deleted_at) and is_nil(space.deleted_at),
       select: %{
         source_type: type(^"project_retrospective", :string),
         source_id: retrospective.id,

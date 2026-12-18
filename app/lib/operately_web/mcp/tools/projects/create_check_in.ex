@@ -2,7 +2,6 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.CreateCheckIn do
   use OperatelyWeb.Mcp.Tool
 
   alias OperatelyWeb.Api.Projects.CreateCheckIn, as: ProjectCreateCheckIn
-  alias Operately.RichContent.FromMarkdown
   alias OperatelyWeb.Mcp.Helpers
 
   @valid_statuses ["on_track", "caution", "off_track"]
@@ -30,13 +29,12 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.CreateCheckIn do
           }
         },
         %{
-          "title" => "Create a check-in and notify people",
+          "title" => "Create a check-in and notify selected people",
           "arguments" => %{
             "project_id" => "roadmap-project--abc123",
             "status" => "caution",
             "content" => "Need help unblocking the release.",
-            "notify_person_ids" => ["person_123"],
-            "notify_everyone" => false
+            "notify_person_ids" => ["person_123"]
           }
         }
       ],
@@ -47,16 +45,13 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.CreateCheckIn do
             "status" => JsonSchema.string("The project status for this check-in.", enum: @valid_statuses),
             "post_as_draft" => JsonSchema.boolean("Save as a draft instead of publishing. Defaults to false."),
             "scheduled_at" => JsonSchema.string("Schedule publication at an ISO 8601 instant with an explicit timezone offset.", format: "date-time"),
-            "content" => JsonSchema.string("Plain text or simple markdown content for the check-in."),
+            "content" => JsonSchema.markdown("Plain text or simple markdown content for the check-in."),
             "notify_person_ids" =>
               JsonSchema.array(
                 JsonSchema.string("A person identifier."),
-                description: "Optional people to notify about this check-in. Defaults to none beyond the author."
+                description: "Person IDs to notify on publication. An empty list opts out of automatic notifications unless notify_everyone is true."
               ),
-            "notify_everyone" =>
-              JsonSchema.boolean(
-                "When true, notify everyone eligible for this project. Defaults to false."
-              )
+            "notify_everyone" => JsonSchema.boolean("Enable the existing broadcast on publication. Defaults to true only when both notification options are omitted.")
           },
           required: ["project_id", "status", "content"]
         ),
@@ -73,9 +68,9 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.CreateCheckIn do
   @impl true
   def call(conn, %{"project_id" => project_id, "status" => status, "content" => content} = arguments) do
     with {:ok, project_id} <- Helpers.decode_id(project_id),
-         {:ok, rich_content} <- FromMarkdown.to_rich_text(content),
+         {:ok, rich_content} <- Helpers.markdown_to_rich_text(conn, content),
          {:ok, publishing_inputs} <- Helpers.decode_creation_publishing_inputs(arguments),
-         {:ok, notification_inputs} <- Helpers.decode_notification_inputs(arguments) do
+         {:ok, notification_inputs} <- Helpers.decode_posting_notification_inputs(arguments) do
       ProjectCreateCheckIn.call(
         conn,
         Map.merge(

@@ -132,6 +132,14 @@ describe("RichEditor markdown input rules", () => {
     expect(firstChild(code).type).toBe("codeBlock");
   });
 
+  it("creates a Mermaid diagram block from the typed fence shortcut", () => {
+    const editor = makeEditor();
+    type(editor, "```mermaid", " ");
+
+    expect(firstChild(editor)).toMatchObject({ type: "codeBlock", attrs: { language: "mermaid" } });
+    editor.destroy();
+  });
+
   it("converts a markdown link while typing", () => {
     const editor = makeEditor();
     type(editor, "[label](https://example.com", ")");
@@ -140,7 +148,7 @@ describe("RichEditor markdown input rules", () => {
     expect(text.marks?.[0]).toMatchObject({ type: "link", attrs: { href: "https://example.com" } });
   });
 
-  it("keeps pasted markdown literal", () => {
+  it("does not run Markdown input rules on paste transactions", () => {
     const bold = makeEditor();
     paste(bold, "**bold**");
     expect(firstText(bold)).toEqual({ type: "text", text: "**bold**" });

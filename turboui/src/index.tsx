@@ -32,9 +32,11 @@ export * from "./icons";
 export * from "./Link";
 export * from "./ActivityTaskList";
 export * from "./Menu";
+export { BrowserDesktopLinkMenu, DesktopLinkPromptBanner } from "./BrowserDesktopLinks";
 export * from "./NotificationRow";
 export * from "./OptionsMenuItem";
 export * from "./Page";
+export { Navigation as PageNavigation } from "./Page/Navigation";
 export * from "./PieChart";
 export * from "./ProgressBar";
 export * from "./RichContent";
@@ -49,6 +51,7 @@ export * from "./TextSeparator";
 export * from "./Timeline";
 export * from "./ViewToggle";
 export * from "./WorkMap";
+export * from "./WorkMapV2";
 
 import RichContent from "./RichContent";
 
@@ -88,6 +91,7 @@ export { LobbyPage } from "./LobbyPage";
 export { InviteMemberForm } from "./InviteMemberForm";
 export { InvitePeoplePage } from "./InvitePeoplePage";
 export { MemberTypeSelectionPage } from "./MemberTypeSelectionPage";
+export { SpaceMemberFields } from "./SpaceMemberFields";
 export { BillingLimitGuidanceNotice } from "./BillingLimitGuidanceNotice";
 export { CompanyAdminAddPeoplePage } from "./CompanyAdminAddPeoplePage";
 export {
@@ -144,6 +148,9 @@ export {
 } from "./CompanyBillingPlanSelectionPage";
 export { CompanyAdminManagePeoplePage } from "./CompanyAdminManagePeoplePage";
 export { CompanyAdminPage } from "./CompanyAdminPage";
+export { ContactPolicyMemberList, ContactPolicyReminder, ContactPolicySettings } from "./ContactPolicy";
+export { CompanyPoliciesIndex, CompanyPoliciesPage, type CompanyPolicySummary } from "./ContactPolicy/CompanyPoliciesPage";
+export { ProfilePolicySettings } from "./ContactPolicy/ProfilePolicySettings";
 export { CompanyNavigation } from "./CompanyNavigation";
 export { CompanyExportPage } from "./CompanyExportPage";
 export { MilestoneList } from "./MilestoneList";
@@ -165,12 +172,18 @@ export { PrivacyField } from "./PrivacyField";
 export { PrivacyIndicator, SpacePrivacyIndicator } from "./PrivacyIndicator";
 export type { SpacePrivacyIndicatorProps } from "./PrivacyIndicator";
 export { ProfileEditPage } from "./ProfileEditPage";
+export { ProfileContactDetails } from "./ProfileContactDetails";
+export type { ProfileContactDetailsProps } from "./ProfileContactDetails";
 export { ProfilePage } from "./ProfilePage";
 export { ProjectField } from "./ProjectField";
 export { ProjectPage } from "./ProjectPage";
+export { ProjectRoleSelect } from "./ProjectPage/ProjectRoleLabel";
 export { TemplateProjectPage } from "./TemplateProjectPage";
-export { TemplateDiscussionPage } from "./TemplateDiscussionPage";
+export { DiscussionPage } from "./DiscussionPage";
+export { SpaceDiscussionPage } from "./SpaceDiscussionPage";
 export { TemplateResourcePage } from "./TemplateResourcePage";
+export { NewDiscussionPage } from "./NewDiscussionPage";
+export { DiscussionEditPage } from "./DiscussionEditPage";
 export { TemplateDiscussionForm } from "./TemplateDiscussionForm";
 export { ProjectCheckInFormPage } from "./ProjectCheckInFormPage";
 export { NewDocumentPage } from "./NewDocumentPage";
@@ -202,6 +215,9 @@ export { SidebarNotificationSection } from "./SidebarSection";
 export { SpaceCard, SpaceCardGrid } from "./SpaceCards";
 export type { SpaceCardProps } from "./SpaceCards";
 export { SpaceField } from "./SpaceField";
+export { KpiReadingSource } from "./GoalTargetList/KpiReadingSource";
+export { CompanyKpisPage } from "./CompanyKpisPage";
+export { CompanyKpiTable, type CompanyKpiTableProps } from "./CompanyKpiTable";
 export { SpaceKpisPage } from "./SpaceKpisPage";
 export type { SpaceKpisPage as SpaceKpisPageTypes } from "./SpaceKpisPage/types";
 export { formatValue as formatKpiValue, fromIsoDate as kpiDateFromIso } from "./SpaceKpisPage/utils";
@@ -214,9 +230,11 @@ export { SpaceTemplatesTool } from "./SpaceTemplatesTool";
 export { SwitchToggle } from "./SwitchToggle";
 export { SaveProjectAsTemplateModal } from "./SaveProjectAsTemplateModal";
 export { Tabs, useTabs } from "./Tabs";
+export { TaskCalendar, type TaskCalendarProps } from "./TaskCalendar";
 export { TaskBoard } from "./TaskBoard";
 export { TaskCreationModal } from "./TaskCreationModal";
 export { StatusSelector } from "./StatusSelector";
+export { TaskSlideIn, TaskSlideInFrame, TaskSlideInContent } from "./TaskBoard/KanbanView/TaskSlideIn";
 export { TaskPage } from "./TaskPage";
 export { TextField } from "./TextField";
 export { PersonField } from "./PersonField";
@@ -301,6 +319,7 @@ export { Trans } from "./Translate";
 export * from "./demos";
 
 export { PeoplePage } from "./PeoplePage";
+export { PersonPreviewContext } from "./PeoplePage/PersonPreviewContext";
 export { PeopleOrgChartPage } from "./PeopleOrgChartPage";
 
 export { BillingDangerBanner, type BillingDangerBannerViewModel } from "./BillingDangerBanner";
@@ -310,7 +329,9 @@ export { ErrorPage } from "./ErrorPage";
 export { BillingPickCompanyPage } from "./BillingPickCompanyPage";
 export { CompanyPickerPage } from "./CompanyPickerPage";
 
-export { formatDate } from "./utils/formatting";
+export { calculateTargetProgress } from "./utils/goalTargetProgress";
+export { browserLocale, formatDate, formatNumber, formatTime } from "./utils/formatting";
+export type { TimeFormat } from "./utils/formatting";
 
 export { useSelectLocalization } from "./SelectLocalization";
 

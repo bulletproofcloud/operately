@@ -1,3 +1,4 @@
+import type { Goal } from "../ApiTypes";
 import type { FormattedTimePreferences } from "../FormattedTime";
 //
 // Shared types for the Space KPIs proof-of-concept.
@@ -63,6 +64,7 @@ export namespace SpaceKpisPage {
   }
 
   export interface Kpi {
+    measuredGoals?: Goal[];
     id: string;
     name: string;
     description: Record<string, unknown> | null;
@@ -96,14 +98,12 @@ export namespace SpaceKpisPage {
     championId: string | null;
   }
 
-  // Payload for the `updateKpi` mutation / `KpiUpdating` operation. Same shape
-  // as NewKpiInput plus the id of the KPI being edited.
   export interface EditKpiInput {
     id: string;
     name: string;
     unit: string;
     cadence: Cadence;
-    championId: string | null;
+    championId?: string | null;
   }
 
   // Payload for the `logKpiEntry` mutation / `KpiEntryLogging` operation.
@@ -140,6 +140,9 @@ export namespace SpaceKpisPage {
   export type MutationResult = { success: boolean; id?: string; error?: string };
 
   export interface Props {
+    goalPath: (id: string) => string;
+    showCreateForm?: boolean;
+    onCloseCreateForm?: () => void;
     formattedTimePreferences: FormattedTimePreferences;
     space: Space;
 
@@ -179,6 +182,7 @@ export namespace SpaceKpisPage {
 
     // Comments on a recorded update. The app supplies the comment thread so
     // TurboUI stays free of API calls; opening a row shows it in a slide-in.
+    initialEntryCommentsId?: string | null;
     renderEntryComments?: (entry: KpiEntry) => ReactNode;
     canComment?: boolean;
 

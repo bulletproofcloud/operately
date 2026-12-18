@@ -42,17 +42,13 @@ function Editor({ initialDocument }: { initialDocument: ReturnType<typeof useLoa
   const isDraft = document.state === "draft";
   const canPublish = Boolean(document.author && me && compareIds(me.id, document.author.id));
 
-  assertPresent(document.potentialSubscribers, "potentialSubscribers must be present in document");
-  assertPresent(document.subscriptionList, "subscriptionList must be present in document");
   assertPresent(document.resourceHub, "resourceHub must be present in document");
-  assertPresent(document.name, "name must be present in document");
-  assertPresent(document.content, "content must be present in document");
-  assertPresent(document.resourceHubId, "resourceHubId must be present in document");
 
-  const subscriptionsState = useSubscriptionsAdapter(document.potentialSubscribers ?? [], {
+  const subscriptionsState = useSubscriptionsAdapter(document.editSubscribers ?? [], {
     ignoreMe: true,
-    sendNotificationsToEveryone: document.subscriptionList?.sendToEveryone ?? undefined,
-    resourceHubName: document.resourceHub.name,
+    sendNotificationsToEveryone: isDraft ? (document.subscriptionList?.sendToEveryone ?? undefined) : true,
+    preselectSubscribedPeople: isDraft,
+    resourceHubName: document.resourceHub.name ?? document.name,
   });
 
   const initialSubscriptionsRef = React.useRef<{
@@ -95,7 +91,13 @@ function Editor({ initialDocument }: { initialDocument: ReturnType<typeof useLoa
             documentId: document.id,
             name: values.title,
             content: serializedContent,
-            ...(isDraft ? subscriptionPayload : {}),
+            ...(isDraft
+              ? subscriptionPayload
+              : {
+                  editNotificationRecipientIds: subscriptionsState.notifyEveryone
+                    ? undefined
+                    : subscriptionsState.currentSubscribersList,
+                }),
           });
         }
       } else {
@@ -134,21 +136,18 @@ function Editor({ initialDocument }: { initialDocument: ReturnType<typeof useLoa
     onSubmit: handleSubmit,
   };
 
-  if (!isDraft) {
-    return <DocumentEditPage {...shared} hideSubscriptions hidePublishAction />;
-  }
-
-  const subscriptions = {
+  const subscriptions: SubscribersSelector.Props = {
     subscribers: subscriptionsState.subscribers,
     selectedSubscribers: subscriptionsState.selectedSubscribers,
     onSelectedSubscribersChange: subscriptionsState.onSelectedSubscribersChange,
     subscriptionType: subscriptionsState.subscriptionType,
     onSubscriptionTypeChange: subscriptionsState.onSubscriptionTypeChange,
     alwaysNotify: subscriptionsState.alwaysNotify,
-    allSubscribersLabel: subscriptionsState.allSubscribersLabel,
+    allSubscribersLabel: isDraft ? subscriptionsState.allSubscribersLabel : t("All subscribers"),
+    mode: isDraft ? "post" : "edit",
   };
 
-  if (!canPublish) {
+  if (!isDraft || !canPublish) {
     return <DocumentEditPage {...shared} subscriptions={subscriptions} hidePublishAction />;
   }
 

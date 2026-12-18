@@ -49,6 +49,14 @@ defmodule Operately.Demo.Goals do
       submit_update(goal, data.update)
     end
 
+    for discussion <- Map.get(data, :discussions, []) do
+      {:ok, _} = Operately.Operations.DiscussionPosting.run(champion, goal, %{
+        title: discussion.title,
+        content: RichText.from_string(discussion.content),
+        subscriber_ids: []
+      })
+    end
+
     goal
   end
 

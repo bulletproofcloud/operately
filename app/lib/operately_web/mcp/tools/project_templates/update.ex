@@ -2,7 +2,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.Update do
   use OperatelyWeb.Mcp.Tool
 
   alias OperatelyWeb.Api.ProjectTemplates.Update, as: TemplateUpdate
-  alias OperatelyWeb.Mcp.Helpers
+  alias OperatelyWeb.Mcp.{Helpers, TaskStatusInputs}
 
   @impl true
   def definition do
@@ -28,22 +28,9 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.Update do
           %{
             "template_id" => JsonSchema.string("The project template identifier."),
             "name" => JsonSchema.string("A replacement name."),
-            "description" => JsonSchema.nullable(JsonSchema.string("Markdown description; null clears it.")),
+            "description" => JsonSchema.nullable(JsonSchema.markdown("Markdown description; null clears it.")),
             "duration_days" => JsonSchema.nullable(JsonSchema.integer("Duration in days; null clears it.", minimum: 0)),
-            "task_statuses" =>
-              JsonSchema.array(
-                JsonSchema.object(
-                  %{
-                    "id" => JsonSchema.string("The stable status ID."),
-                    "label" => JsonSchema.string("The display label."),
-                    "color" => JsonSchema.string("The status color."),
-                    "index" => JsonSchema.integer("The zero-based workflow order.", minimum: 0),
-                    "value" => JsonSchema.string("The stable status value."),
-                    "closed" => JsonSchema.boolean("Whether tasks in this status are closed.")
-                  },
-                  required: ["id", "label", "color", "index", "value", "closed"]
-                )
-              ),
+            "task_statuses" => TaskStatusInputs.statuses_schema(),
             "deleted_status_replacements" =>
               JsonSchema.array(
                 JsonSchema.object(
@@ -69,7 +56,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.Update do
   def call(conn, arguments) do
     with {:ok, id} <- Helpers.decode_id(arguments["template_id"]),
          {:ok, inputs} <- Helpers.put_present(%{id: id}, arguments, "name", :name),
-         {:ok, inputs} <- Helpers.put_present(inputs, arguments, "description", :description, &Helpers.markdown_to_rich_text_nullable/1),
+         {:ok, inputs} <- Helpers.put_present(inputs, arguments, "description", :description, &Helpers.markdown_to_rich_text_nullable(conn, &1)),
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "duration_days", :duration_days),
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "task_statuses", :task_statuses, &Helpers.decode_task_statuses/1),
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "deleted_status_replacements", :deleted_status_replacements, &Helpers.decode_status_replacements/1) do

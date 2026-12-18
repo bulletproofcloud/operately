@@ -7,8 +7,11 @@ defmodule Operately.Projects do
   alias Operately.People.Person
   alias Operately.Activities
   alias Operately.Access.Fetch
+  alias Operately.Messages.Message
+  alias Operately.Repo.Locking
   alias Operately.Search.IndexUpdates
   alias Operately.Search.CoreWorkIndexUpdates
+  alias Operately.Updates.{Comment, Reaction}
 
   alias Operately.Projects.{
     Project,
@@ -18,13 +21,9 @@ defmodule Operately.Projects do
     CheckIn
   }
 
-  def get_project(id), do: Repo.get(Project, id, with_deleted: true)
+  def get_project(id), do: Repo.get(Project, id)
 
-  def get_project!(id) do
-    query = from p in Project, where: p.id == ^id
-
-    Repo.one!(query, with_deleted: true)
-  end
+  def get_project!(id), do: Repo.get!(Project, id)
 
   def get_project_with_access_level(project_id, person_id) do
     from(p in Project, as: :resource, where: p.id == ^project_id)
@@ -54,6 +53,7 @@ defmodule Operately.Projects do
   def update_check_in(%CheckIn{} = check_in, attrs) do
     check_in
     |> CheckIn.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update()
   end
 
@@ -64,7 +64,7 @@ defmodule Operately.Projects do
     board_attrs = Map.take(attrs, [:task_statuses, :tasks_kanban_state])
 
     if map_size(board_attrs) == 0 do
-      project |> Project.changeset(attrs) |> Repo.update()
+      project |> Project.changeset(attrs) |> Operately.Blobs.Attachments.track(nil) |> Repo.update()
     else
       update_project_and_board(project, Map.drop(attrs, Map.keys(board_attrs)), board_attrs)
     end
@@ -80,7 +80,7 @@ defmodule Operately.Projects do
       end
     end)
     |> Multi.update(:updated_board, fn %{board: board} -> TaskBoard.changeset(board, board_attrs) end)
-    |> Multi.update(:project, Project.changeset(project, attrs))
+    |> Multi.update(:project, Project.changeset(project, attrs) |> Operately.Blobs.Attachments.track(nil))
     |> Multi.run(:result, fn _, %{project: project, updated_board: board} -> {:ok, %{project | task_board: board}} end)
     |> Repo.transaction()
     |> Repo.extract_result(:result)
@@ -113,18 +113,25 @@ defmodule Operately.Projects do
 
   def delete_project(%Project{} = project) do
     Multi.new()
+    # Message inserts lock the project through the foreign key. Replies and reactions lock the message.
+    |> Multi.run(:locked_project, fn repo, _ -> Locking.lock_for_update(repo, project) end)
+    |> Multi.run(:discussion_ids, fn repo, _ ->
+      query = from(m in Message, where: m.project_id == ^project.id, order_by: m.id, select: m.id, lock: "FOR UPDATE")
+      {:ok, repo.all(query)}
+    end)
+    |> Multi.delete_all(:discussion_replies, fn %{discussion_ids: ids} ->
+      from(c in Comment, where: c.entity_type == :message and c.entity_id in ^ids)
+    end)
+    |> Multi.delete_all(:discussion_reactions, fn %{discussion_ids: ids} ->
+      from(r in Reaction, where: r.entity_type == :message and r.entity_id in ^ids)
+    end)
     |> IndexUpdates.delete_scope(:search_project_scope, :project_id, project.id)
-    |> Multi.delete(:project, project)
+    |> Multi.delete(:project, fn %{locked_project: locked_project} -> locked_project end)
     |> Repo.transaction()
-    |> Repo.extract_result(:project)
-  end
-
-  def delete_project_discussions(project_id) do
-    from(t in Operately.Comments.CommentThread,
-      where: t.parent_type == :project,
-      where: t.parent_id == ^project_id
-    )
-    |> Repo.delete_all()
+    |> case do
+      {:error, :locked_project, :not_found, _} -> {:error, :not_found}
+      result -> Repo.extract_result(result, :project)
+    end
   end
 
   def get_milestones(ids) do
@@ -154,12 +161,14 @@ defmodule Operately.Projects do
 
   def create_milestone(attrs) do
     Milestone.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.insert()
   end
 
   def update_milestone(%Milestone{} = milestone, attrs) do
     milestone
     |> Milestone.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update()
   end
 
@@ -326,7 +335,6 @@ defmodule Operately.Projects do
       cond do
         project.status == "closed" -> false
         project.status == "paused" -> false
-        project.deleted_at != nil -> false
         not project_started?(project) -> false
         check_in_missed_by > 3 -> true
         true -> false
@@ -353,12 +361,14 @@ defmodule Operately.Projects do
   def create_retrospective(attrs) do
     %Retrospective{}
     |> Retrospective.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.insert()
   end
 
   def update_retrospective(%Retrospective{} = retrospective, attrs) do
     retrospective
     |> Retrospective.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update()
   end
 end

@@ -2,7 +2,6 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.CreateCheckIn do
   use OperatelyWeb.Mcp.Tool
 
   alias OperatelyWeb.Api.Goals.CreateCheckIn, as: GoalCreateCheckIn
-  alias Operately.RichContent.FromMarkdown
   alias OperatelyWeb.Mcp.Tools.Goals.CheckInInputs
   alias OperatelyWeb.Mcp.Helpers
 
@@ -31,12 +30,11 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.CreateCheckIn do
           }
         },
         %{
-          "title" => "Create a check-in and notify people",
+          "title" => "Create a check-in with automatic notifications turned off",
           "arguments" => %{
             "goal_id" => "growth-goal--abc123",
             "status" => "on_track",
             "content" => "Progress is on track.",
-            "notify_person_ids" => ["person_123"],
             "notify_everyone" => false
           }
         }
@@ -48,16 +46,13 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.CreateCheckIn do
             "status" => JsonSchema.string("The goal status for this check-in.", enum: @valid_statuses),
             "post_as_draft" => JsonSchema.boolean("Save as a draft instead of publishing. Defaults to false."),
             "scheduled_at" => JsonSchema.string("Schedule publication at an ISO 8601 instant with an explicit timezone offset.", format: "date-time"),
-            "content" => JsonSchema.string("Plain text or simple markdown content for the check-in."),
+            "content" => JsonSchema.markdown("Plain text or simple markdown content for the check-in."),
             "notify_person_ids" =>
               JsonSchema.array(
                 JsonSchema.string("A person identifier."),
-                description: "Optional people to notify about this check-in. Defaults to none beyond the author."
+                description: "Person IDs to notify on publication. An empty list opts out of automatic notifications unless notify_everyone is true."
               ),
-            "notify_everyone" =>
-              JsonSchema.boolean(
-                "When true, notify everyone eligible for this goal. Defaults to false."
-              )
+            "notify_everyone" => JsonSchema.boolean("Enable the existing broadcast on publication. Defaults to true only when both notification options are omitted.")
           }
           |> Map.merge(CheckInInputs.schema_properties()),
           required: ["goal_id", "status", "content"]
@@ -75,10 +70,10 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.CreateCheckIn do
   @impl true
   def call(conn, %{"goal_id" => goal_id, "status" => status, "content" => content} = arguments) do
     with {:ok, goal_id} <- Helpers.decode_id(goal_id),
-         {:ok, rich_content} <- FromMarkdown.to_rich_text(content),
+         {:ok, rich_content} <- Helpers.markdown_to_rich_text(conn, content),
          {:ok, progress_inputs} <- CheckInInputs.decode(arguments),
          {:ok, publishing_inputs} <- Helpers.decode_creation_publishing_inputs(arguments),
-         {:ok, notification_inputs} <- Helpers.decode_notification_inputs(arguments),
+         {:ok, notification_inputs} <- Helpers.decode_posting_notification_inputs(arguments),
          {:ok, %{update: check_in}} <-
            GoalCreateCheckIn.call(
              conn,

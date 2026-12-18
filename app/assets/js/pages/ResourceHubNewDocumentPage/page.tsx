@@ -28,8 +28,8 @@ export function Page() {
     resourceHubName: resourceHub.name,
   });
 
-  const richTextHandlers = useRichEditorHandlers({ scope: { type: "resource_hub", id: resourceHub.id! } });
-  const cancelLink = folder ? paths.resourceHubFolderPath(folder.id!) : resourceHubLandingPath(paths, resourceHub);
+  const richTextHandlers = useRichEditorHandlers({ scope: { type: "resource_hub", id: resourceHub.id } });
+  const cancelLink = folder ? paths.resourceHubFolderPath(folder.id) : resourceHubLandingPath(paths, resourceHub);
 
   async function handleSubmit(values: NewDocumentPage.Values, meta: { isDraft: boolean }) {
     try {

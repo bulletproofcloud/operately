@@ -3,23 +3,51 @@ import { SlideIn } from "../../SlideIn";
 import { TaskPage, TaskContent } from "../../TaskPage";
 import { useWindowSizeBiggerOrEqualTo } from "../../utils/useWindowSizeBreakpoint";
 
-interface TaskSlideInProps {
+interface TaskSlideInFrameProps {
   isOpen: boolean;
   onClose: () => void;
+  children: React.ReactNode;
+}
+
+interface TaskSlideInProps extends Omit<TaskSlideInFrameProps, "children"> {
+  fallback?: React.ReactNode;
   taskPageProps: TaskPage.ContentProps | null;
 }
 
-export function TaskSlideIn({ isOpen, onClose, taskPageProps }: TaskSlideInProps) {
+export function TaskSlideIn({ isOpen, onClose, taskPageProps, fallback }: TaskSlideInProps) {
+  if (!taskPageProps && !fallback) return null;
+
+  return (
+    <TaskSlideInFrame isOpen={isOpen} onClose={onClose}>
+      {taskPageProps ? <TaskSlideInContent isOpen={isOpen} taskPageProps={taskPageProps} /> : fallback}
+    </TaskSlideInFrame>
+  );
+}
+
+export function TaskSlideInFrame({ isOpen, onClose, children }: TaskSlideInFrameProps) {
+  const isLargeScreen = useWindowSizeBiggerOrEqualTo("sm");
+
+  return (
+    <SlideIn isOpen={isOpen} onClose={onClose} width={isLargeScreen ? "70%" : "100%"} testId="task-slide-in">
+      <div className="px-6 pb-20 pt-4">{children}</div>
+    </SlideIn>
+  );
+}
+
+export function TaskSlideInContent({
+  isOpen,
+  taskPageProps,
+}: {
+  isOpen: boolean;
+  taskPageProps: TaskPage.ContentProps;
+}) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false);
   const [isMoveModalOpen, setIsMoveModalOpen] = React.useState(false);
-  const isLargeScreen = useWindowSizeBiggerOrEqualTo("sm");
 
   React.useEffect(() => {
     setIsDeleteModalOpen(false);
     setIsMoveModalOpen(false);
   }, [isOpen]);
-
-  if (!taskPageProps) return null;
 
   const state: TaskPage.ContentState = {
     ...taskPageProps,
@@ -32,11 +60,5 @@ export function TaskSlideIn({ isOpen, onClose, taskPageProps }: TaskSlideInProps
     useMinimalistDelete: true,
   };
 
-  return (
-    <SlideIn isOpen={isOpen} onClose={onClose} width={isLargeScreen ? "70%" : "100%"} testId="task-slide-in">
-      <div className="px-6 pb-20 pt-4">
-        <TaskContent {...state} />
-      </div>
-    </SlideIn>
-  );
+  return <TaskContent {...state} />;
 }

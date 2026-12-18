@@ -103,8 +103,11 @@ export function SpaceKpisPage(props: SpaceKpisPageNS.Props) {
         </div>
 
         <NewKpiModal
-          isOpen={isNewOpen}
-          onClose={() => setIsNewOpen(false)}
+          isOpen={isNewOpen || Boolean(props.showCreateForm)}
+          onClose={() => {
+            setIsNewOpen(false);
+            props.onCloseCreateForm?.();
+          }}
           championSearch={props.championSearch}
           currentUser={props.currentUser}
           onCreate={props.onCreateKpi}
@@ -280,6 +283,7 @@ function KpisContent(props: KpisContentProps) {
   if (selectedKpi && openKpi) {
     return (
       <KpiDetail
+        goalPath={props.goalPath}
         kpi={selectedKpi}
         fields={openKpi}
         canManage={props.canManage}
@@ -293,6 +297,7 @@ function KpisContent(props: KpisContentProps) {
         onDeleteEntry={props.onOpenDeleteEntry}
         onDelete={props.onOpenDelete}
         richTextHandlers={props.richTextHandlers}
+        initialEntryCommentsId={props.initialEntryCommentsId}
         renderEntryComments={props.renderEntryComments}
         subscriptions={props.subscriptions}
       />

@@ -1,7 +1,10 @@
 defmodule Operately.Support.Features.ResourceHubDocumentSteps do
   use Operately.FeatureCase
+  use Operately.Support.Notifications
 
   alias Operately.ResourceHubs.{Document, DocumentVersion, ResourceHub, Node}
+  alias Operately.Notifications.SubscriptionList
+  alias Operately.Operations.SubscriptionsListEditing
   alias Operately.Support.Features.NotificationsSteps
   alias Operately.Support.Features.EmailSteps
   alias Operately.Support.Features.ResourceHubSteps, as: Steps
@@ -193,13 +196,52 @@ defmodule Operately.Support.Features.ResourceHubDocumentSteps do
     |> UI.refute_has(testid: UI.testid(["subscriber", Paths.person_id(ctx.fred)]))
   end
 
+  step :subscribe_other_user, ctx do
+    {:ok, list} = SubscriptionList.get(:system, parent_id: ctx.document.id, opts: [preload: :subscriptions])
+
+    {:ok, _} =
+      SubscriptionsListEditing.run(list, %{
+        send_notifications_to_everyone: false,
+        subscriber_ids: [ctx.creator.id, ctx.other_user.id]
+      })
+
+    UI.visit(ctx, Paths.document_path(ctx.company, ctx.document))
+  end
+
+  step :assert_author_and_other_user_subscribed, ctx do
+    ctx
+    |> UI.assert_has(testid: UI.testid(["subscriber", Paths.person_id(ctx.creator)]))
+    |> UI.assert_has(testid: UI.testid(["subscriber", Paths.person_id(ctx.other_user)]))
+  end
+
   step :edit_document, ctx, attrs do
+    ctx
+    |> open_document_editor()
+    |> save_document_edits(attrs)
+  end
+
+  step :edit_document_without_notifying, ctx, attrs do
+    ctx
+    |> open_document_editor()
+    |> UI.assert_has(css: ~s([data-test-id="subscribe-all"]:checked))
+    |> UI.click(testid: "subscribe-specific-people")
+    |> UI.find(UI.query(testid: "subscribers-selection-modal"), &UI.click(&1, testid: "cancel"))
+    |> UI.assert_has(css: ~s([data-test-id="subscribe-all"]:checked))
+    |> UI.click(testid: "subscribe-no-one")
+    |> save_document_edits(attrs)
+  end
+
+  defp open_document_editor(ctx) do
     {:ok, node} = Node.get(:system, type: :document, opts: [preload: :document])
 
     ctx
     |> UI.click(testid: "edit-document-link")
     |> UI.assert_page(Paths.edit_document_path(ctx.company, node.document))
     |> UI.sleep(500)
+  end
+
+  defp save_document_edits(ctx, attrs) do
+    ctx
     |> UI.fill(testid: "title", with: attrs.name)
     |> UI.fill_rich_text(attrs.content)
     |> UI.click(testid: "submit")
@@ -434,18 +476,6 @@ defmodule Operately.Support.Features.ResourceHubDocumentSteps do
     |> UI.assert_text("commented on #{document_name}")
   end
 
-  step :assert_document_deleted_on_space_feed, ctx, document_name do
-    ctx
-    |> UI.visit(Paths.space_path(ctx.company, ctx.space))
-    |> UI.assert_text("deleted \"#{document_name}\" from Documents & Files")
-  end
-
-  step :assert_document_deleted_on_company_feed, ctx, document_name do
-    ctx
-    |> UI.visit(Paths.feed_path(ctx.company))
-    |> UI.assert_text("deleted \"#{document_name}\" from Documents & Files in the #{ctx.space.name} space")
-  end
-
   #
   # Notifications
   #
@@ -458,6 +488,11 @@ defmodule Operately.Support.Features.ResourceHubDocumentSteps do
       author: ctx.creator,
       action: "Added: #{document_name}"
     })
+  end
+
+  step :refute_document_edited_notification_sent, ctx do
+    assert notifications_count(action: "resource_hub_document_edited") == 0
+    ctx
   end
 
   step :assert_document_copied_notification_sent, ctx, attrs do
@@ -477,16 +512,6 @@ defmodule Operately.Support.Features.ResourceHubDocumentSteps do
     |> NotificationsSteps.assert_activity_notification(%{
       author: ctx.creator,
       action: "Re: #{document_name}"
-    })
-  end
-
-  step :assert_document_deleted_notification_sent, ctx, document_name do
-    ctx
-    |> UI.login_as(ctx.other_user)
-    |> NotificationsSteps.visit_notifications_page()
-    |> NotificationsSteps.assert_activity_notification(%{
-      author: ctx.creator,
-      action: "Deleted a document: #{document_name}"
     })
   end
 
@@ -520,16 +545,6 @@ defmodule Operately.Support.Features.ResourceHubDocumentSteps do
       where: ctx.space.name,
       to: ctx.other_user,
       action: "commented on: #{document_name}",
-      author: ctx.creator
-    })
-  end
-
-  step :assert_document_deleted_email_sent, ctx, document_name do
-    ctx
-    |> EmailSteps.assert_activity_email_sent(%{
-      where: ctx.space.name,
-      to: ctx.other_user,
-      action: "deleted a document: #{document_name}",
       author: ctx.creator
     })
   end

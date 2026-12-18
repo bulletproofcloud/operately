@@ -41,9 +41,10 @@ defmodule Operately.Search.QuickSearch.ResourceHubItemsTest do
 
   test "excludes drafts, deleted resources, and descendants of deleted folders", ctx do
     ctx.document |> Ecto.Changeset.change(state: :draft) |> Repo.update!()
-    Repo.soft_delete!(ctx.resource_file)
-    Repo.soft_delete!(ctx.parent_folder)
-    ctx.resource_link.node_id |> then(&Repo.get!(Operately.ResourceHubs.Node, &1)) |> Repo.soft_delete!()
+    file = Repo.preload(ctx.resource_file, [:node, :resource_hub])
+    assert {:ok, _} = Operately.Operations.ResourceHubFileDeleting.run(ctx.creator, file)
+    Repo.delete!(Repo.preload(ctx.parent_folder, :node).node)
+    Repo.delete!(Repo.preload(ctx.resource_link, :node).node)
 
     results = ResourceHubItems.search(ctx.creator, "Searchable")
 
@@ -65,7 +66,7 @@ defmodule Operately.Search.QuickSearch.ResourceHubItemsTest do
   end
 
   test "excludes items when their owning space is deleted", ctx do
-    Repo.soft_delete!(ctx.space)
+    assert {:ok, _} = Operately.Groups.delete_group(Repo.preload(ctx.space, :company))
 
     results = ResourceHubItems.search(ctx.creator, "Searchable")
 

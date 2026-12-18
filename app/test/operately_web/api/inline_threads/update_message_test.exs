@@ -69,6 +69,7 @@ defmodule OperatelyWeb.Api.InlineThreads.UpdateMessageTest do
           author_id: ctx.creator.id,
           content: Operately.Support.RichText.rich_text("General comment")
         })
+        |> Operately.Blobs.Attachments.track(nil)
         |> Repo.insert!()
 
       assert {404, _} = mutation(ctx.conn, [:inline_threads, :update_message], %{inputs(ctx) | message_id: Paths.comment_id(comment)})
@@ -100,7 +101,8 @@ defmodule OperatelyWeb.Api.InlineThreads.UpdateMessageTest do
     end
 
     test "rejects deleted documents", ctx do
-      ctx.document |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update!()
+      document = Repo.preload(ctx.document, [:node, :resource_hub])
+      assert {:ok, _} = Operately.Operations.ResourceHubDocumentDeleting.run(ctx.creator, document)
       assert {404, _} = mutation(ctx.conn, [:inline_threads, :update_message], inputs(ctx))
     end
 

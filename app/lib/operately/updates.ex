@@ -5,7 +5,6 @@ defmodule Operately.Updates do
 
   import Ecto.Query, warn: false
 
-  alias Operately.Activities
   alias Operately.Access.Fetch
 
   alias Operately.Repo
@@ -31,6 +30,15 @@ defmodule Operately.Updates do
     case Repo.get(Comment, id) do
       nil -> {:error, :not_found}
       comment -> get_resource_hub_comment_with_access_level(comment, person_id, type)
+    end
+  end
+
+  def get_comment_with_access_level(id, person_id, type) when type in [:message, :project_discussion, :goal_discussion, :space_discussion, :comment_thread] do
+    with %Comment{entity_id: parent_id} = comment when not is_nil(parent_id) <- Repo.get_by(Comment, id: id, entity_type: Operately.Comments.entity_type(type)),
+         {:ok, parent} <- Operately.Comments.get_parent(person_id, parent_id, type) do
+      {:ok, Comment.set_requester_access_level(comment, parent.request_info.access_level)}
+    else
+      _ -> {:error, :not_found}
     end
   end
 
@@ -87,44 +95,8 @@ defmodule Operately.Updates do
           where: comment.id == ^id
         )
 
-      :comment_thread ->
-        from(c in Comment,
-          as: :comment,
-          join: t in Operately.Comments.CommentThread,
-          on: t.id == c.entity_id,
-          join: a in Activities.Activity,
-          on: a.comment_thread_id == t.id,
-          as: :resource,
-          where: c.id == ^id
-        )
-
-      :project_discussion ->
-        from(c in Comment,
-          as: :comment,
-          join: t in Operately.Comments.CommentThread,
-          on: t.id == c.entity_id,
-          join: a in Activities.Activity,
-          on: a.comment_thread_id == t.id,
-          as: :resource,
-          where: c.id == ^id
-        )
-
-      :goal_discussion ->
-        from(c in Comment,
-          as: :comment,
-          join: t in Operately.Comments.CommentThread,
-          on: t.id == c.entity_id,
-          join: a in Activities.Activity,
-          on: a.comment_thread_id == t.id,
-          as: :resource,
-          where: c.id == ^id
-        )
-
       :goal_update ->
         from(c in Comment, as: :comment, join: u in Operately.Goals.Update, on: u.id == c.entity_id, as: :resource, where: c.id == ^id)
-
-      :message ->
-        from(c in Comment, as: :comment, join: m in Operately.Messages.Message, on: m.id == c.entity_id, as: :resource, where: c.id == ^id)
 
       :milestone ->
         from(mc in Operately.Comments.MilestoneComment,
@@ -171,7 +143,7 @@ defmodule Operately.Updates do
 
   # old version. TODO: remove
   def create_comment(_update, attrs) do
-    changeset = Comment.changeset(attrs)
+    changeset = Comment.changeset(attrs) |> Operately.Blobs.Attachments.track(nil)
 
     Repo.insert(changeset)
   end
@@ -179,6 +151,7 @@ defmodule Operately.Updates do
   def update_comment(%Comment{} = comment, attrs) do
     comment
     |> Comment.changeset(attrs)
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update()
   end
 

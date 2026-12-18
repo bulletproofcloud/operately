@@ -180,6 +180,7 @@ defmodule OperatelyWeb.McpControllerTest do
              "goal_discussion",
              "project_discussion",
              "space_discussion",
+             "comment_thread",
              "milestone",
              "document",
              "file",
@@ -192,6 +193,20 @@ defmodule OperatelyWeb.McpControllerTest do
     assert create_comment_tool["securitySchemes"] == [%{"type" => "oauth2", "scopes" => ["mcp:write"]}]
     assert create_comment_tool["_meta"]["securitySchemes"] == [%{"type" => "oauth2", "scopes" => ["mcp:write"]}]
     assert create_comment_tool["_meta"]["safetyClassification"] == "write"
+
+    for tool_name <- ["create_document", "update_document", "publish_document"] do
+      tool = Enum.find(tools_list_body["result"]["tools"], &(&1["name"] == tool_name))
+      description = tool["inputSchema"]["properties"]["content"]["description"]
+
+      assert description =~ "<@person_id>"
+      assert description =~ "list_people"
+    end
+
+    create_document_tool = Enum.find(tools_list_body["result"]["tools"], &(&1["name"] == "create_document"))
+
+    assert Enum.any?(create_document_tool["_meta"]["examples"], fn example ->
+             example["arguments"]["content"] =~ ~r/<@[A-Za-z0-9-]+>/
+           end)
 
     delete_task_tool = Enum.find(tools_list_body["result"]["tools"], &(&1["name"] == "delete_task"))
 
@@ -483,6 +498,8 @@ defmodule OperatelyWeb.McpControllerTest do
 
   test "executes the live write tools through tools/call", %{account: account, company: company, client: client} do
     person = People.get_person(account, company)
+    reviewer = person_fixture_with_account(%{company_id: company.id, full_name: "Alex Morgan"})
+    reviewer_id = OperatelyWeb.Paths.person_id(reviewer)
     space = group_fixture(person, %{company_id: company.id, name: "Roadmap Space"})
     project = project_fixture(%{company_id: company.id, creator_id: person.id, group_id: space.id, name: "Roadmap Project"})
     goal = goal_fixture(person, %{company_id: company.id, space_id: space.id, name: "Roadmap Goal"})
@@ -497,11 +514,13 @@ defmodule OperatelyWeb.McpControllerTest do
       |> call_tool(session_id, "create_comment", %{
         "resource_id" => OperatelyWeb.Paths.document_id(document),
         "parent_type" => "document",
-        "content" => "Comment from MCP"
+        "content" => "Could <@#{reviewer_id}> review this?"
       })
       |> json_body()
 
-    assert create_comment_body["result"]["structuredContent"]["comment"]["id"]
+    comment = create_comment_body["result"]["structuredContent"]["comment"]
+    assert comment["id"]
+    assert comment["content"] |> Jason.decode!() |> Operately.RichContent.find_mentioned_ids() == [reviewer_id]
     assert [%{"type" => "text", "text" => create_comment_text}] = create_comment_body["result"]["content"]
     assert Jason.decode!(create_comment_text) == create_comment_body["result"]["structuredContent"]
 

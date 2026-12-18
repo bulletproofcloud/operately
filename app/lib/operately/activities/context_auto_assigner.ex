@@ -54,8 +54,6 @@ defmodule Operately.Activities.ContextAutoAssigner do
     "goal_archived",
 
     "discussion_posting",
-    "discussion_editing",
-    "discussion_comment_submitted",
     "message_archiving",
     "space_task_commented",
   ]
@@ -159,6 +157,9 @@ defmodule Operately.Activities.ContextAutoAssigner do
     end)
   end
 
+  # The notification recipient is the only viewer of a reaction activity.
+  defp fetch_context(%{action: "reaction_received"}), do: nil
+
   defp fetch_context(activity) do
     cond do
       activity.action in @deprecated_actions -> :ok
@@ -167,8 +168,9 @@ defmodule Operately.Activities.ContextAutoAssigner do
       activity.action in Operately.Goals.goal_actions() -> fetch_goal_context(activity.content)
       activity.action in Operately.Kpis.kpi_actions() -> fetch_space_context(activity)
       activity.action in @project_actions -> fetch_project_context(activity.content.project_id)
+      activity.action in ["discussion_comment_submitted", "discussion_editing"] -> fetch_parent_context(activity.content)
       activity.action in @task_actions -> fetch_project_or_space_context(activity.content)
-      activity.action in @resource_hub_actions -> fetch_resource_hub_context(activity.content)
+      activity.action in @resource_hub_actions -> fetch_parent_context(activity.content)
       activity.action == "comment_added" -> fetch_comment_added_context(activity)
       true ->
         Logger.error("Unhandled activity: #{inspect(activity)}")
@@ -218,7 +220,7 @@ defmodule Operately.Activities.ContextAutoAssigner do
     end
   end
 
-  defp fetch_resource_hub_context(content) do
+  defp fetch_parent_context(content) do
     cond do
       Map.get(content, :project_id) != nil ->
         fetch_project_context(content.project_id)
@@ -230,7 +232,7 @@ defmodule Operately.Activities.ContextAutoAssigner do
         fetch_space_context_id(content.space_id)
 
       true ->
-        raise "Resource hub activity content must have either project_id, goal_id, or space_id"
+        raise "Activity content must have either project_id, goal_id, or space_id"
     end
   end
 

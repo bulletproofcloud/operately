@@ -1,6 +1,9 @@
 defmodule OperatelyWeb.Api.CliAuthTest do
   use OperatelyWeb.TurboCase
 
+  import Ecto.Query, only: [from: 2]
+  import Swoosh.TestAssertions
+
   alias Operately.Activities.Activity
   alias Operately.Billing
   alias Operately.People.{CliAuthSession, EmailActivationCode}
@@ -9,15 +12,18 @@ defmodule OperatelyWeb.Api.CliAuthTest do
   setup ctx do
     previous_allow_login_with_email = Application.get_env(:operately, :allow_login_with_email)
     previous_allow_login_with_google = Application.get_env(:operately, :allow_login_with_google)
+    previous_allow_signup_with_google = Application.get_env(:operately, :allow_signup_with_google)
     previous_allow_signup_with_email = Application.get_env(:operately, :allow_signup_with_email)
 
     Application.put_env(:operately, :allow_login_with_email, true)
     Application.put_env(:operately, :allow_login_with_google, true)
+    Application.put_env(:operately, :allow_signup_with_google, true)
     Application.put_env(:operately, :allow_signup_with_email, true)
 
     on_exit(fn ->
       Application.put_env(:operately, :allow_login_with_email, previous_allow_login_with_email)
       Application.put_env(:operately, :allow_login_with_google, previous_allow_login_with_google)
+      Application.put_env(:operately, :allow_signup_with_google, previous_allow_signup_with_google)
       Application.put_env(:operately, :allow_signup_with_email, previous_allow_signup_with_email)
     end)
 
@@ -30,6 +36,29 @@ defmodule OperatelyWeb.Api.CliAuthTest do
   end
 
   describe "auth_password" do
+    test "an established invited account accepts a new personal link only after password authentication", ctx do
+      invites = Operately.InviteLinksFixtures.personal_invites_across_companies_fixture()
+      {:ok, %{member_account: account}} = Operately.Operations.PasswordFirstTimeChanging.run(%{password: "VictimPassword123!"}, invites.invitation_b)
+
+      invite =
+        Operately.InviteLinksFixtures.personal_invite_link_fixture(%{
+          company_id: invites.member_a.company_id,
+          person_id: invites.member_a.id,
+          author_id: invites.invitation_a.author_id
+        })
+
+      payload = %{email: account.email, password: "WrongPassword123!", invite_token: invite.token}
+      count = Repo.aggregate(CliAuthSession, :count)
+      assert {401, _} = mutation(ctx.conn, [:cli_auth, :auth_password], payload)
+      assert Repo.aggregate(CliAuthSession, :count) == count
+      assert Repo.reload!(invite).is_active
+      assert {200, res} = mutation(ctx.conn, [:cli_auth, :auth_password], %{payload | password: "VictimPassword123!"})
+      assert res.bootstrap_token
+      assert Repo.reload!(account).hashed_password == account.hashed_password
+      assert Repo.reload!(account).first_login_at == account.first_login_at
+      refute Repo.reload!(invite).is_active
+    end
+
     test "returns bootstrap token and one company for a single-company account", ctx do
       assert {200, res} =
                mutation(ctx.conn, [:cli_auth, :auth_password], %{
@@ -37,6 +66,7 @@ defmodule OperatelyWeb.Api.CliAuthTest do
                  password: "hello world!"
                })
 
+      assert Repo.reload!(ctx.account).first_login_at
       assert res.status == "authenticated"
       assert is_binary(res.bootstrap_token)
       assert Enum.map(res.companies, & &1.id) == [Paths.company_id(ctx.company)]
@@ -105,6 +135,37 @@ defmodule OperatelyWeb.Api.CliAuthTest do
       assert String.length(code.code) == 6
     end
 
+    test "normalizes the recipient and throttles repeat delivery", ctx do
+      email = ctx.account.email
+
+      assert {200, %{}} = mutation(ctx.conn, [:cli_auth, :request_email_code], %{email: " \t#{String.upcase(email)}\n"})
+      assert_email_sent(to: email)
+
+      assert {400, result} = mutation(ctx.conn, [:cli_auth, :request_email_code], %{email: "\n#{email}\t"})
+      assert result.message == "Please wait before requesting another code."
+      assert Repo.aggregate(from(c in EmailActivationCode, where: c.email == ^email), :count) == 1
+      assert_no_email_sent()
+    end
+
+    test "a signup-issued code blocks CLI delivery for a newly created account", ctx do
+      email = "signup-cli-#{Ecto.UUID.generate()}@example.com"
+
+      assert {200, %{}} =
+               mutation(ctx.conn, :create_email_activation_code, %{
+                 email: " \t#{String.upcase(email)}\n",
+                 full_name: "New User",
+                 password: "ValidPassword123"
+               })
+
+      assert_email_sent(to: email)
+      Operately.PeopleFixtures.account_fixture(%{email: email})
+
+      assert {400, result} = mutation(ctx.conn, [:cli_auth, :request_email_code], %{email: email})
+      assert result.message == "Please wait before requesting another code."
+      assert Repo.aggregate(from(c in EmailActivationCode, where: c.email == ^email), :count) == 1
+      assert_no_email_sent()
+    end
+
     test "returns bad_request when no account exists for the email", ctx do
       assert {400, res} =
                mutation(ctx.conn, [:cli_auth, :request_email_code], %{
@@ -158,6 +219,7 @@ defmodule OperatelyWeb.Api.CliAuthTest do
                  code: activation.code
                })
 
+      assert Repo.reload!(ctx.account).first_login_at
       assert res.status == "authenticated"
       assert is_binary(res.bootstrap_token)
       assert Enum.map(res.companies, & &1.id) == [Paths.company_id(ctx.company)]
@@ -361,6 +423,12 @@ defmodule OperatelyWeb.Api.CliAuthTest do
 end
 
   describe "google bootstrap flow" do
+    test "disabled Google signup rejects signup even when login is enabled", ctx do
+      Application.put_env(:operately, :allow_signup_with_google, false)
+
+      assert {403, _} = mutation(ctx.conn, [:cli_auth, :start_google_signup], %{})
+    end
+
     test "start_google creates a pending bootstrap session and status remains pending", ctx do
       assert {200, res} = mutation(ctx.conn, [:cli_auth, :start_google], %{})
 
@@ -381,7 +449,9 @@ end
       assert status_res.companies == []
     end
 
-    test "start_google_signup creates a pending signup session and status remains pending", ctx do
+    test "start_google_signup creates a pending signup session when login is disabled", ctx do
+      Application.put_env(:operately, :allow_login_with_google, false)
+
       assert {200, res} = mutation(ctx.conn, [:cli_auth, :start_google_signup], %{})
 
       assert res.status == "pending"
@@ -402,9 +472,11 @@ end
       assert status_res.companies == []
     end
 
-    test "status returns authenticated companies after google auth completes", ctx do
+    test "Google login succeeds when its optional invite belongs to another account", ctx do
+      invite = Operately.InviteLinksFixtures.personal_invite_link_fixture(%{company_id: ctx.company.id, author_id: ctx.creator.id})
       {:ok, session, raw_token} = CliAuthSession.create_pending_google_session()
-      assert {:ok, _session} = CliAuthSession.complete_google_auth(session, ctx.account)
+      assert {:ok, _session} = CliAuthSession.approve_google_auth(session, google_identity(ctx.account), invite.token)
+      assert Repo.reload!(invite).is_active
 
       assert {200, res} = bootstrap_query(ctx.conn, raw_token, [:cli_auth, :status], %{})
 
@@ -412,10 +484,24 @@ end
       assert Enum.map(res.companies, & &1.id) == [Paths.company_id(ctx.company)]
     end
 
+    test "after approval the CLI can choose a company and access mode", ctx do
+      ctx = Factory.add_company(ctx, :second, ctx.account, name: "Second Company")
+      {:ok, session, token} = CliAuthSession.create_pending_google_session()
+      inputs = %{company_id: Paths.company_id(ctx.second), read_only: true}
+
+      assert {401, _} = bootstrap_mutation(ctx.conn, token, [:cli_auth, :create_token], inputs)
+      assert {:ok, _} = CliAuthSession.approve_google_auth(session, google_identity(ctx.account), nil)
+      assert {200, status} = bootstrap_query(ctx.conn, token, [:cli_auth, :status], %{})
+      assert Enum.sort(Enum.map(status.companies, & &1.id)) == Enum.sort([Paths.company_id(ctx.company), inputs.company_id])
+      assert {200, result} = bootstrap_mutation(ctx.conn, token, [:cli_auth, :create_token], inputs)
+      assert result.api_token.read_only
+      assert {401, _} = bootstrap_mutation(ctx.conn, token, [:cli_auth, :create_token], inputs)
+    end
+
     test "status returns no_companies after google auth completes for an account without memberships", ctx do
-      ctx = %{ctx | conn: ctx.conn} |> Map.take([:conn]) |> Factory.add_account(:lonely_account)
+      ctx = Factory.add_account(ctx, :lonely_account)
       {:ok, session, raw_token} = CliAuthSession.create_pending_google_session()
-      assert {:ok, _session} = CliAuthSession.complete_google_auth(session, ctx.lonely_account)
+      assert {:ok, _session} = CliAuthSession.approve_google_auth(session, google_identity(ctx.lonely_account), nil)
 
       assert {200, res} = bootstrap_query(ctx.conn, raw_token, [:cli_auth, :status], %{})
 
@@ -425,9 +511,8 @@ end
     end
 
     test "status returns authenticated with no companies after google signup completes for a new account", ctx do
-      ctx = %{ctx | conn: ctx.conn} |> Map.take([:conn]) |> Factory.add_account(:lonely_account)
       {:ok, session, raw_token} = CliAuthSession.create_pending_google_session(:signup)
-      assert {:ok, _session} = CliAuthSession.complete_google_auth(session, ctx.lonely_account, :created)
+      assert {:ok, _session} = CliAuthSession.approve_google_auth(session, google_identity(nil), nil)
 
       assert {200, res} = bootstrap_query(ctx.conn, raw_token, [:cli_auth, :status], %{})
 
@@ -437,7 +522,7 @@ end
 
     test "status returns failed when google signup resolves to an existing account", ctx do
       {:ok, session, raw_token} = CliAuthSession.create_pending_google_session(:signup)
-      assert {:ok, _session} = CliAuthSession.complete_google_auth(session, ctx.account, :existing)
+      assert {:ok, _session} = CliAuthSession.fail_google_auth(session, CliAuthSession.existing_account_reason())
 
       assert {200, res} = bootstrap_query(ctx.conn, raw_token, [:cli_auth, :status], %{})
 
@@ -498,11 +583,10 @@ end
       end)
     end
 
-    test "returns not_found when an authenticated no-company bootstrap session selects an unrelated company", ctx do
+    test "returns not_found when an authenticated signup selects an unrelated company", ctx do
       company_id = Paths.company_id(ctx.company)
-      ctx = %{ctx | conn: ctx.conn} |> Map.take([:conn]) |> Factory.add_account(:lonely_account)
-      {:ok, session, raw_token} = CliAuthSession.create_pending_google_session()
-      assert {:ok, _session} = CliAuthSession.complete_google_auth(session, ctx.lonely_account)
+      {:ok, session, raw_token} = CliAuthSession.create_pending_google_session(:signup)
+      assert {:ok, _session} = CliAuthSession.approve_google_auth(session, google_identity(nil), nil)
 
       assert {404, _res} =
                bootstrap_mutation(ctx.conn, raw_token, [:cli_auth, :create_token], %{
@@ -545,11 +629,12 @@ end
         email: "newuser@test.com",
         code: activation.code,
         full_name: "New User",
-        password: "password1234"
+        password: "Password1234"
       }
 
       assert {200, res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
 
+      assert Operately.People.get_account_by_email(inputs.email).first_login_at
       assert res.status == "authenticated"
       assert res.companies == []
       assert is_binary(res.bootstrap_token)
@@ -566,7 +651,7 @@ end
         email: ctx.account.email,
         code: activation.code,
         full_name: "Duplicate User",
-        password: "password1234"
+        password: "Password1234"
       }
 
       assert {400, res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
@@ -578,7 +663,7 @@ end
         email: "newuser@test.com",
         code: "INVALID",
         full_name: "New User",
-        password: "password1234"
+        password: "Password1234"
       }
 
       assert {400, res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
@@ -596,11 +681,21 @@ end
         email: "newuser@test.com",
         code: activation.code,
         full_name: "New User",
-        password: "password1234"
+        password: "Password1234"
       }
 
       assert {400, res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
       assert res.message =~ "expired"
+    end
+
+    test "returns password field metadata and preserves the code for correction", ctx do
+      {:ok, activation} = Operately.People.EmailActivationCode.create("correction@test.com")
+      inputs = %{email: activation.email, code: activation.code, full_name: "New User", password: "weakpassword"}
+      assert {400, res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
+      assert res.details.field == "password"
+      assert Repo.get(Operately.People.EmailActivationCode, activation.id)
+      assert {200, res} = mutation(ctx.conn, [:cli_auth, :signup], %{inputs | password: "ValidPassword123"})
+      assert res.status == "authenticated"
     end
 
     test "returns forbidden when signup is not allowed", ctx do
@@ -610,7 +705,7 @@ end
         email: "newuser@test.com",
         code: "ABCDEF",
         full_name: "New User",
-        password: "password1234"
+        password: "Password1234"
       }
 
       assert {403, _res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
@@ -645,7 +740,7 @@ end
         email: "founder@test.com",
         code: activation.code,
         full_name: "Founder",
-        password: "password1234"
+        password: "Password1234"
       }
 
       assert {200, signup_res} = mutation(ctx.conn, [:cli_auth, :signup], inputs)
@@ -792,7 +887,7 @@ end
                  email: "founder@example.com",
                  code: activation.code,
                  full_name: "Jane Founder",
-                 password: "password1234"
+                 password: "Password1234"
                })
 
       assert signup_res.status == "authenticated"
@@ -849,6 +944,8 @@ end
         account_id: account.id
       })
 
+      {:ok, _session, raw_token} = CliAuthSession.create_authenticated_session(account, :password, :signup)
+
       {:ok, invite_link} =
         Operately.InviteLinks.create_personal_invite_link(%{
           company_id: ctx.company.id,
@@ -856,7 +953,8 @@ end
           person_id: member.id
         })
 
-      {:ok, _session, raw_token} = CliAuthSession.create_authenticated_session(account, :password, :signup)
+      {:ok, _, wrong_token} = CliAuthSession.create_authenticated_session(ctx.account)
+      assert {400, _} = bootstrap_mutation(ctx.conn, wrong_token, [:cli_auth, :join_with_invite], %{token: invite_link.token})
 
       assert {200, res} =
                bootstrap_mutation(ctx.conn, raw_token, [:cli_auth, :join_with_invite], %{
@@ -976,6 +1074,23 @@ end
   end
 
   describe "join_company" do
+    test "rejects an active provisioning invitation for an established account", ctx do
+      invites = Operately.InviteLinksFixtures.personal_invites_across_companies_fixture()
+      account = invites.account |> Ecto.Changeset.change(first_login_at: ~U[2026-01-01 00:00:00Z]) |> Repo.update!()
+      sessions = Repo.aggregate(CliAuthSession, :count)
+
+      assert {400, %{message: "Invalid token"}} =
+               mutation(ctx.conn, [:cli_auth, :join_company], %{
+                 token: invites.invitation_a.token,
+                 password: "ReplacementPassword123!",
+                 password_confirmation: "ReplacementPassword123!"
+               })
+
+      assert Repo.reload!(account).hashed_password == account.hashed_password
+      assert Repo.reload!(account).first_login_at == account.first_login_at
+      assert Repo.aggregate(CliAuthSession, :count) == sessions
+    end
+
     test "sets password and joins company for a personal invite link", ctx do
       {:ok, account} = Operately.People.Account.create("Invited Member", "invited@example.com", :crypto.strong_rand_bytes(32) |> Base.encode64())
 
@@ -1062,6 +1177,9 @@ end
       assert res.message == "Invalid token"
     end
   end
+
+  defp google_identity(nil), do: %{account_id: nil, email: "new-cli-user@example.com", name: "New user", image: nil, analytics_context: %{}}
+  defp google_identity(account), do: %{account_id: account.id, email: account.email, name: account.full_name, image: nil, analytics_context: %{}}
 
   defp bootstrap_query(conn, token, query_name, inputs) do
     conn

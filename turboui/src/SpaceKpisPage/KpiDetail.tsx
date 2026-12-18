@@ -17,6 +17,7 @@ import { SlideIn } from "../SlideIn";
 import { showErrorToast, showSuccessToast } from "../Toasts";
 import { tn } from "../i18n";
 import { IconDotsVertical, IconFlag, IconLink, IconMessage, IconPencil, IconTrash } from "../icons";
+import { MeasuredGoals } from "./MeasuredGoals";
 import { KpiLineChart } from "./KpiLineChart";
 import { TrendIndicator } from "./TrendIndicator";
 import type { SpaceKpisPage } from "./types";
@@ -26,6 +27,7 @@ import { CADENCE_OPTIONS, formatCadence, latestEntry, latestTrend } from "./util
 type DetailFields = Omit<KpiFields, "cadence"> & { cadence: SpaceKpisPage.Cadence | null };
 
 interface KpiDetailProps {
+  goalPath?: SpaceKpisPage.Props["goalPath"];
   kpi: SpaceKpisPage.Kpi;
   fields: DetailFields;
   canManage: boolean;
@@ -39,6 +41,7 @@ interface KpiDetailProps {
   onDeleteEntry: (entry: SpaceKpisPage.KpiEntry) => void;
   onDelete: () => void;
   richTextHandlers: RichTextHandlers;
+  initialEntryCommentsId?: string | null;
   renderEntryComments?: SpaceKpisPage.Props["renderEntryComments"];
   subscriptions?: SpaceKpisPage.Props["subscriptions"];
 }
@@ -48,6 +51,7 @@ interface KpiDetailProps {
 // answered before the description, chart and recorded-updates log below.
 // Back navigation lives in the page header (index.tsx).
 export function KpiDetail({
+  goalPath,
   kpi,
   fields,
   canManage,
@@ -61,6 +65,7 @@ export function KpiDetail({
   onDeleteEntry,
   onDelete,
   richTextHandlers,
+  initialEntryCommentsId,
   renderEntryComments,
   subscriptions,
 }: KpiDetailProps) {
@@ -79,7 +84,7 @@ export function KpiDetail({
 
   return (
     <div className="sm:grid sm:grid-cols-12" data-test-id="kpi-detail">
-      <div className="space-y-10 sm:col-span-8 sm:pr-8">
+      <div className="min-w-0 space-y-10 sm:col-span-8 sm:pr-8">
         <div className="space-y-6">
           <Heading fields={fields} canManage={canManage} />
 
@@ -101,13 +106,13 @@ export function KpiDetail({
           className="space-y-4 rounded-lg border border-stroke-base bg-surface-base px-5 pb-3 pt-4"
           data-test-id="kpi-history"
         >
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <CurrentValue kpi={kpi} unit={fields.unit} />
 
             {canManage && (
               // Keep the chart's actions against its right edge even when there is
               // no reading yet to sit opposite them.
-              <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="ml-auto flex flex-wrap items-center gap-2">
                 <SecondaryButton size="xxs" icon={IconFlag} onClick={onOpenNewAnnotation} testId="add-kpi-annotation">
                   {t("Add annotation")}
                 </SecondaryButton>
@@ -126,6 +131,8 @@ export function KpiDetail({
           />
         </div>
 
+        {kpi.measuredGoals && goalPath && <MeasuredGoals goals={kpi.measuredGoals} goalPath={goalPath} />}
+
         <EntriesTable
           entries={kpi.entries}
           unit={fields.unit}
@@ -134,6 +141,7 @@ export function KpiDetail({
           canComment={canComment}
           onEditEntry={onEditEntry}
           onDeleteEntry={onDeleteEntry}
+          initialEntryCommentsId={initialEntryCommentsId}
           renderEntryComments={renderEntryComments}
         />
       </div>
@@ -392,6 +400,7 @@ function EntriesTable({
   canComment,
   onEditEntry,
   onDeleteEntry,
+  initialEntryCommentsId,
   renderEntryComments,
 }: {
   entries: SpaceKpisPage.KpiEntry[];
@@ -401,11 +410,16 @@ function EntriesTable({
   canComment: boolean;
   onEditEntry: (entry: SpaceKpisPage.KpiEntry) => void;
   onDeleteEntry: (entry: SpaceKpisPage.KpiEntry) => void;
+  initialEntryCommentsId?: string | null;
   renderEntryComments?: SpaceKpisPage.Props["renderEntryComments"];
 }) {
   const { formatValue } = useKpiFormatting();
   const { t } = useTranslation();
-  const [openEntryId, setOpenEntryId] = React.useState<string | null>(null);
+  const [openEntryId, setOpenEntryId] = React.useState(initialEntryCommentsId ?? null);
+
+  React.useEffect(() => {
+    setOpenEntryId(initialEntryCommentsId ?? null);
+  }, [initialEntryCommentsId]);
   const openEntry = entries.find((entry) => entry.id === openEntryId) ?? null;
 
   if (entries.length === 0) return null;
@@ -415,7 +429,7 @@ function EntriesTable({
 
   return (
     <Section title={t("Recorded updates")}>
-      <div className="overflow-hidden rounded-lg border border-stroke-base">
+      <div className="overflow-x-auto rounded-lg border border-stroke-base">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-stroke-base bg-surface-dimmed text-left text-xs uppercase tracking-wide text-content-dimmed">

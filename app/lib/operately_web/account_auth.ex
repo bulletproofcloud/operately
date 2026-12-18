@@ -10,6 +10,7 @@ defmodule OperatelyWeb.AccountAuth do
   # If you want bump or reduce this value, also change
   # the token expiry itself in AccountToken.
   @max_age 60 * 60 * 24 * 60
+  @device_cookie "_operately_desktop_device"
   @remember_me_cookie "_operately_web_account_remember_me"
   @remember_me_options [sign: true, max_age: @max_age, same_site: "Lax"]
 
@@ -23,20 +24,105 @@ defmodule OperatelyWeb.AccountAuth do
   OAuth callers can supply the analytics context saved before the redirect.
   """
   def log_in_account(conn, account, params \\ %{}, analytics_context \\ nil, extra_session \\ %{}) do
-    context = analytics_context || OperatelyWeb.Analytics.context(conn)
-    Operately.Analytics.on_login(account, context)
-
-    People.mark_account_first_login(account)
-
-    token = People.generate_account_session_token(account)
     path = params["redirect_to"] || get_session(conn, :redirect_to) || get_session(conn, :account_return_to) || after_login_path(account)
 
     conn
+    |> start_account_session(account, params, analytics_context)
+    |> put_extra_session(extra_session)
+    |> redirect(to: path)
+  end
+
+  @doc "Starts a session for an authenticated account without redirecting the browser."
+  def start_account_session(conn, account, params, analytics_context \\ nil) do
+    account = record_login(conn, account, analytics_context)
+    token = People.generate_account_session_token(account)
+    activate_session(conn, token, params)
+  end
+
+  defp record_login(conn, account, analytics_context) do
+    {:ok, account} = People.mark_account_first_login(account)
+    Operately.Analytics.on_login(account, analytics_context || OperatelyWeb.Analytics.context(conn))
+    account
+  end
+
+  defp activate_session(conn, token, params) do
+    conn
     |> renew_session()
     |> put_token_in_session(token)
-    |> put_extra_session(extra_session)
     |> maybe_write_remember_me_cookie(token, params)
-    |> redirect(to: path)
+  end
+
+  @doc """
+  Renews the requesting browser's session only when a password change succeeds.
+
+  Register after fetching the session and before dispatching the mutation so
+  renewal runs before Plug.Session persists the response cookies. Read the
+  signed remember-me cookie before the password transaction revokes its token.
+  Prepare the replacement token here; the mutation inserts it in that transaction.
+  """
+  def renew_session_on_password_change(conn, account) do
+    conn = fetch_cookies(conn, signed: [@remember_me_cookie, @device_cookie])
+    remembered_token = conn.cookies[@remember_me_cookie]
+    remembered_account = remembered_token && People.get_account_by_session_token(remembered_token)
+    params = if remembered_account && remembered_account.id == account.id, do: %{"remember_me" => "true"}, else: %{}
+
+    device_secret =
+      case conn.cookies do
+        %{@device_cookie => secret} -> secret
+        %{"_operately_desktop" => "1"} -> :crypto.strong_rand_bytes(32)
+        _ -> nil
+      end
+
+    {token, session_token} = People.AccountToken.build_session_token(account)
+    session_token = %{session_token | desktop_device_hash: device_secret && :crypto.hash(:sha256, device_secret)}
+
+    conn
+    |> assign(:password_change_session_token, session_token)
+    |> register_before_send(fn
+      %{status: 200} = conn ->
+        conn
+        |> renew_session()
+        |> put_token_in_session(token)
+        |> maybe_write_remember_me_cookie(token, params)
+        |> put_desktop_cookies(device_secret)
+
+      conn ->
+        conn
+    end)
+  end
+
+  def desktop_device_hash(conn) do
+    conn = fetch_cookies(conn, signed: [@device_cookie])
+    if secret = conn.cookies[@device_cookie], do: :crypto.hash(:sha256, secret)
+  end
+
+  def log_in_desktop_account(conn, account, destination \\ nil) do
+    conn = fetch_cookies(conn, signed: [@device_cookie])
+    existing_device = conn.cookies[@device_cookie]
+    secret = existing_device || :crypto.strong_rand_bytes(32)
+    previous_token = if is_nil(existing_device) && conn.cookies["_operately_desktop"] == "1", do: get_session(conn, :account_token)
+    account = record_login(conn, account, nil)
+    token = People.DesktopSessions.approve(account, :crypto.hash(:sha256, secret), previous_token)
+
+    conn
+    |> put_desktop_cookies(secret)
+    |> activate_session(token, %{"remember_me" => "true"})
+    |> redirect(to: destination || after_login_path(account))
+  end
+
+  def switch_desktop_account(conn, account, token, destination \\ nil) do
+    conn
+    |> put_flash(:desktop_account, account.email)
+    |> activate_session(token, %{"remember_me" => "true"})
+    |> redirect(to: destination || after_login_path(account))
+  end
+
+  defp put_desktop_cookies(conn, nil), do: conn
+
+  defp put_desktop_cookies(conn, secret) do
+    conn
+    |> put_resp_cookie(@device_cookie, secret, sign: true, max_age: @max_age, same_site: "Lax")
+    |> put_resp_cookie("_operately_desktop", "1", max_age: @max_age, same_site: "Lax")
   end
 
   defp put_extra_session(conn, extra) do
@@ -88,9 +174,13 @@ defmodule OperatelyWeb.AccountAuth do
   It clears all session data for safety. See renew_session.
   """
   def log_out_account(conn) do
+    redirect_url = Operately.Oidc.Logout.redirect_url(get_session(conn, :oidc_id_token))
+    conn |> end_account_session() |> json(%{redirect_url: redirect_url})
+  end
+
+  def end_account_session(conn) do
     account_token = get_session(conn, :account_token)
     account_token && People.delete_account_session_token(account_token)
-    redirect_url = Operately.Oidc.Logout.redirect_url(get_session(conn, :oidc_id_token))
 
     if live_socket_id = get_session(conn, :live_socket_id) do
       OperatelyWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
@@ -99,7 +189,6 @@ defmodule OperatelyWeb.AccountAuth do
     conn
     |> renew_session()
     |> delete_resp_cookie(@remember_me_cookie)
-    |> Phoenix.Controller.json(%{redirect_url: redirect_url})
   end
 
   @doc """
@@ -216,7 +305,8 @@ defmodule OperatelyWeb.AccountAuth do
         person
 
       {:error, :not_support_session} ->
-        Operately.People.get_person(account, company)
+        person = Operately.People.get_person(account, company)
+        if Operately.People.Person.active?(person), do: person, else: nil
     end
   end
 end

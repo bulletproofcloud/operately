@@ -4,6 +4,7 @@ defmodule Operately.Assignments.LoaderTest do
   import Operately.KpisFixtures
 
   alias Operately.Assignments.Loader
+  alias OperatelyWeb.Api.Serializer
   alias OperatelyWeb.Paths
   alias Operately.Repo
   alias Operately.ContextualDates.ContextualDate
@@ -15,6 +16,30 @@ defmodule Operately.Assignments.LoaderTest do
     |> Factory.add_space(:space)
     |> Factory.add_space_member(:champion, :space)
     |> Factory.add_space_member(:reviewer, :space)
+  end
+
+  test "count runs one database query and returns the pending total", ctx do
+    ctx =
+      ctx
+      |> Factory.add_project(:project, :space, champion: :champion, reviewer: :reviewer)
+      |> set_next_check_in_date(:project, days_ago(1))
+
+    handler_id = {__MODULE__, make_ref()}
+    caller = self()
+
+    :telemetry.attach(
+      handler_id,
+      [:operately, :repo, :query],
+      fn _, _, _, _ -> send(caller, {:count_query, handler_id}) end,
+      nil
+    )
+
+    try do
+      assert Loader.count(ctx.champion) == 1
+      assert count_queries(handler_id) == 1
+    after
+      :telemetry.detach(handler_id)
+    end
   end
 
   describe "project check-ins" do
@@ -458,7 +483,7 @@ defmodule Operately.Assignments.LoaderTest do
 
       assert Loader.load(ctx.reviewer, ctx.company) == []
 
-      Repo.soft_delete(ctx.space)
+      assert {:ok, _} = Operately.Groups.delete_group(Repo.preload(ctx.space, :company))
       assert Loader.load(ctx.champion, ctx.company) == []
     end
 
@@ -470,6 +495,25 @@ defmodule Operately.Assignments.LoaderTest do
   end
 
   describe "space tasks" do
+    test "preserves a custom open status without creating an atom", ctx do
+      value = "custom_#{Ecto.UUID.generate()}"
+      status = Operately.Tasks.Status.default_task_status() |> Map.from_struct() |> Map.put(:value, value)
+
+      ctx =
+        ctx
+        |> Factory.create_space_task(:task, :space, task_status: status)
+        |> Factory.add_task_assignee(:assignee, :task, :champion)
+
+      assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+
+      assignment = Enum.find(Loader.load(ctx.champion, ctx.company), &(&1.resource_id == Paths.task_id(ctx.task)))
+
+      assert assignment.task_status == value
+      assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+      assert Serializer.serialize(assignment).task_status == value
+      assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+    end
+
     test "returns assignments for tasks owned by the person", ctx do
       statuses = Repo.get!(Operately.Tasks.TaskBoard, ctx.space.default_task_board_id).task_statuses
       pending = Enum.find(statuses, &(&1.color == :gray)) |> Map.from_struct()
@@ -508,17 +552,37 @@ defmodule Operately.Assignments.LoaderTest do
       assert t1.resource_id == Paths.task_id(ctx.task1)
       assert t1.name == "Task 1"
       assert t1.role == :owner
-      assert t1.task_status == :pending
+      assert t1.task_status == "pending"
       assert t1.action_label == "Task 1"
       assert t1.origin.name == ctx.space.name
 
       assert t2.resource_id == Paths.task_id(ctx.task2)
-      assert t2.task_status == :in_progress
+      assert t2.task_status == "in_progress"
       assert t2.origin.name == ctx.space.name
     end
   end
 
   describe "project tasks" do
+    test "preserves a custom open status without creating an atom", ctx do
+      value = "custom_#{Ecto.UUID.generate()}"
+      ctx = Factory.add_project(ctx, :project, :space, champion: :champion, reviewer: :reviewer)
+      status = Operately.Tasks.Status.default_task_status() |> Map.from_struct() |> Map.put(:value, value)
+
+      ctx =
+        ctx
+        |> Factory.add_project_task(:task, nil, project_id: ctx.project.id, task_status: status)
+        |> Factory.add_task_assignee(:assignee, :task, :champion)
+
+      assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+
+      assignment = Enum.find(Loader.load(ctx.champion, ctx.company), &(&1.resource_id == Paths.task_id(ctx.task)))
+
+      assert assignment.task_status == value
+      assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+      assert Serializer.serialize(assignment).task_status == value
+      assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+    end
+
     test "returns assignments for tasks owned by the person", ctx do
       ctx = Factory.add_project(ctx, :project, :space, champion: :champion, reviewer: :reviewer)
 
@@ -561,12 +625,12 @@ defmodule Operately.Assignments.LoaderTest do
       assert t1.resource_id == Paths.task_id(ctx.task1)
       assert t1.name == "Task 1"
       assert t1.role == :owner
-      assert t1.task_status == :pending
+      assert t1.task_status == "pending"
       assert t1.action_label == "Task 1"
       assert t1.origin.name == ctx.project.name
 
       assert t2.resource_id == Paths.task_id(ctx.task2)
-      assert t2.task_status == :in_progress
+      assert t2.task_status == "in_progress"
       assert t2.origin.name == ctx.project.name
     end
 
@@ -609,7 +673,7 @@ defmodule Operately.Assignments.LoaderTest do
         )
         |> Factory.add_task_assignee(:assignee, :task, :champion)
 
-      Repo.soft_delete(ctx.project)
+      assert {:ok, _} = Operately.Projects.delete_project(ctx.project)
 
       assignments = Loader.load(ctx.champion, ctx.company)
       refute Enum.any?(assignments, &(&1.type == :project_task))
@@ -683,7 +747,7 @@ defmodule Operately.Assignments.LoaderTest do
         ctx
         |> Factory.add_project_milestone(:milestone, :project, status: :pending)
 
-      Repo.soft_delete(ctx.project)
+      assert {:ok, _} = Operately.Projects.delete_project(ctx.project)
 
       assignments = Loader.load(ctx.champion, ctx.company)
       refute Enum.any?(assignments, &(&1.type == :milestone))
@@ -714,6 +778,14 @@ defmodule Operately.Assignments.LoaderTest do
   end
 
   # Helper functions
+  defp count_queries(handler_id) do
+    receive do
+      {:count_query, ^handler_id} -> 1 + count_queries(handler_id)
+    after
+      0 -> 0
+    end
+  end
+
   defp acknowledge_goal_update(ctx, update_key, person_key) do
     {:ok, update} =
       ctx[update_key]

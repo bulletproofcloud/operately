@@ -7,8 +7,21 @@ defmodule Operately.Support.Features.GoalCreationTestSteps do
   def setup(ctx) do
     ctx
     |> Factory.setup()
-    |> Factory.add_space(:space)
     |> Factory.log_in_person(:creator)
+  end
+
+  step :given_an_extra_space_exists, ctx do
+    ctx |> Factory.add_space(:space)
+  end
+
+  step :assert_general_space_selected, ctx do
+    ctx |> UI.wait_until_text("General", testid: "space-field")
+  end
+
+  step :assert_goal_in_general_space, ctx do
+    general = Operately.Repo.one!(from s in Operately.Groups.Group, where: s.name == "General" and s.company_id == ^ctx.company.id)
+    assert ctx.goal.group_id == general.id
+    ctx
   end
 
   step :given_a_goal_exists, ctx, goal_params do
@@ -146,7 +159,7 @@ defmodule Operately.Support.Features.GoalCreationTestSteps do
 
   step :hover_over_and_click_add_button, ctx, goal_name do
     ctx
-    |> UI.hover(testid: UI.testid(["work-item", goal_name]))
+    |> UI.hover(css: "th a[title='#{goal_name}']")
     |> UI.click(testid: "add-subitem")
   end
 

@@ -11,8 +11,7 @@ defmodule Operately.Search.Sources.ResourceHub.Metadata do
   alias Operately.ResourceHubs.ResourceHub
   alias Operately.Search.Source
 
-  def load(hub_ids) do
-    hubs = ResourceHub |> load_records(hub_ids) |> Map.values()
+  def load(hubs) do
     spaces = load_records(Group, Enum.map(hubs, & &1.space_id))
     projects = load_records(Project, Enum.map(hubs, & &1.project_id))
     goals = load_records(Goal, Enum.map(hubs, & &1.goal_id))
@@ -60,7 +59,7 @@ defmodule Operately.Search.Sources.ResourceHub.Metadata do
       access_context_id: context && context.id,
       resource_hub_id: hub.id,
       scope_updated_at: Source.latest_timestamp([hub.updated_at, parent && parent.updated_at, context && context.updated_at]),
-      owning_parent_deleted?: is_nil(parent) or not is_nil(parent.deleted_at)
+      owning_parent_deleted?: is_nil(parent)
     })
   end
 
@@ -72,7 +71,7 @@ defmodule Operately.Search.Sources.ResourceHub.Metadata do
     schema
     |> where([record], record.id in ^ids)
     |> Source.lock_for_maintenance()
-    |> Repo.all(with_deleted: true)
+    |> Repo.all()
     |> Map.new(&{&1.id, &1})
   end
 

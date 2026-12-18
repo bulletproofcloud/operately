@@ -34,7 +34,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.UpdateDocument do
             "template_id" => JsonSchema.string("The project template identifier."),
             "document_id" => JsonSchema.string("The template document identifier."),
             "name" => JsonSchema.string("The replacement name."),
-            "content" => JsonSchema.string("The replacement content in Markdown.")
+            "content" => JsonSchema.markdown("The replacement content in Markdown.")
           },
           required: ["template_id", "document_id", "name", "content"]
         ),
@@ -46,7 +46,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.UpdateDocument do
   def call(conn, arguments) do
     with {:ok, template_id} <- Helpers.decode_id(arguments["template_id"]),
          {:ok, document_id} <- Helpers.decode_id(arguments["document_id"]),
-         {:ok, content} <- Helpers.markdown_to_rich_text_allow_blank(arguments["content"]) do
+         {:ok, content} <- Helpers.markdown_to_rich_text_allow_blank(conn, arguments["content"]) do
       DocumentUpdate.call(conn, %{template_id: template_id, document_id: document_id, name: arguments["name"], content: content})
     end
   end

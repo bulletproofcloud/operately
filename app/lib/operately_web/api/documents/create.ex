@@ -45,6 +45,7 @@ defmodule OperatelyWeb.Api.Documents.Create do
       {:error, :resource_hub, _} -> {:error, :not_found}
       {:error, :parent_folder, _} -> {:error, :not_found}
       {:error, :permissions, _} -> {:error, :forbidden}
+      {:error, :operation, %{error: :not_found}} -> {:error, :not_found}
       {:error, :operation, _} -> {:error, :internal_server_error}
       _ -> {:error, :internal_server_error}
     end
@@ -62,5 +63,11 @@ defmodule OperatelyWeb.Api.Documents.Create do
   end
 
   defp load_copied_document(_, nil), do: {:ok, nil}
-  defp load_copied_document(me, id), do: Document.get(me, id: id)
+
+  defp load_copied_document(me, id) do
+    with {:ok, document} <- Document.get(me, id: id),
+         {:ok, :allowed} <- check_draft_access(document, me) do
+      {:ok, document}
+    end
+  end
 end

@@ -223,7 +223,7 @@ defmodule OperatelyWeb.Api.Reactions.CreateTest do
         assert {code, res} =
                  mutation(ctx.conn, [:reactions, :create], %{
                    entity_id: Paths.comment_thread_id(thread),
-                   entity_type: "goal_discussion",
+                   entity_type: "comment_thread",
                    emoji: "👍"
                  })
 
@@ -405,7 +405,7 @@ defmodule OperatelyWeb.Api.Reactions.CreateTest do
                  mutation(ctx.conn, [:reactions, :create], %{
                    entity_id: Paths.comment_id(comment),
                    entity_type: "comment",
-                   parent_type: "goal_discussion",
+                   parent_type: "comment_thread",
                    emoji: "👍"
                  })
 
@@ -604,6 +604,30 @@ defmodule OperatelyWeb.Api.Reactions.CreateTest do
       assert reaction.emoji == "👍"
       assert res.reaction == Serializer.serialize(reaction, level: :essential)
     end
+  end
+
+  test "project discussion and reply reactions use the owning project's comment access", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:member, :space)
+      |> Factory.add_project(:project, :space, company_access_level: Binding.no_access(), space_access_level: Binding.view_access())
+      |> Factory.add_project_discussion(:discussion, :project)
+      |> Factory.add_comment(:reply, :discussion)
+      |> Factory.log_in_person(:member)
+
+    discussion = %{entity_type: "message", entity_id: Paths.message_id(ctx.discussion), emoji: "👍"}
+    reply = %{entity_type: "comment", parent_type: "message", entity_id: Paths.comment_id(ctx.reply), emoji: "👍"}
+
+    assert {403, _} = mutation(ctx.conn, [:reactions, :create], discussion)
+    assert {403, _} = mutation(ctx.conn, [:reactions, :create], reply)
+    Factory.edit_project_space_members_access(ctx, :project, :comment_access)
+    assert {200, _} = mutation(ctx.conn, [:reactions, :create], discussion)
+    assert {200, _} = mutation(ctx.conn, [:reactions, :create], reply)
+
+    assert get_reaction(ctx.discussion.id, :message).person_id == ctx.member.id
+    assert get_reaction(ctx.reply.id, :comment).person_id == ctx.member.id
   end
 
   #

@@ -72,7 +72,7 @@ defmodule OperatelyWeb.Api.Goals.GetTest do
 
       goal_id = Paths.goal_id(goal)
 
-      assert {404, %{message: msg} = _res} = query(ctx.conn, [:goals, :get], %{id: goal_id})
+      assert {404, %{message: msg} = _res} = query(ctx.conn, [:goals, :get], %{id: goal_id, include_markdown: true})
       assert msg == "The requested resource was not found"
     end
 
@@ -259,6 +259,30 @@ defmodule OperatelyWeb.Api.Goals.GetTest do
       assert res.markdown =~ "## Related Projects"
       assert res.markdown =~ project.name
       assert res.markdown =~ "## Check-ins"
+    end
+
+    test "Markdown includes only readable projects even when projects are omitted from the JSON response", ctx do
+      ctx =
+        ctx
+        |> Map.put(:creator, ctx.company_creator)
+        |> Factory.add_space(:space)
+        |> Factory.add_goal(:goal, :space)
+        |> Factory.add_project(:visible, :space, goal: :goal)
+        |> Factory.add_project(:private, :space, goal: :goal, company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+
+      assert {:error, :not_found} = Operately.Projects.Project.get(ctx.person, id: ctx.private.id)
+      inputs = %{id: Paths.goal_id(ctx.goal), include_markdown: true, include_kpi_targets: false}
+      assert {200, %{goal: %{projects: nil}, markdown: markdown}} = query(ctx.conn, [:goals, :get], inputs)
+      assert markdown =~ ctx.visible.name
+      assert markdown =~ ctx.visible.id
+      refute markdown =~ ctx.private.name
+      refute markdown =~ ctx.private.id
+
+      assert {200, %{goal: %{projects: [project]}, markdown: with_projects}} = query(ctx.conn, [:goals, :get], Map.put(inputs, :include_projects, true))
+      assert project.id == Paths.project_id(ctx.visible)
+      assert with_projects =~ ctx.visible.id
+      refute with_projects =~ ctx.private.name
+      refute with_projects =~ ctx.private.id
     end
 
     test "include_last_check_in", ctx do
@@ -588,6 +612,7 @@ defmodule OperatelyWeb.Api.Goals.GetTest do
     test "parent goal is not returned when user has no access to it", ctx do
       parent_goal =
         goal_fixture(ctx.creator, %{
+          name: "Restricted parent goal",
           space_id: ctx.space.id,
           company_access_level: Binding.no_access(),
           space_access_level: Binding.no_access()
@@ -605,9 +630,49 @@ defmodule OperatelyWeb.Api.Goals.GetTest do
       assert child_goal.parent_goal_id == parent_goal.id
 
       # But the API should not return the parent goal since user has no access
-      assert {200, res} = query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(child_goal)})
+      assert {404, _} = query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(parent_goal)})
+      assert {200, res} = query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(child_goal), include_markdown: true})
       assert res.goal.parent_goal == nil
+      assert res.goal.parent_goal_id == nil
+      refute res.markdown =~ parent_goal.name
     end
+  end
+
+  test "KPI progress follows the most recent period through corrections and deletions", ctx do
+    import Operately.KpisFixtures
+    alias Operately.Kpis
+
+    ctx = ctx |> Factory.setup() |> Factory.add_space(:space) |> Factory.add_goal(:goal, :space, targets: []) |> Factory.log_in_person(:creator)
+    kpi = kpi_fixture(ctx.creator, space_id: ctx.space.id)
+    baseline = kpi_entry_fixture(ctx.creator, kpi, period: ~D[2026-10-01], value: 100)
+    ctx = Factory.add_goal_target(ctx, :target, :goal, kpi_id: kpi.id, baseline_period: baseline.period, from: 100, to: 50, value: 100)
+    latest = kpi_entry_fixture(ctx.creator, kpi, period: ~D[2026-12-01], value: 80)
+    backdated = kpi_entry_fixture(ctx.creator, kpi, period: ~D[2026-11-01], value: 95)
+
+    assert_reading = fn value, period, progress ->
+      assert {200, %{goal: goal}} = query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(ctx.goal), include_markdown: true})
+      assert [target] = goal.targets
+      assert target[:value] == value
+      assert target[:reading_period] == period
+      assert target.kpi_name == kpi.name
+      assert target.kpi_space_id == Paths.space_id(kpi.space_id)
+      assert target.from == 100
+      assert target.baseline_period == "2026-10-01"
+      assert goal.progress_percentage == progress
+    end
+
+    assert {200, %{goal: %{targets: [], progress_percentage: 0}, markdown: markdown}} =
+             query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(ctx.goal), include_markdown: true, include_kpi_targets: false})
+
+    refute markdown =~ ctx.target.name
+    assert_reading.(80, "2026-12-01", 40)
+    assert {:ok, _} = Kpis.edit_entry(ctx.creator, kpi, latest, %{value: 75})
+    assert_reading.(75, "2026-12-01", 50)
+    assert {:ok, _} = Kpis.delete_entry(ctx.creator, kpi, latest)
+    assert_reading.(95, "2026-11-01", 10)
+    assert {:ok, _} = Kpis.delete_entry(ctx.creator, kpi, backdated)
+    assert {:ok, _} = Kpis.delete_entry(ctx.creator, kpi, baseline)
+    assert_reading.(nil, nil, 0)
   end
 
   #

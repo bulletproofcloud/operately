@@ -41,11 +41,6 @@ defmodule OperatelyWeb.Endpoint do
     plug Phoenix.Ecto.CheckRepoStatus, otp_app: :operately
   end
 
-  # A proxy that terminates TLS (Traefik) forwards plain http. Take the client's
-  # scheme and port from its headers so request URLs match the public https URL
-  # (the OIDC callback checks its redirect_uri against them). The host is not taken.
-  plug Plug.RewriteOn, [:x_forwarded_proto, :x_forwarded_port]
-
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
   plug OperatelyWeb.Plugs.HttpsRedirect
@@ -64,6 +59,7 @@ defmodule OperatelyWeb.Endpoint do
 
   plug OperatelyWeb.Logger
   plug :put_version_header
+  plug :send_missing_asset_response
 
   if Application.compile_env(:operately, :dev_routes) do
     plug :debug
@@ -102,4 +98,13 @@ defmodule OperatelyWeb.Endpoint do
   defp put_version_header(conn, _opts) do
     Plug.Conn.put_resp_header(conn, "x-operately-version", Operately.version())
   end
+
+  defp send_missing_asset_response(%Plug.Conn{method: "GET", path_info: ["assets" | _]} = conn, _opts) do
+    conn
+    |> Plug.Conn.put_resp_header("cache-control", "no-store")
+    |> Plug.Conn.send_resp(404, "")
+    |> Plug.Conn.halt()
+  end
+
+  defp send_missing_asset_response(conn, _opts), do: conn
 end

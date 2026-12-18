@@ -45,13 +45,15 @@ export {
 export {
   invalidateProjectDiscussionQueries,
   useCreateProjectDiscussion,
+  usePublishProjectDiscussion,
+  useDiscardProjectDiscussion,
   useUpdateProjectDiscussion,
 } from "./projectDiscussionLifecycle";
 
 export type Project = api.Project;
 export type Milestone = api.Milestone;
 export type ProjectRetrospective = api.ProjectRetrospective;
-export type Discussion = api.CommentThread;
+export type Discussion = api.Discussion;
 
 export function isOverdue(project: Pick<Project, "timeframe">) {
   assertPresent(project.timeframe, "project timeline must be defined");

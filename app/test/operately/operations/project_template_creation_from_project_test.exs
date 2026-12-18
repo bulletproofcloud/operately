@@ -5,7 +5,6 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
 
   alias Operately.Activities.Activity
   alias Operately.Blobs.Blob
-  alias Operately.Comments.CommentThread
   alias Operately.ContextualDates.ContextualDate
   alias Operately.Notifications.Notification
   alias Operately.Operations.ProjectTemplateCreationFromProject
@@ -174,6 +173,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
       |> Factory.add_file(:deleted_file, :hub)
       |> Factory.add_link(:link, :hub, folder: :nested_folder)
       |> Factory.add_link(:deleted_link, :hub)
+      |> Factory.attach_blob(:embedded_blob, "document", :published_document)
 
     blob_count = Repo.aggregate(Blob, :count)
 
@@ -187,9 +187,12 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
         origin: :edited
       })
 
-    ctx.deleted_document |> Ecto.Changeset.change(%{deleted_at: DateTime.utc_now()}) |> Repo.update!()
-    ctx.deleted_file |> Ecto.Changeset.change(%{deleted_at: DateTime.utc_now()}) |> Repo.update!()
-    ctx.deleted_link |> Ecto.Changeset.change(%{deleted_at: DateTime.utc_now()}) |> Repo.update!()
+    deleted_document = Repo.preload(ctx.deleted_document, [:node, :resource_hub])
+    assert {:ok, _} = Operately.Operations.ResourceHubDocumentDeleting.run(ctx.creator, deleted_document)
+    deleted_file = Repo.preload(ctx.deleted_file, [:node, :resource_hub])
+    assert {:ok, _} = Operately.Operations.ResourceHubFileDeleting.run(ctx.creator, deleted_file)
+    deleted_link = Repo.preload(ctx.deleted_link, [:node, :resource_hub])
+    assert {:ok, _} = Operately.Operations.ResourceHubLinkDeleting.run(ctx.creator, deleted_link)
 
     assert {:ok, template} = create_template(ctx)
 
@@ -210,6 +213,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
     assert link_node.parent_folder_id == nested_node.folder.id
     assert document_node.document.content == ctx.published_document.content
     assert Operately.RichContent.find_blob_ids(document_node.document.content) == [ctx.embedded_blob.id]
+    assert Repo.get_by!(Operately.Blobs.Attachment, blob_id: ctx.embedded_blob.id, resource_type: "project_template_document", resource_id: document_node.document.id)
     refute document_node.document.content == %{"type" => "doc", "content" => [%{"type" => "paragraph"}]}
     refute Enum.any?(nodes, fn node -> node.document && node.document.name in ["Draft guide", "Deleted guide"] end)
     refute Enum.any?(nodes, &(&1.file && &1.file.id != file_node.file.id))
@@ -224,6 +228,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
 
     ctx.published_document
     |> Document.changeset(%{name: "Changed source", content: %{"type" => "doc", "content" => []}})
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update!()
 
     ctx.file
@@ -305,7 +310,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
     assert {:ok, template} = create_template(ctx)
     discussions = Repo.all(from d in Discussion, where: d.project_template_id == ^template.id, order_by: [asc: d.position])
 
-    assert Enum.map(discussions, & &1.title) == ctx.source.id |> CommentThread.list_for_project() |> Enum.map(& &1.title)
+    assert Enum.map(discussions, & &1.title) == ctx.source.id |> Project.list_discussions() |> Enum.map(& &1.title)
     assert Enum.map(discussions, & &1.author_id) == [ctx.creator.id, ctx.creator.id]
     assert Enum.map(discussions, & &1.position) == [0, 1]
 
@@ -391,7 +396,7 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
     assert Enum.map(discussion_comments, & &1.content) == [ctx.discussion_comment.content, ctx.later_discussion_comment.content]
     assert Enum.map(discussion_comments, & &1.position) == [0, 1]
 
-    ctx.discussion_comment |> RuntimeComment.changeset(%{content: RichText.rich_text("Changed")}) |> Repo.update!()
+    ctx.discussion_comment |> RuntimeComment.changeset(%{content: RichText.rich_text("Changed")}) |> Operately.Blobs.Attachments.track(nil) |> Repo.update!()
     assert Repo.get!(Comment, hd(discussion_comments).id).content == ctx.discussion_comment.content
 
     assert {:ok, without_discussions} = create_template(ctx, name: "No discussion comments", include_comments: true, include_discussions: false)
@@ -610,9 +615,9 @@ defmodule Operately.Operations.ProjectTemplateCreationFromProjectTest do
 
     assert {:error, :creator_scope_mismatch} = create_template(%{ctx | source: source}, creator_id: other_creator.id)
 
-    deleted = source |> update_project!(%{deleted_at: DateTime.utc_now()})
+    assert {:ok, _} = Operately.Projects.delete_project(source)
 
-    assert {:error, :project_not_active} = create_template(%{ctx | source: deleted})
+    assert {:error, :project_not_found} = create_template(ctx)
     assert Repo.aggregate(ProjectTemplate, :count) == 0
   end
 

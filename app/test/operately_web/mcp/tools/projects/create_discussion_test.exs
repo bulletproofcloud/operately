@@ -1,14 +1,14 @@
 defmodule OperatelyWeb.Mcp.Tools.Projects.CreateDiscussionTest do
   use Operately.DataCase, async: true
 
-  alias Operately.Comments.CommentThread
+  alias Operately.Messages.Message
   alias Operately.Notifications.SubscriptionList
   alias Operately.Support.Factory
   alias OperatelyWeb.Mcp.Tools.Projects.CreateDiscussion
   alias OperatelyWeb.Mcp.ToolConnHelper
   alias OperatelyWeb.Paths
 
-  test "call/2 creates a project discussion with safe notification defaults" do
+  test "call/2 creates a project discussion with broadcast enabled by default" do
     ctx =
       %{}
       |> Factory.setup()
@@ -22,15 +22,29 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.CreateDiscussionTest do
                "content" => "Project discussion content"
              })
 
-    discussion = Operately.Repo.get!(CommentThread, ToolConnHelper.decode_id!(discussion.id))
+    discussion = Operately.Repo.get!(Message, ToolConnHelper.decode_id!(discussion.id))
 
+    assert discussion.state == :published
     assert discussion.title == "Project discussion"
-    assert ToolConnHelper.rich_text_to_string(discussion.message) == "Project discussion content"
+    assert ToolConnHelper.rich_text_to_string(discussion.body) == "Project discussion content"
 
     list = subscription_list!(discussion.id)
 
-    refute list.send_to_everyone
+    assert list.send_to_everyone
     assert Enum.map(list.subscriptions, & &1.person_id) == [ctx.creator.id]
+  end
+
+  test "creates drafts and scheduled discussions" do
+    ctx = %{} |> Factory.setup() |> Factory.add_space(:space) |> Factory.add_project(:project, :space)
+    conn = ToolConnHelper.conn(ctx)
+    inputs = %{"project_id" => Paths.project_id(ctx.project), "title" => "Planning", "content" => "Agenda"}
+    time = Operately.Time.days_from_now(1) |> DateTime.truncate(:second)
+
+    assert {:ok, %{discussion: draft}} = CreateDiscussion.call(conn, Map.put(inputs, "post_as_draft", true))
+    assert Operately.Repo.get!(Message, ToolConnHelper.decode_id!(draft.id)).state == :draft
+
+    assert {:ok, %{discussion: scheduled}} = CreateDiscussion.call(conn, Map.put(inputs, "scheduled_at", DateTime.to_iso8601(time)))
+    assert %{state: :scheduled, scheduled_at: ^time} = Operately.Repo.get!(Message, ToolConnHelper.decode_id!(scheduled.id))
   end
 
   test "subscribes selected people from notify_person_ids" do

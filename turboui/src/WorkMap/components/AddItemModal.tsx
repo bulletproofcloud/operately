@@ -4,11 +4,12 @@ import Modal from "../../Modal";
 
 import { PrimaryButton, SecondaryButton } from "../../Button";
 import { PrivacyField } from "../../PrivacyField";
+import { BlackLink } from "../../Link";
 import { ProjectTemplateFields, ProjectTemplateSelection } from "../../ProjectTemplateSelection";
 import { SpaceField } from "../../SpaceField";
 import { SwitchToggle } from "../../SwitchToggle";
 import { TextField } from "../../TextField";
-import { showErrorToast } from "../../Toasts";
+import { dismissToast, showErrorToast } from "../../Toasts";
 
 export namespace AddItemModal {
   export interface SaveProps {
@@ -28,11 +29,15 @@ export namespace AddItemModal {
     parentGoal: { id: string; name: string } | null;
     spaceSearch: SpaceField.SearchSpaceFn;
     save: (props: SaveProps) => Promise<{ id: string }>;
+    templateLibraryPath?: string;
+    initialTemplateId?: string;
+    getSpacePrivacy?: (spaceId: string) => Promise<boolean>;
     initialItemType?: ItemType;
     hideTypeSelector?: boolean;
     hideCompanyAccess?: boolean;
     hideCreateMore?: boolean;
     keepOpenAfterSave?: boolean;
+    optimistic?: ReturnType<typeof useOptimisticCreation>;
     onSaved?: (type: ItemType, id: string) => void | Promise<void>;
     templates?: ProjectTemplateSelection.Template[];
     onCreateProjectTemplate?: (spaceId: string) => void;
@@ -53,6 +58,40 @@ export namespace AddItemModal {
     submit: () => Promise<void>;
     submitting: boolean;
   }
+}
+
+// Retry actions belong to the map. The form can close or start a new draft while a save is in flight.
+export function useOptimisticCreation() {
+  const { t } = useTranslation();
+  const notifications = React.useRef<Set<string> | null>(null);
+  React.useEffect(() => {
+    const active = new Set<string>();
+    notifications.current = active;
+    return () => {
+      notifications.current = null;
+      active.forEach(dismissToast);
+    };
+  }, []);
+
+  function offerRetry(title: string, name: string, retry: () => void) {
+    const active = notifications.current;
+    if (!active) {
+      showErrorToast(title, name);
+      return;
+    }
+    const id = showErrorToast(title, name, {
+      duration: Infinity,
+      action: {
+        label: t("Try again"),
+        onClick: () => {
+          if (notifications.current?.delete(id)) retry();
+        },
+      },
+    });
+    active.add(id);
+  }
+
+  return { offerRetry };
 }
 
 export function AddItemModal(props: AddItemModal.Props) {
@@ -152,13 +191,19 @@ export function AddItemModal(props: AddItemModal.Props) {
               />
             )}
 
+            {props.templateLibraryPath && state.itemType === "project" && (
+              <BlackLink to={props.templateLibraryPath} className="text-sm">
+                {t("Open template library")}
+              </BlackLink>
+            )}
+
             <PrivacyField
               accessLevels={state.accessLevels}
               setAccessLevels={state.setAccessLevels}
               resourceType={state.itemType}
               variant="form-field"
               label={t("Privacy")}
-              hideCompanyAccess={Boolean(props.hideCompanyAccess)}
+              hideCompanyAccess={state.hideCompanyAccess || state.privacyLoading}
             />
           </div>
 
@@ -173,7 +218,13 @@ export function AddItemModal(props: AddItemModal.Props) {
                 {t("Cancel")}
               </SecondaryButton>
 
-              <PrimaryButton type="submit" loading={state.submitting} testId="submit" size="sm">
+              <PrimaryButton
+                type="submit"
+                loading={state.submitting}
+                disabled={state.privacyLoading}
+                testId="submit"
+                size="sm"
+              >
                 {state.itemType === "goal" ? t("Add Goal") : t("Add Project")}
               </PrimaryButton>
             </div>
@@ -192,7 +243,7 @@ function useAddItemModalState(props: AddItemModal.Props) {
   const [space, setSpace] = React.useState<SpaceField.Space | null>(props.space || null);
   const [nameError, setNameError] = React.useState<string | undefined>(undefined);
   const [spaceError, setSpaceError] = React.useState<string | undefined>(undefined);
-  const [templateId, setTemplateId] = React.useState("");
+  const [templateId, setTemplateId] = React.useState(props.initialTemplateId ?? "");
   const [startDate, setStartDate] = React.useState("");
   const [startDateError, setStartDateError] = React.useState<string | undefined>(undefined);
   const [createMore, setCreateMore] = React.useState(false);
@@ -201,6 +252,22 @@ function useAddItemModalState(props: AddItemModal.Props) {
     company: props.hideCompanyAccess ? "no_access" : "edit",
     space: "edit",
   });
+
+  const [privacy, setPrivacy] = React.useState<{ id: string; private: boolean }>();
+  const spaceId = space?.id;
+  React.useEffect(() => {
+    if (!props.isOpen || !spaceId || !props.getSpacePrivacy) return;
+    let active = true;
+    const resolve = (isPrivate: boolean) => {
+      if (active) setPrivacy({ id: spaceId, private: isPrivate });
+    };
+    props.getSpacePrivacy(spaceId).then(resolve, () => resolve(true));
+    return () => {
+      active = false;
+    };
+  }, [spaceId, props.isOpen, props.getSpacePrivacy]);
+  const privacyLoading = Boolean(props.getSpacePrivacy && spaceId && privacy?.id !== spaceId);
+  const hideCompanyAccess = Boolean(props.hideCompanyAccess || (privacy?.id === spaceId && privacy?.private));
 
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -223,24 +290,17 @@ function useAddItemModalState(props: AddItemModal.Props) {
   React.useEffect(() => {
     if (props.isOpen) {
       setItemType(props.initialItemType || "goal");
-      setTemplateId("");
+      setTemplateId(props.initialTemplateId ?? "");
       setStartDate("");
       setStartDateError(undefined);
-
-      if (props.hideCompanyAccess) {
-        setAccessLevels((levels) => {
-          if (levels.company === "no_access") return levels;
-          return { ...levels, company: "no_access" };
-        });
-      }
     }
-  }, [props.isOpen, props.initialItemType, props.hideCompanyAccess]);
+  }, [props.isOpen, props.initialItemType, props.initialTemplateId]);
 
   React.useEffect(() => {
-    if (!props.hideCompanyAccess) return;
-    if (accessLevels.company === "no_access") return;
-    setAccessLevels((levels) => ({ ...levels, company: "no_access" }));
-  }, [props.hideCompanyAccess, accessLevels.company]);
+    if (hideCompanyAccess && accessLevels.company !== "no_access") {
+      setAccessLevels((levels) => ({ ...levels, company: "no_access" }));
+    }
+  }, [hideCompanyAccess, accessLevels.company]);
 
   const validate = (): boolean => {
     let ok = true;
@@ -269,47 +329,49 @@ function useAddItemModalState(props: AddItemModal.Props) {
     return ok;
   };
 
-  const submit = async () => {
-    if (!validate()) {
-      return;
+  function resetAfterSubmit() {
+    setName("");
+    setNameError(undefined);
+    setSpaceError(undefined);
+    setStartDateError(undefined);
+    if (createMore) {
+      requestAnimationFrame(() => nameInputRef.current?.focus());
+    } else {
+      setSpace(props.space || null);
+      setTemplateId("");
+      setStartDate("");
+      if (!props.keepOpenAfterSave) props.close();
     }
+    if (!props.keepOpenAfterSave) setSubmitting(false);
+  }
 
-    setSubmitting(true);
+  const submit = async () => {
+    if (privacyLoading || !validate() || !space) return;
+
+    const attrs: AddItemModal.SaveProps = {
+      name: name.trim(),
+      type: itemType,
+      space,
+      accessLevels: hideCompanyAccess ? { ...accessLevels, company: "no_access" } : accessLevels,
+      parentId: props.parentGoal?.id ?? null,
+      ...(itemType === "project" && templateId ? { templateId, startDate } : {}),
+    };
+
+    if (props.optimistic) resetAfterSubmit();
+    else setSubmitting(true);
+    await save(attrs);
+  };
+
+  async function save(attrs: AddItemModal.SaveProps) {
     try {
-      const result = await props.save({
-        name: name.trim(),
-        type: itemType,
-        space: space!,
-        accessLevels: props.hideCompanyAccess ? { ...accessLevels, company: "no_access" } : accessLevels,
-        parentId: props.parentGoal ? props.parentGoal.id : null,
-        ...(itemType === "project" && templateId ? { templateId, startDate } : {}),
-      });
-
-      setName("");
-      setNameError(undefined);
-      setSpaceError(undefined);
-      setStartDateError(undefined);
-
-      if (!createMore) {
-        setSpace(props.space || null);
-        setTemplateId("");
-        setStartDate("");
-      }
-
-      await props.onSaved?.(itemType, result.id);
-
-      if (createMore) {
-        requestAnimationFrame(() => nameInputRef.current?.focus());
-      } else if (!props.keepOpenAfterSave) {
-        props.close();
-      }
-
-      if (!props.keepOpenAfterSave) {
-        setSubmitting(false);
-      }
+      const result = await props.save(attrs);
+      await props.onSaved?.(attrs.type, result.id);
+      if (!props.optimistic) resetAfterSubmit();
     } catch (error) {
       console.error("Failed to create item:", error);
-      const failureMessage = itemType === "goal" ? t("Failed to create the goal.") : t("Failed to create the project.");
+      const failureMessage =
+        attrs.type === "goal" ? t("Failed to create the goal.") : t("Failed to create the project.");
+
       if (isPermissionDenied(error)) {
         showErrorToast(
           failureMessage,
@@ -317,12 +379,14 @@ function useAddItemModalState(props: AddItemModal.Props) {
             "You don't have permission to create goals or projects in this space. Choose another space or ask a space manager for Edit access.",
           ),
         );
+      } else if (props.optimistic) {
+        props.optimistic.offerRetry(failureMessage, attrs.name, () => void save(attrs));
       } else {
         showErrorToast(t("Network error"), failureMessage);
       }
-      setSubmitting(false);
+      if (!props.optimistic) setSubmitting(false);
     }
-  };
+  }
 
   return {
     createMore,
@@ -343,6 +407,8 @@ function useAddItemModalState(props: AddItemModal.Props) {
     setStartDate,
     startDateError,
     spaceSearch: props.spaceSearch,
+    hideCompanyAccess,
+    privacyLoading,
     accessLevels,
     setAccessLevels,
     submit,

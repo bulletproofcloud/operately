@@ -6,16 +6,17 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
   alias Operately.Access
   alias Operately.Access.Binding
   alias Operately.Activities.Activity
-  alias Operately.Comments.CommentThread
   alias Operately.ContextualDates.Timeframe
   alias Operately.Blobs.Blob
+  alias Operately.Messages.Message
   alias Operately.Notifications.{Subscription, SubscriptionList}
-  alias Operately.Operations.{ProjectCreation, ProjectTemplateMaterialization}
+  alias Operately.Operations.{ProjectCreation, ProjectTemplateCreationFromProject, ProjectTemplateMaterialization}
   alias Operately.ProjectTemplates.{Comment, Person, ProjectTemplate, ResourceDocument, ResourceFile, TaskAssignment}
   alias Operately.Projects.{Contributor, Milestone, Project}
   alias Operately.Repo
   alias Operately.ResourceHubs.{DocumentVersion, ResourceHub}
-  alias Operately.Support.Factory
+  alias Operately.Search.Entry
+  alias Operately.Support.{Factory, RichText}
   alias Operately.Tasks.{Reminder, Status, Task}
   alias Operately.Updates.Comment, as: RuntimeComment
   alias OperatelyWeb.Paths
@@ -39,6 +40,7 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
 
   test "materializes an independent core graph with dates, workflow, ordering, and reminders", ctx do
     [not_started, done] = statuses()
+    not_started = %{not_started | display_color: :teal}
 
     ctx =
       ctx
@@ -121,6 +123,8 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
     refute copied_not_started.id in Enum.map(ctx.template.task_statuses, & &1.id)
     assert root_task.task_status.id == copied_done.id
     assert root_open_task.task_status.id == copied_not_started.id
+    assert copied_not_started.display_color == :teal
+    assert root_open_task.task_status.display_color == :teal
     assert milestone_task.task_status.id == copied_done.id
     assert milestone_open_task.task_status.id == copied_not_started.id
     assert Enum.all?(project.tasks, &(is_nil(&1.closed_at) and is_nil(&1.reopened_at)))
@@ -174,6 +178,7 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
       )
       |> Factory.add_project_template_resource_file(:file, :template, :file_blob, parent_folder: :nested_folder, position: 1, name: "Launch file")
       |> Factory.add_project_template_resource_link(:link, :template, parent_folder: :nested_folder, position: 2, name: "Launch link")
+      |> Factory.attach_blob(:embedded_blob, "project_template_document", :document)
 
     blob_count = Repo.aggregate(Blob, :count)
     assert {:ok, project} = materialize(ctx, ~D[2028-01-01])
@@ -201,15 +206,18 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
     assert document.state == :published
     assert document.current_version == 1
     assert Operately.RichContent.find_blob_ids(document.content) == [ctx.embedded_blob.id]
+    assert Repo.get_by!(Operately.Blobs.Attachment, blob_id: ctx.embedded_blob.id, resource_type: "document", resource_id: document.id)
     assert version.version_number == 1
     assert version.title == "Launch plan"
     assert version.content == ctx.document.content
+    assert Repo.get_by!(Operately.Blobs.Attachment, blob_id: ctx.embedded_blob.id, resource_type: "document_version", resource_id: version.id)
     assert Repo.get_by!(SubscriptionList, parent_id: document.id, parent_type: :resource_hub_document)
     assert file_node.file.blob_id == ctx.file_blob.id
     assert Repo.aggregate(Blob, :count) == blob_count
 
     ctx.document
     |> ResourceDocument.changeset(%{name: "Changed template", content: %{"type" => "doc", "content" => []}})
+    |> Operately.Blobs.Attachments.track(nil)
     |> Repo.update!()
 
     ctx.file
@@ -253,7 +261,7 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
 
     assert {:ok, project} = materialize(ctx, ~D[2028-01-01])
 
-    discussion = Repo.get_by!(CommentThread, parent_id: project.id, parent_type: :project)
+    discussion = Repo.get_by!(Message, project_id: project.id)
     milestone = Repo.get_by!(Milestone, project_id: project.id)
     task = Repo.get_by!(Task, project_id: project.id)
     hub = Repo.preload(project, :resource_hub).resource_hub
@@ -267,10 +275,10 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
     assert Enum.count(comments) == 5
     assert MapSet.disjoint?(MapSet.new(comments, & &1.id), template_ids)
     refute Repo.exists?(from c in RuntimeComment, where: c.entity_id in ^[milestone.id, task.id])
-    assert Enum.any?(comments, &(&1.entity_type == :comment_thread and &1.entity_id == discussion.id and &1.author_id == ctx.creator.id and &1.content == ctx.unavailable_author_comment.content))
+    assert Enum.any?(comments, &(&1.entity_type == :message and &1.entity_id == discussion.id and &1.author_id == ctx.creator.id and &1.content == ctx.unavailable_author_comment.content))
     assert Repo.aggregate(from(a in Activity, where: a.content["project_id"] == ^project.id and a.action != "project_created"), :count) == 0
 
-    ctx.discussion_comment |> Comment.changeset(%{content: %{"type" => "doc", "content" => []}}) |> Repo.update!()
+    ctx.discussion_comment |> Comment.changeset(%{content: %{"type" => "doc", "content" => []}}) |> Operately.Blobs.Attachments.track(nil) |> Repo.update!()
     copied_discussion_comment = Enum.find(comments, &(&1.entity_id == discussion.id and &1.author_id == ctx.creator.id and &1.content == %{"type" => "doc", "content" => [%{"type" => "paragraph"}]}))
     assert Repo.reload!(copied_discussion_comment).content == %{"type" => "doc", "content" => [%{"type" => "paragraph"}]}
   end
@@ -318,14 +326,59 @@ defmodule Operately.Operations.ProjectTemplateMaterializationTest do
 
     assert {:ok, project} = materialize(ctx, ~D[2028-01-01])
 
-    discussions = Repo.all(from d in CommentThread, where: d.parent_type == :project and d.parent_id == ^project.id, order_by: [desc: d.inserted_at])
+    discussions = Project.list_discussions(project.id)
 
     assert Enum.map(discussions, & &1.title) == ["Newest", "Older"]
     assert Enum.all?(discussions, &(&1.id not in [ctx.newest.id, ctx.older.id]))
-    assert Enum.all?(discussions, &(&1.subscription_list_id != nil))
+
+    for discussion <- discussions do
+      assert discussion.state == :published
+      assert discussion.published_at
+
+      assert %{parent_type: :message, parent_id: parent_id, send_to_everyone: false, subscriptions: []} =
+               Repo.get!(SubscriptionList, discussion.subscription_list_id) |> Repo.preload(:subscriptions)
+
+      assert parent_id == discussion.id
+    end
+
     assert Enum.find(discussions, &(&1.title == "Newest")).author_id == ctx.creator.id
     assert Enum.find(discussions, &(&1.title == "Older")).author_id == ctx.creator.id
-    assert Repo.aggregate(from(a in Activity, where: a.comment_thread_id in ^Enum.map(discussions, & &1.id)), :count) == 0
+    refute Repo.exists?(from a in Activity, where: a.action == "project_discussion_submitted" and a.content["project_id"] == ^project.id)
+  end
+
+  test "round-trips published project discussions and keeps each reply with its new message", ctx do
+    ctx =
+      ctx
+      |> Factory.add_project(:source, :space)
+      |> Factory.add_project_discussion(:launch, :source, title: "Launch", message: "Launch body")
+      |> Factory.add_project_discussion(:handoff, :source, title: "Handoff", message: "Handoff body")
+      |> Factory.add_comment(:launch_reply, :launch, content: RichText.rich_text("Launch reply"))
+      |> Factory.add_comment(:handoff_reply, :handoff, content: RichText.rich_text("Handoff reply"))
+
+    Operately.MessagesFixtures.message_fixture(ctx.creator.id, nil, project_id: ctx.source.id, state: :draft, title: "Private draft")
+
+    assert {:ok, template} =
+             ProjectTemplateCreationFromProject.run(%ProjectTemplateCreationFromProject{
+               project_id: ctx.source.id,
+               creator_id: ctx.creator.id,
+               name: "Reusable discussions",
+               include_comments: true
+             })
+
+    assert {:ok, project} = materialize(Map.put(ctx, :template, template), ~D[2028-01-01])
+
+    discussions = Project.list_discussions(project.id)
+    assert Enum.sort(Enum.map(discussions, & &1.title)) == ["Handoff", "Launch"]
+
+    for {source, reply} <- [{ctx.launch, ctx.launch_reply}, {ctx.handoff, ctx.handoff_reply}] do
+      copied = Enum.find(discussions, &(&1.title == source.title))
+      assert copied.id != source.id
+      assert copied.body == source.body
+      assert [%{id: reply_id, content: content}] = Operately.Updates.list_comments(copied.id, :message)
+      assert reply_id != reply.id
+      assert content == reply.content
+      assert Repo.get_by!(Entry, source_type: :discussion, source_id: copied.id).project_id == project.id
+    end
   end
 
   test "restores active roles and assignments while skipping inactive people", ctx do

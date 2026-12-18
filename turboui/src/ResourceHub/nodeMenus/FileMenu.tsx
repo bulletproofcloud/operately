@@ -52,7 +52,7 @@ export function FileMenu({ file }: FileMenuProps) {
 function DownloadFileMenuItem({ file }: FileMenuProps) {
   const { t } = useTranslation();
   const { actions } = useResourceHubNodesListContext();
-  const downloadUrl = file.blob?.url;
+  const downloadUrl = file.originalBlobUrl ?? file.blob?.url;
 
   if (!downloadUrl || !file.name) return null;
 
@@ -64,7 +64,11 @@ function DownloadFileMenuItem({ file }: FileMenuProps) {
     downloadFile(downloadUrl, file.name);
   };
 
-  return <MenuActionItem onClick={handleDownload}>{t("Download")}</MenuActionItem>;
+  return (
+    <MenuActionItem onClick={handleDownload} testId={createTestId("download", file.id)}>
+      {t("Download")}
+    </MenuActionItem>
+  );
 }
 
 function EditFileMenuItem({ file }: FileMenuProps) {

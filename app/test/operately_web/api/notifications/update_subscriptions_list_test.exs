@@ -72,6 +72,42 @@ defmodule OperatelyWeb.Api.Notifications.UpdateSubscriptionsListTest do
     end
   end
 
+  test "editing a project discussion's subscribers requires edit access", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space, company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+      |> Factory.add_project_contributor(:editor, :project, permissions: :edit_access)
+      |> Factory.add_project_contributor(:commenter, :project, permissions: :comment_access)
+      |> Factory.add_project_discussion(:discussion, :project)
+
+    inputs = %{type: "message", subscription_list_id: Operately.ShortUuid.encode!(ctx.discussion.subscription_list_id), subscriber_ids: []}
+
+    assert {403, _} = mutation(Factory.log_in_contributor(ctx, :commenter).conn, [:notifications, :update_subscriptions_list], inputs)
+    assert {200, _} = mutation(Factory.log_in_contributor(ctx, :editor).conn, [:notifications, :update_subscriptions_list], inputs)
+    assert {404, _} = mutation(Factory.log_in_person(ctx, :creator).conn, [:notifications, :update_subscriptions_list], %{inputs | type: "comment_thread"})
+  end
+
+  test "goal discussion subscribers can only be edited with edit access to the goal", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:member, :space)
+      |> Factory.add_goal(:restricted, :space, company_access: Binding.no_access(), space_access: Binding.no_access())
+      |> Factory.add_goal(:commentable, :space, space_access: Binding.comment_access())
+      |> Factory.add_goal(:editable, :space, space_access: Binding.edit_access())
+      |> Factory.log_in_person(:member)
+
+    for {goal, expected} <- [restricted: 404, commentable: 403, editable: 200] do
+      discussion = Factory.add_goal_discussion(ctx, :discussion, goal).discussion
+      inputs = %{type: "message", subscription_list_id: Operately.ShortUuid.encode!(discussion.subscription_list_id), subscriber_ids: [Paths.person_id(ctx.member)]}
+      assert {^expected, _} = mutation(ctx.conn, [:notifications, :update_subscriptions_list], inputs)
+      assert Notifications.is_subscriber?(ctx.member.id, discussion.subscription_list_id) == (expected == 200)
+    end
+  end
+
   describe "edit_subscriptions_list functionality" do
     setup ctx do
       ctx = register_and_log_in_account(ctx)

@@ -1,3 +1,4 @@
+import { useFocusTrap } from "../utils/useFocusTrap";
 import { useEmbedding, useEmbeddedOverlay } from "../Embedding";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,6 +8,7 @@ import { translationText } from "../i18n";
 import { IconX } from "../icons";
 
 export interface ModalProps {
+  trapFocus?: boolean;
   /**
    * Whether the modal is open
    */
@@ -20,7 +22,8 @@ export interface ModalProps {
   /**
    * Title to display in the modal header
    */
-  title?: string;
+  title?: React.ReactNode;
+  headerClassName?: string;
 
   /**
    * Content to render inside the modal
@@ -57,8 +60,10 @@ export function Modal({
   isOpen,
   onClose,
   title,
+  headerClassName = "",
   children,
   size = "medium",
+  trapFocus = false,
   closeOnBackdropClick = true,
   contentClassName = "",
   contentPadding = "p-6",
@@ -70,6 +75,7 @@ export function Modal({
 
   const embedding = useEmbedding();
   const overlayRef = React.useRef<HTMLDivElement>(null);
+  useFocusTrap(overlayRef, mounted && isOpen && trapFocus && !embedding);
   useEmbeddedOverlay(mounted && isOpen, onClose, overlayRef);
 
   // Handle mounting the modal in the DOM
@@ -133,7 +139,9 @@ export function Modal({
         className={`bg-surface-base rounded-lg shadow-xl w-full max-h-[95vh] overflow-auto ${sizeClasses} ${contentClassName}`}
       >
         {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-surface-outline">
+          <div
+            className={`flex items-center justify-between px-6 py-4 border-b border-surface-outline ${headerClassName}`}
+          >
             <h2 id={titleId} className="text-lg font-semibold text-content-accent">
               {title}
             </h2>

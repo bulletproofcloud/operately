@@ -14,6 +14,7 @@ defmodule OperatelyWeb.Api do
         query(:list_contributors, OperatelyWeb.Api.Goals.ListContributors)
         query(:search_parent_goal, OperatelyWeb.Api.Goals.SearchParentGoal)
         query(:get_check_in, OperatelyWeb.Api.Goals.GetCheckIn)
+        query(:get_discussion, OperatelyWeb.Api.Goals.GetDiscussion)
         query(:list_discussions, OperatelyWeb.Api.Goals.ListDiscussions)
         query(:count_children, OperatelyWeb.Api.Goals.CountChildren)
 
@@ -55,6 +56,8 @@ defmodule OperatelyWeb.Api do
         mutation(:delete_check_in, OperatelyWeb.Api.Goals.DeleteCheckIn)
         mutation(:create_discussion, OperatelyWeb.Api.Goals.CreateDiscussion)
         mutation(:update_discussion, OperatelyWeb.Api.Goals.UpdateDiscussion)
+        mutation(:publish_discussion, OperatelyWeb.Api.Goals.PublishDiscussion)
+        mutation(:discard_discussion, OperatelyWeb.Api.Goals.DiscardDiscussion)
       end
 
       @doc "Get, list, create and manage projects"
@@ -106,6 +109,8 @@ defmodule OperatelyWeb.Api do
         mutation(:delete_check_in, OperatelyWeb.Api.Projects.DeleteCheckIn)
         mutation(:create_discussion, OperatelyWeb.Api.Projects.Discussions.Create)
         mutation(:update_discussion, OperatelyWeb.Api.Projects.Discussions.Update)
+        mutation(:publish_discussion, OperatelyWeb.Api.Projects.Discussions.Publish)
+        mutation(:discard_discussion, OperatelyWeb.Api.Projects.Discussions.Discard)
 
         query(:get_milestone, OperatelyWeb.Api.Projects.GetMilestone)
         query(:list_milestone_tasks, OperatelyWeb.Api.Projects.Milestones.ListTasks)
@@ -214,7 +219,7 @@ defmodule OperatelyWeb.Api do
         mutation(:update_members_permissions, OperatelyWeb.Api.Spaces.UpdateMembersPermissions)
         mutation(:update_permissions, OperatelyWeb.Api.Spaces.UpdatePermissions)
         mutation(:update_tools, OperatelyWeb.Api.Spaces.UpdateTools)
-        mutation(:archive_discussion, OperatelyWeb.Api.Spaces.ArchiveDiscussion)
+        mutation(:delete_discussion, OperatelyWeb.Api.Spaces.DeleteDiscussion)
         mutation(:create_discussion, OperatelyWeb.Api.Spaces.CreateDiscussion)
         mutation(:publish_discussion, OperatelyWeb.Api.Spaces.PublishDiscussion)
         mutation(:update_discussion, OperatelyWeb.Api.Spaces.UpdateDiscussion)
@@ -222,6 +227,7 @@ defmodule OperatelyWeb.Api do
 
       @doc "Get, list, create and manage Space KPIs"
       namespace(:kpis) do
+        query(:list_company_kpis, OperatelyWeb.Api.Kpis.ListCompanyKpis)
         query(:list_kpis, OperatelyWeb.Api.Kpis.ListKpis)
         query(:get_kpi, OperatelyWeb.Api.Kpis.GetKpi)
 
@@ -375,6 +381,15 @@ defmodule OperatelyWeb.Api do
 
   defmacro internal_endpoints do
     quote do
+      namespace :companies do
+        query :get_contact_policy, OperatelyWeb.Api.Companies.GetContactPolicy, catalog: :omit
+        query :list_contact_policy_statuses, OperatelyWeb.Api.Companies.ListContactPolicyStatuses, catalog: :omit
+        query :get_my_profile_policy, OperatelyWeb.Api.Companies.GetMyProfilePolicy, catalog: :omit
+        query :get_profile_policy_settings, OperatelyWeb.Api.Companies.GetProfilePolicySettings, catalog: :omit
+        mutation :update_contact_policy, OperatelyWeb.Api.Companies.UpdateContactPolicy, catalog: :omit
+        mutation :update_profile_policy, OperatelyWeb.Api.Companies.UpdateProfilePolicy, catalog: :omit
+      end
+
       namespace :tasks do
         mutation :update_board_kanban, OperatelyWeb.Api.Tasks.UpdateBoardKanban
         mutation :reorder_boards, OperatelyWeb.Api.Tasks.ReorderBoards
@@ -388,6 +403,7 @@ defmodule OperatelyWeb.Api do
 
       namespace :inline_threads do
         query :list, OperatelyWeb.Api.InlineThreads.List
+        query :get, OperatelyWeb.Api.InlineThreads.Get
         mutation :create, OperatelyWeb.Api.InlineThreads.Create
         mutation :reply, OperatelyWeb.Api.InlineThreads.Reply
         mutation :update_message, OperatelyWeb.Api.InlineThreads.UpdateMessage
@@ -421,6 +437,8 @@ defmodule OperatelyWeb.Api do
 
       namespace :people do
         query :get_task_ordering, OperatelyWeb.Api.People.GetTaskOrdering
+        query :get_contact_details, OperatelyWeb.Api.People.GetContactDetails, catalog: :omit
+        mutation :update_contact_details, OperatelyWeb.Api.People.UpdateContactDetails, catalog: :omit
         mutation :update_task_ordering, OperatelyWeb.Api.People.UpdateTaskOrdering
       end
 
@@ -434,11 +452,18 @@ defmodule OperatelyWeb.Api do
       mutation(:request_password_reset, OperatelyWeb.Api.Mutations.RequestPasswordReset)
       mutation(:reset_password, OperatelyWeb.Api.Mutations.ResetPassword)
       mutation(:change_password, OperatelyWeb.Api.Mutations.ChangePassword)
-      mutation(:create_account, OperatelyWeb.Api.Mutations.CreateAccount)
-      mutation(:create_email_activation_code, OperatelyWeb.Api.Mutations.CreateEmailActivationCode)
+      mutation(:create_account, OperatelyWeb.Api.Signup.CreateAccount)
+      mutation(:create_email_activation_code, OperatelyWeb.Api.Signup.CreateEmailActivationCode)
       mutation(:join_company, OperatelyWeb.Api.Mutations.JoinCompany)
 
       query(:get_theme, OperatelyWeb.Api.Queries.GetTheme)
+
+      namespace(:work_maps) do
+        query(:get_settings, OperatelyWeb.Api.WorkMaps.GetSettings)
+        query(:get_kpi_pins, OperatelyWeb.Api.WorkMaps.GetKpiPins)
+        query(:search_kpis, OperatelyWeb.Api.WorkMaps.SearchKpis)
+        mutation(:save_layout_and_hierarchy, OperatelyWeb.Api.WorkMaps.SaveLayoutAndHierarchy)
+      end
 
       namespace(:email_changes) do
         query :get, OperatelyWeb.Api.EmailChanges.Get
@@ -548,6 +573,10 @@ defmodule OperatelyWeb.Api do
   defmacro external_endpoints do
     quote do
       common_endpoints()
+
+      namespace(:spaces) do
+        mutation(:archive_discussion, OperatelyWeb.Api.RetiredEndpoint, catalog: :omit)
+      end
 
       namespace(:companies) do
         query(:global_search, OperatelyWeb.Api.Wrappers.Companies.GlobalSearch)

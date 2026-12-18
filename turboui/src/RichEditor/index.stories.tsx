@@ -4,6 +4,7 @@ import React from "react";
 import { Editor, useEditor } from "./index";
 import { createMockRichEditorHandlers } from "../utils/storybook/richEditor";
 import { PrimaryButton } from "../Button";
+import { richTextTypographyContent } from "../demos/richTextTypography";
 
 const meta: Meta<typeof Editor> = {
   title: "Components/RichEditor",
@@ -22,11 +23,12 @@ type Story = StoryObj<typeof Editor>;
 
 async function openMarkdownHelp({ canvasElement }: { canvasElement: HTMLElement }) {
   const canvas = within(canvasElement);
-  const overflow = canvas.queryByRole("button", { name: "More formatting options" });
-  if (overflow) await userEvent.click(overflow);
-  await userEvent.click(canvas.getByRole("button", { name: "Markdown shortcuts" }));
+  const body = within(canvasElement.ownerDocument.body);
+  const more = canvas.queryByRole("button", { name: "More formatting options" });
+  if (more) await userEvent.click(more);
+  await userEvent.click(body.getByRole("button", { name: "Markdown shortcuts" }));
 
-  const dialog = within(canvasElement.ownerDocument.body).getByRole("dialog", { name: "Markdown shortcuts" });
+  const dialog = body.getByRole("dialog", { name: "Markdown shortcuts" });
   await expect(dialog).toBeVisible();
   await waitFor(() => {
     const bounds = dialog.getBoundingClientRect();
@@ -47,6 +49,24 @@ export const Default: Story = {
     });
 
     return <Editor editor={editor} />;
+  },
+};
+
+export const NarrowToolbar: Story = {
+  ...Default,
+  decorators: [
+    (Story) => (
+      <div className="w-[462px] max-w-full resize-x overflow-auto">
+        <Story />
+      </div>
+    ),
+  ],
+};
+
+export const Typography: Story = {
+  render: () => {
+    const editor = useEditor({ content: richTextTypographyContent, handlers: createMockRichEditorHandlers() });
+    return <Editor editor={editor} className="text-lg" />;
   },
 };
 
@@ -133,6 +153,76 @@ export const WithContent: Story = {
                 text: "This is a paragraph with some text.",
               },
             ],
+          },
+        ],
+      },
+      handlers: createMockRichEditorHandlers(),
+    });
+
+    return <Editor editor={editor} />;
+  },
+};
+
+export const MermaidDiagram: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Use the diagram toolbar action, paste a complete ```mermaid block, or type ```mermaid followed by a space.",
+      },
+    },
+  },
+  render: () => {
+    const editor = useEditor({
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "The diagram follows this paragraph." }] },
+          {
+            type: "codeBlock",
+            attrs: { language: "mermaid" },
+            content: [
+              {
+                type: "text",
+                text: "flowchart LR\n  Idea --> Plan\n  Plan --> Launch",
+              },
+            ],
+          },
+          { type: "paragraph", content: [{ type: "text", text: "This paragraph follows the diagram." }] },
+        ],
+      },
+      handlers: createMockRichEditorHandlers(),
+    });
+
+    return <Editor editor={editor} />;
+  },
+};
+
+export const DarkMermaidDiagram: Story = {
+  ...MermaidDiagram,
+  globals: { theme: "dark" },
+};
+
+export const NestedMermaidDiagrams: Story = {
+  render: () => {
+    const diagramContent = [
+      { type: "paragraph", content: [{ type: "text", text: "Before the diagram." }] },
+      {
+        type: "codeBlock",
+        attrs: { language: "mermaid" },
+        content: [{ type: "text", text: "flowchart LR\n  Draft --> Review" }],
+      },
+      { type: "paragraph", content: [{ type: "text", text: "After the diagram." }] },
+    ];
+    const editor = useEditor({
+      content: {
+        type: "doc",
+        content: [
+          { type: "bulletList", content: [{ type: "listItem", content: diagramContent }] },
+          { type: "blockquote", content: diagramContent },
+          {
+            type: "table",
+            content: [{ type: "tableRow", content: [{ type: "tableCell", content: diagramContent }] }],
           },
         ],
       },

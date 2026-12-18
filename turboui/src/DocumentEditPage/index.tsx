@@ -60,11 +60,13 @@ export function DocumentEditPage(props: DocumentEditPageNS.Props) {
               <Forms.RichTextArea
                 localDraftKey={props.recovery ? null : undefined}
                 field="content"
+                rebaseLocalDraftOnSave
                 richTextHandlers={props.richTextHandlers}
                 placeholder={t("Write here...")}
                 hideBorder
                 showToolbarTopBorder
                 fontSize="text-lg"
+                fontWeight="font-normal"
                 horizontalPadding="px-0"
                 verticalPadding="pt-2"
               />

@@ -22,7 +22,7 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.UpdateRetrospective do
         JsonSchema.object(
           %{
             "retrospective_id" => JsonSchema.string("The retrospective id."),
-            "content" => JsonSchema.string("Retrospective content in Markdown."),
+            "content" => JsonSchema.markdown("Retrospective content in Markdown."),
             "success_status" => JsonSchema.string("Project outcome.", enum: ["achieved", "missed"])
           },
           required: ["retrospective_id", "content", "success_status"]
@@ -34,7 +34,7 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.UpdateRetrospective do
   @impl true
   def call(conn, arguments) do
     with {:ok, retrospective_id} <- Helpers.decode_id(arguments["retrospective_id"]),
-         {:ok, content} <- Helpers.markdown_to_rich_text(arguments["content"]),
+         {:ok, content} <- Helpers.markdown_to_rich_text(conn, arguments["content"]),
          {:ok, success_status} <- Helpers.decode_enum(arguments["success_status"], ["achieved", "missed"]) do
       Api.call(conn, %{retrospective_id: retrospective_id, content: content, success_status: success_status})
     end

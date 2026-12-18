@@ -1,4 +1,5 @@
 import React from "react";
+import Api from "@/api";
 import ErrorPage from "./ErrorPage";
 
 import pages from "@/pages";
@@ -6,6 +7,7 @@ import { legacyLoader as legacyKanbanLoader } from "@/pages/SpaceKanbanPage/lega
 
 import { createBrowserRouter, ShouldRevalidateFunction } from "react-router";
 import { companyLoader } from "./companyLoader";
+import { compareIds } from "./paths";
 import { pageRoute } from "./pageRoute";
 import { useLogoutTransition } from "./logoutTransition";
 import { CompanyDataBoundary } from "./useCompanyLoaderData";
@@ -18,11 +20,28 @@ import { TimezoneProvider } from "@/contexts/TimezoneContext";
 import { saasAdminRoutes } from "@/ee/routes";
 import CompanyLayout from "@/layouts/CompanyLayout";
 import NonCompanyLayout from "@/layouts/NonCompanyLayout";
+import { BrowserDesktopMenu } from "@/features/desktopLinks/BrowserDesktopMenu";
+import { BrowserDesktopLinkPrompt } from "@/features/desktopLinks/BrowserDesktopLinkPrompt";
 
 function NonCompanyRoutes() {
   return (
     <RouteLanguageProvider>
       <NonCompanyLayout />
+      <BrowserDesktopMenu />
+    </RouteLanguageProvider>
+  );
+}
+
+function BrowserRouteErrorPage() {
+  return (
+    <RouteLanguageProvider>
+      <div className="flex h-dvh flex-col">
+        <BrowserDesktopLinkPrompt />
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
+          <ErrorPage />
+        </div>
+      </div>
+      <BrowserDesktopMenu />
     </RouteLanguageProvider>
   );
 }
@@ -49,11 +68,7 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
     {
       path: "/",
       element: <NonCompanyRoutes />,
-      errorElement: (
-        <RouteLanguageProvider>
-          <ErrorPage />
-        </RouteLanguageProvider>
-      ),
+      errorElement: <BrowserRouteErrorPage />,
       children: [
         pageRoute("/public/documents/:token", pages.PublicDocumentPage, { auth: false, preload: false }),
         pageRoute("/log_in", pages.LoginPage, { auth: false }),
@@ -80,11 +95,7 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
       path: "/:companyId",
       loader: companyLoader,
       element: <CompanyRoutes />,
-      errorElement: (
-        <RouteLanguageProvider>
-          <ErrorPage />
-        </RouteLanguageProvider>
-      ),
+      errorElement: <BrowserRouteErrorPage />,
       shouldRevalidate: companyShouldRevalidate,
       children: [
         pageRoute("", pages.HomePage),
@@ -106,6 +117,8 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("admin/manage-trusted-email-domains", pages.CompanyAdminTrustedEmailDomainsPage),
         pageRoute("admin/restore-suspended-people", pages.CompanyAdminRestoreSuspendedPeoplePage),
         pageRoute("admin/permissions", pages.CompanyPermissionsPage),
+        pageRoute("admin/policies", pages.CompanyPoliciesPage),
+        pageRoute("admin/policies/:policy", pages.CompanyPoliciesPage),
         pageRoute("admin/rename", pages.CompanyRenamePage),
 
         pageRoute("account", pages.AccountPage),
@@ -135,7 +148,7 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("spaces/:id/access", pages.SpaceAccessManagementPage),
         pageRoute("spaces/:id/edit/general-access", pages.SpaceEditGeneralAccessPage),
         pageRoute("spaces/:id/add-members", pages.SpaceAddMembersPage),
-        pageRoute("spaces/:id/work-map", pages.SpaceWorkMapPage),
+        pageRoute("spaces/:id/work-map", pages.WorkMapV2Page),
         pageRoute("spaces/:id/boards/:boardId", pages.SpaceKanbanPage),
         pageRoute("spaces/:id/kpis", pages.SpaceKpisPage),
         pageRoute("spaces/:id/kpis/:kpiId", pages.SpaceKpisPage),
@@ -163,7 +176,8 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("discussions/:id", pages.DiscussionPage),
         pageRoute("discussions/:id/edit", pages.DiscussionEditPage),
 
-        pageRoute("work-map", pages.CompanyWorkMapPage),
+        pageRoute("work-map", pages.WorkMapV2Page),
+        pageRoute("kpis", pages.CompanyKpisPage, { preload: false }),
         pageRoute("project-templates", pages.ProjectTemplatesPage),
         pageRoute("project-templates/:templateId/discussions/new", pages.ProjectTemplateDiscussionNewPage),
         pageRoute("project-templates/:templateId/discussions/:id/edit", pages.ProjectTemplateDiscussionEditPage),
@@ -195,7 +209,8 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
         pageRoute("goal-updates/:id", pages.GoalCheckInPage),
 
         pageRoute("goal-activities/:id", pages.GoalActivityPage),
-        pageRoute("goal-activities/:id/edit", pages.GoalDiscussionEditPage),
+        pageRoute("goal-discussions/:id", pages.GoalDiscussionPage),
+        pageRoute("goal-discussions/:id/edit", pages.GoalDiscussionEditPage),
 
         pageRoute("projects/new", pages.ProjectAddPage),
         pageRoute("projects/:projectID/pause", pages.ProjectPausePage),
@@ -223,12 +238,15 @@ export function createAppRoutes(createRouter: typeof createBrowserRouter = creat
   ]);
 }
 
-/**
- * Prevents the company loader from rerunning when only the search parameters change.
- * This applies to all routes that use CompanyLayout.
- */
-const companyShouldRevalidate: ShouldRevalidateFunction = ({ currentUrl, nextUrl, defaultShouldRevalidate }) => {
-  // If only search params changed but pathname is the same, don't revalidate
+const companyShouldRevalidate: ShouldRevalidateFunction = ({
+  currentUrl,
+  nextUrl,
+  nextParams,
+  defaultShouldRevalidate,
+}) => {
+  // An interrupted navigation may have already changed or cleared the company header.
+  if (!compareIds(Api.default.getHeaders()["x-company-id"], nextParams.companyId)) return true;
+
   if (currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) {
     return false;
   }

@@ -32,12 +32,11 @@ defmodule OperatelyWeb.Api.Tasks.UpdateBoardStatusesTest do
     end
   end
 
-  test "rejects edits to an archived project's board", ctx do
+  test "rejects edits to a deleted project's board", ctx do
     ctx = setup_board(ctx, :project) |> subscribe()
-    Repo.update!(Ecto.Changeset.change(ctx.project, deleted_at: DateTime.utc_now()))
-    before = snapshot(ctx)
+    assert {:ok, _} = Operately.Projects.delete_project(ctx.project)
     assert {404, _} = mutation(ctx.conn, [:tasks, :update_board_statuses], inputs(ctx))
-    assert_unchanged(ctx, before)
+    refute Repo.reload(ctx.board)
   end
 
   test "requires authentication", ctx do
@@ -101,6 +100,29 @@ defmodule OperatelyWeb.Api.Tasks.UpdateBoardStatusesTest do
       assert Enum.map(persisted, &Map.delete(&1, :__typename)) == Enum.map(statuses, &Map.delete(&1, :__typename))
       assert Repo.aggregate(Activity, :count) == activities
       assert_project_broadcast(ctx)
+    end
+
+    test "recoloring a #{@owner} status updates existing tasks without changing their workflow", ctx do
+      ctx = setup_board(ctx, @owner) |> add_task(:task)
+      original = Repo.reload!(ctx.task)
+      activities = Repo.aggregate(Activity, :count)
+
+      for color <- ["orange", "green", nil] do
+        statuses =
+          Enum.map(inputs(ctx).task_statuses, fn status ->
+            if status.id == original.task_status.id, do: Map.put(status, :display_color, color), else: status
+          end)
+
+        assert {200, %{success: true}} = mutation(ctx.conn, [:tasks, :update_board_statuses], %{inputs(ctx) | task_statuses: statuses})
+        status = Enum.find(Repo.reload!(ctx.board).task_statuses, &(&1.id == original.task_status.id))
+        assert Serializer.serialize(status)[:display_color] == color
+        task = Repo.reload!(original)
+        assert task.task_status == status
+        assert Map.delete(task.task_status, :display_color) == Map.delete(original.task_status, :display_color)
+        assert task.closed_at == original.closed_at
+        assert task.reopened_at == original.reopened_at
+        assert Repo.aggregate(Activity, :count) == activities
+      end
     end
 
     test "replaces occupied #{@owner} statuses, including archived tasks, only on the selected board", ctx do
@@ -174,7 +196,11 @@ defmodule OperatelyWeb.Api.Tasks.UpdateBoardStatusesTest do
     ctx = setup_board(ctx, :project) |> add_task(:task) |> subscribe()
     before = snapshot(ctx)
 
-    for statuses <- [[], List.update_at(inputs(ctx).task_statuses, 0, &%{&1 | label: ""})] do
+    statuses = inputs(ctx).task_statuses
+    invalid_label = List.update_at(statuses, 0, &%{&1 | label: ""})
+    invalid_color = List.update_at(statuses, 0, &Map.put(&1, :display_color, "not-a-color"))
+
+    for statuses <- [[], invalid_label, invalid_color] do
       assert {400, _} = mutation(ctx.conn, [:tasks, :update_board_statuses], %{inputs(ctx) | task_statuses: statuses})
       assert_unchanged(ctx, before)
     end

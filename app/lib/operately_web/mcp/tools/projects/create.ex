@@ -35,7 +35,7 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.Create do
             "champion_id" => JsonSchema.string("An optional champion person identifier."),
             "reviewer_id" => JsonSchema.string("An optional reviewer person identifier."),
             "goal_id" => JsonSchema.string("An optional parent goal identifier."),
-            "description" => JsonSchema.string("An optional plain text or markdown project description.")
+            "description" => JsonSchema.markdown("An optional plain text or markdown project description.")
           },
           required: ["space_id", "name"]
         ),
@@ -50,7 +50,7 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.Create do
   @impl true
   def call(conn, arguments) do
     with {:ok, space_id} <- Helpers.decode_id(arguments["space_id"]),
-         {:ok, description} <- decode_optional_description(arguments["description"]),
+         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(conn, arguments["description"]),
          {:ok, champion_id} <- Helpers.decode_optional_id(arguments["champion_id"]),
          {:ok, reviewer_id} <- Helpers.decode_optional_id(arguments["reviewer_id"]),
          {:ok, goal_id} <- Helpers.decode_optional_id(arguments["goal_id"]),
@@ -70,7 +70,4 @@ defmodule OperatelyWeb.Mcp.Tools.Projects.Create do
       })
     end
   end
-
-  defp decode_optional_description(nil), do: {:ok, nil}
-  defp decode_optional_description(description), do: Helpers.markdown_to_rich_text_allow_blank(description)
 end

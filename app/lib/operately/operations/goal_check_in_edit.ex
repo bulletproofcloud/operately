@@ -2,7 +2,7 @@ defmodule Operately.Operations.GoalCheckInEdit do
   alias Ecto.Multi
   alias Operately.{Repo, Activities, Time}
   alias Operately.Drafts
-  alias Operately.Goals.{Goal, Update, Target}
+  alias Operately.Goals.{CheckInTargets, Goal, Update}
   alias Operately.Notifications.SubscriptionList
   alias Operately.Search.IndexUpdates
 
@@ -20,7 +20,7 @@ defmodule Operately.Operations.GoalCheckInEdit do
     with :ok <- Operately.Scheduling.validate_scheduled_at(attrs[:scheduled_at]) do
       Multi.new()
       |> set_if_full_edit_allowed(goal, check_in, attrs)
-      |> update_check_in(check_in, attrs)
+      |> update_check_in(author, check_in, attrs)
       |> maybe_update_targets(goal.targets, attrs.new_target_values)
       |> maybe_update_checks(goal.checks, attrs.checklist || [])
       |> update_subscriptions(attrs.content)
@@ -29,7 +29,11 @@ defmodule Operately.Operations.GoalCheckInEdit do
       |> handle_oban_jobs(check_in, attrs)
       |> IndexUpdates.enqueue(:search_goal_check_in, "goal_check_in", fn changes -> changes.check_in.id end)
       |> Repo.transaction()
-      |> Repo.extract_result(:check_in)
+      |> case do
+        {:ok, %{check_in: saved}} -> {:ok, saved}
+        {:error, :check_in, %{errors: [state: {_, [stale: true]}]}, _} -> {:error, :stale_state}
+        {:error, _step, reason, _} -> {:error, reason}
+      end
       |> broadcast_if_published(author)
     end
   end
@@ -53,51 +57,43 @@ defmodule Operately.Operations.GoalCheckInEdit do
     Multi.put(multi, :full_edit_allowed, unpublished?(check_in.state) or (is_latest and is_in_edit_deadline))
   end
 
-  defp update_check_in(multi, check_in, attrs) do
+  defp update_check_in(multi, author, check_in, attrs) do
     Multi.update(multi, :check_in, fn changes ->
-      if changes.full_edit_allowed do
-        changeset_attrs =
-          %{
-            status: attrs.status,
-            message: attrs.content,
-            state: state(check_in, attrs),
-            scheduled_at: scheduled_at(check_in, attrs)
-          }
-          |> put_progress(attrs, check_in)
-          |> put_timeframe(check_in.goal, attrs)
+      changeset =
+        if changes.full_edit_allowed do
+          changeset_attrs =
+            %{
+              status: attrs.status,
+              message: attrs.content,
+              state: state(check_in, attrs),
+              scheduled_at: scheduled_at(check_in, attrs)
+            }
+            |> put_progress(attrs, check_in)
+            |> put_timeframe(check_in.goal, attrs)
 
-        Update.changeset(check_in, changeset_attrs)
-      else
-        Update.changeset(check_in, %{
-          message: attrs.content,
-          state: state(check_in, attrs)
-        })
-      end
-    end)
+          Update.changeset(check_in, changeset_attrs)
+        else
+          Update.changeset(check_in, %{
+            message: attrs.content,
+            state: state(check_in, attrs)
+          })
+        end
+
+      # A scheduled worker or another editor may already have published the draft.
+      put_in(changeset.filters[:state], check_in.state)
+      |> Operately.Blobs.Attachments.track(author)
+    end, stale_error_field: :state)
   end
 
-  defp maybe_update_targets(multi, _targets, nil), do: multi
+  defp maybe_update_targets(multi, _targets, values) when values in [nil, []], do: multi
 
-  defp maybe_update_targets(multi, targets, new_target_values) do
+  defp maybe_update_targets(multi, targets, _values) do
     Multi.merge(multi, fn changes ->
       if changes.full_edit_allowed and changes.check_in.state == :published do
-        update_targets(targets, new_target_values)
+        CheckInTargets.apply_manual_values(targets, changes.check_in.targets)
       else
         # no-op
         Multi.new()
-      end
-    end)
-  end
-
-  defp update_targets(targets, new_target_values) do
-    Enum.reduce(new_target_values, Multi.new(), fn target_value, multi ->
-      target = Enum.find(targets, fn target -> target.id == target_value["id"] end)
-
-      if target do
-        changeset = Target.changeset(target, %{value: target_value["value"]})
-        Multi.update(multi, "target-#{target.id}", changeset)
-      else
-        multi
       end
     end)
   end
@@ -203,12 +199,12 @@ defmodule Operately.Operations.GoalCheckInEdit do
   end
 
   defp encode_new_target_values(new_target_values, check_in) do
-    Enum.map(new_target_values, fn target_value ->
-      check_in.targets
-      |> Enum.find(fn target -> target.id == target_value["id"] end)
-      |> Map.merge(%{value: target_value["value"]})
-      |> Map.from_struct()
-    end)
+    values = Map.new(new_target_values, &{&1["id"], &1["value"]})
+
+    for target <- check_in.targets, CheckInTargets.measured?(target) or Map.has_key?(values, target.id) do
+      snapshot = Map.from_struct(target)
+      if CheckInTargets.measured?(target), do: snapshot, else: %{snapshot | value: Map.fetch!(values, target.id)}
+    end
   end
 
   defp state(check_in, attrs) do

@@ -17,13 +17,21 @@ defmodule TurboConnect.Plugs.Dispatch do
 
     case res do
       {:ok, result} ->
-        ok(conn, conn.assigns.turbo_api.prepare_response(conn, result))
+        ok(conn, result)
+
+      {:ok, result, %Plug.Conn{} = updated_conn} ->
+        ok(updated_conn, result)
 
       {:error, :not_found} ->
         not_found(conn, gettext("The requested resource was not found"))
 
       {:error, :not_found, message} ->
         not_found(conn, message)
+
+      {:error, :gone, message} ->
+        conn
+        |> put_resp_content_type("application/json")
+        |> send_resp(410, Jason.encode!(%{error: "Gone", message: message}))
 
       {:error, :bad_request} ->
         bad_request(conn, gettext("The request was malformed"))
@@ -75,9 +83,11 @@ defmodule TurboConnect.Plugs.Dispatch do
   end
 
   defp ok(conn, result) do
+    response = conn.assigns.turbo_api.prepare_response(conn, result)
+
     conn
     |> put_resp_content_type("application/json")
-    |> send_resp(200, Jason.encode!(result))
+    |> send_resp(200, Jason.encode!(response))
   end
 
   defp not_found(conn, message) do

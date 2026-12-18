@@ -43,16 +43,13 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.Close do
           %{
             "goal_id" => JsonSchema.string("The goal identifier."),
             "success_status" => JsonSchema.string("Whether the goal was achieved or missed.", enum: @valid_success_statuses),
-            "retrospective" => JsonSchema.string("The closing retrospective in plain text or markdown."),
+            "retrospective" => JsonSchema.markdown("The closing retrospective in plain text or markdown."),
             "notify_person_ids" =>
               JsonSchema.array(
                 JsonSchema.string("A person identifier."),
-                description: "Optional people to notify about this close. Defaults to none beyond the author."
+                description: "Person IDs to notify on publication. An empty list opts out of automatic notifications unless notify_everyone is true."
               ),
-            "notify_everyone" =>
-              JsonSchema.boolean(
-                "When true, notify everyone eligible for this goal. Defaults to false."
-              )
+            "notify_everyone" => JsonSchema.boolean("Enable the existing broadcast on publication. Defaults to true only when both notification options are omitted.")
           },
           required: ["goal_id", "success_status", "retrospective"]
         ),
@@ -68,8 +65,8 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.Close do
   def call(conn, %{"goal_id" => goal_id, "success_status" => success_status, "retrospective" => retrospective} = arguments) do
     with {:ok, goal_id} <- Helpers.decode_id(goal_id),
          {:ok, success_status} <- decode_success_status(success_status),
-         {:ok, retrospective} <- Helpers.markdown_to_rich_text(retrospective),
-         {:ok, notification_inputs} <- Helpers.decode_notification_inputs(arguments) do
+         {:ok, retrospective} <- Helpers.markdown_to_rich_text(conn, retrospective),
+         {:ok, notification_inputs} <- Helpers.decode_posting_notification_inputs(arguments) do
       GoalClose.call(
         conn,
         Map.merge(

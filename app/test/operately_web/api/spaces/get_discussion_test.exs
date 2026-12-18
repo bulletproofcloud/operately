@@ -16,6 +16,26 @@ defmodule OperatelyWeb.Api.Spaces.GetDiscussionTest do
     end
   end
 
+  test "potential subscribers exclude space members without discussion access", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space, company_permissions: Binding.no_access())
+      |> Factory.add_space_member(:eligible, :space)
+      |> Factory.add_space_member(:restricted, :space)
+      |> Factory.log_in_person(:creator)
+
+    attrs = %{title: "Original", content: Operately.Support.RichText.rich_text("Body"), subscriber_ids: [], send_to_everyone: true}
+    assert {:ok, message} = Operately.Operations.DiscussionPosting.run(ctx.creator, ctx.space, attrs)
+    assert {:ok, _} =
+             Operately.Operations.GroupMembersPermissionsEditing.run(ctx.creator, ctx.space, [%{id: ctx.restricted.id, access_level: Binding.no_access()}])
+
+    assert {200, %{discussion: %{potential_subscribers: subscribers}}} =
+             query(ctx.conn, [:spaces, :get_discussion], %{id: Paths.message_id(message), include_potential_subscribers: true})
+
+    assert MapSet.new(subscribers, & &1.person.id) == MapSet.new([Paths.person_id(ctx.creator), Paths.person_id(ctx.eligible)])
+  end
+
   describe "permissions" do
     setup ctx do
       ctx = register_and_log_in_account(ctx)
@@ -55,6 +75,20 @@ defmodule OperatelyWeb.Api.Spaces.GetDiscussionTest do
       assert {200, res} = query(ctx.conn, [:spaces, :get_discussion], %{id: Paths.message_id(message)})
       assert_message(res)
     end
+  end
+
+  test "a project discussion is outside the space endpoint even for its author", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space, champion: :creator)
+      |> Factory.log_in_person(:creator)
+
+    message = message_fixture(ctx.creator.id, nil, project_id: ctx.project.id)
+
+    assert {:ok, _} = Operately.Messages.Message.get(ctx.creator, id: message.id)
+    assert {404, _} = query(ctx.conn, [:spaces, :get_discussion], %{id: Paths.message_id(message)})
   end
 
   describe "unpublished discussions" do

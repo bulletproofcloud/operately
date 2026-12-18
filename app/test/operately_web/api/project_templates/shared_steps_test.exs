@@ -1,7 +1,9 @@
 defmodule OperatelyWeb.Api.ProjectTemplates.SharedStepsTest do
   use Operately.DataCase
 
+  alias Operately.Blobs.Blob
   alias Operately.ProjectTemplates.{Milestone, ProjectTemplate, Task}
+  alias Operately.Support.QueryCounter
   alias Operately.Tasks.Status
   alias OperatelyWeb.Api.ProjectTemplates.SharedSteps, as: Steps
   alias OperatelyWeb.Paths
@@ -140,6 +142,157 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedStepsTest do
     refute Map.has_key?(template.tasks_kanban_state, old_status.value)
   end
 
+  test "workflow rebuild reads do not grow with populated or empty milestones", ctx do
+    small = add_workflow_fixture(ctx, :template, :small, 1, 1)
+
+    large =
+      ctx
+      |> Factory.add_project_template(:large_template, :space)
+      |> add_workflow_fixture(:large_template, :large, 3, 2)
+
+    sources = ["project_template_milestones", "project_template_tasks"]
+    {small_result, small_reads} = QueryCounter.count_selects(sources, fn -> replace_first_status(small.template) end)
+    {large_result, large_reads} = QueryCounter.count_selects(sources, fn -> replace_first_status(large.large_template) end)
+
+    assert {:ok, _template} = small_result
+    assert {:ok, _template} = large_result
+    assert small_reads == large_reads
+    assert Map.fetch!(small_reads, "project_template_milestones") > 0
+    assert Map.fetch!(small_reads, "project_template_tasks") > 0
+  end
+
+  test "file association reads stay constant across batches", ctx do
+    [single | files] =
+      for name <- ["Single", "First", "Second", "Third"] do
+        uploads = ctx |> Factory.add_blob(:upload) |> Factory.add_blob(:preview)
+        {:ok, blob} = Operately.Blobs.finalize_upload(uploads.upload)
+        {:ok, preview} = Operately.Blobs.finalize_upload(uploads.preview)
+        %{name: name, blob_id: blob.id, preview_blob_id: preview.id}
+      end
+
+    sources = ["project_template_resource_nodes", "people", "blobs"]
+    {{:ok, [_]}, single_reads} = QueryCounter.count_selects(sources, fn -> create_files(ctx, [single]) end)
+    {{:ok, [_, _, _]}, batch_reads} = QueryCounter.count_selects(sources, fn -> create_files(ctx, files) end)
+
+    assert %{"project_template_resource_nodes" => 1, "people" => 1} = batch_reads
+
+    assert batch_reads == single_reads
+  end
+
+  test "file batch keeps parent placement and persisted positions", ctx do
+    ctx = ctx |> Factory.add_project_template_resource_folder(:folder, :template) |> Factory.add_blob(:blob)
+    ctx.blob |> Blob.changeset(%{status: :uploaded}) |> Repo.update!()
+    ctx = Factory.add_project_template_resource_file(ctx, :existing, :template, :blob, parent_folder: :folder, position: 0)
+
+    assert {:ok, files} = create_files(ctx, [%{name: "First", blob_id: ctx.blob.id}, %{name: "Second", blob_id: ctx.blob.id}], ctx.folder.id)
+    assert Enum.map(files, & &1.name) == ["First", "Second"]
+    assert Enum.map(files, & &1.node.position) == [1, 0]
+    assert Enum.map(files, & &1.node.parent_folder_id) == [ctx.folder.id, ctx.folder.id]
+    assert Repo.reload!(ctx.existing.node).position == 2
+  end
+
+  test "workflow rebuild preserves ordering and scopes board and milestone tasks", ctx do
+    [deleted_status, replacement_status | remaining_statuses] = ctx.template.task_statuses
+    deleted = Map.from_struct(deleted_status)
+    replacement = Map.from_struct(replacement_status)
+
+    ctx =
+      ctx
+      |> Factory.add_project_template_milestone(:first_milestone, :template)
+      |> Factory.add_project_template_milestone(:second_milestone, :template)
+      |> Factory.add_project_template_milestone(:empty_milestone, :template)
+      |> Factory.add_project_template_task(:first_a, :template, milestone: :first_milestone, task_status: deleted)
+      |> Factory.add_project_template_task(:first_b, :template, milestone: :first_milestone, task_status: replacement)
+      |> Factory.add_project_template_task(:first_c, :template, milestone: :first_milestone, task_status: deleted)
+      |> Factory.add_project_template_task(:second_task, :template, milestone: :second_milestone, task_status: deleted)
+      |> Factory.add_project_template_task(:root_task, :template, task_status: replacement)
+      |> Factory.add_project_template(:other_template, :space)
+      |> Factory.add_project_template_task(:other_task, :other_template)
+
+    same_time = ~N[2024-01-01 00:00:00]
+    Repo.update!(Ecto.Changeset.change(ctx.first_a, inserted_at: same_time))
+    Repo.update!(Ecto.Changeset.change(ctx.first_c, inserted_at: same_time))
+
+    first_a_id = Paths.project_template_task_id(ctx.first_a)
+    first_b_id = Paths.project_template_task_id(ctx.first_b)
+    first_c_id = Paths.project_template_task_id(ctx.first_c)
+    second_id = Paths.project_template_task_id(ctx.second_task)
+    root_id = Paths.project_template_task_id(ctx.root_task)
+
+    Repo.update!(
+      Milestone.changeset(ctx.first_milestone, %{
+        tasks_ordering_state: [first_b_id],
+        tasks_kanban_state: %{replacement_status.value => [first_b_id], deleted_status.value => [first_a_id, first_c_id]}
+      })
+    )
+
+    Repo.update!(
+      ProjectTemplate.changeset(ctx.template, %{
+        tasks_kanban_state: %{replacement_status.value => [first_b_id, root_id], deleted_status.value => [first_a_id, first_c_id, second_id]}
+      })
+    )
+
+    other_before = Repo.reload!(ctx.other_template)
+    other_task_before = Repo.reload!(ctx.other_task)
+
+    assert {:ok, template} = replace_first_status(Repo.reload!(ctx.template))
+
+    first = Repo.reload!(ctx.first_milestone)
+    second = Repo.reload!(ctx.second_milestone)
+    empty = Repo.reload!(ctx.empty_milestone)
+    appended_ids = [ctx.first_a, ctx.first_c] |> Enum.sort_by(& &1.id) |> Enum.map(&Paths.project_template_task_id/1)
+    expected_statuses = Enum.map([replacement_status | remaining_statuses], & &1.value)
+
+    assert first.tasks_ordering_state == [first_b_id | appended_ids]
+    assert first.tasks_kanban_state[replacement_status.value] == [first_b_id | appended_ids]
+    assert second.tasks_ordering_state == [second_id]
+    assert second.tasks_kanban_state[replacement_status.value] == [second_id]
+    assert empty.tasks_ordering_state == []
+    assert Enum.all?(Map.values(empty.tasks_kanban_state), &(&1 == []))
+    assert template.tasks_kanban_state[replacement_status.value] == [first_b_id, root_id | appended_ids] ++ [second_id]
+
+    for state <- [template.tasks_kanban_state, first.tasks_kanban_state, second.tasks_kanban_state, empty.tasks_kanban_state] do
+      assert Map.keys(state) |> Enum.sort() == Enum.sort(expected_statuses)
+      assert Enum.all?(remaining_statuses, &(state[&1.value] == []))
+    end
+
+    for task <- [ctx.first_a, ctx.first_b, ctx.first_c, ctx.second_task, ctx.root_task] do
+      assert Repo.reload!(task).task_status.id == replacement_status.id
+    end
+
+    assert Repo.reload!(ctx.other_template).tasks_kanban_state == other_before.tasks_kanban_state
+    assert Repo.reload!(ctx.other_task).task_status == other_task_before.task_status
+  end
+
+  test "rolls back status replacement and rebuilt states after invalid explicit board state", ctx do
+    ctx =
+      ctx
+      |> Factory.add_project_template_milestone(:milestone, :template)
+      |> Factory.add_project_template_task(:task, :template, milestone: :milestone)
+
+    template_before = Repo.reload!(ctx.template)
+    milestone_before = Repo.reload!(ctx.milestone)
+    task_before = Repo.reload!(ctx.task)
+    [deleted_status, replacement_status | remaining_statuses] = template_before.task_statuses
+
+    assert {:error, {:validation, "Kanban state contains an unknown status"}} =
+             update_template(template_before, %{
+               task_statuses: Enum.map([replacement_status | remaining_statuses], &Map.from_struct/1),
+               deleted_status_replacements: [%{deleted_status_id: deleted_status.id, replacement_status_id: replacement_status.id}],
+               tasks_kanban_state: %{"unknown" => []}
+             })
+
+    template_after = Repo.reload!(ctx.template)
+    milestone_after = Repo.reload!(ctx.milestone)
+    task_after = Repo.reload!(ctx.task)
+
+    assert template_after.task_statuses == template_before.task_statuses
+    assert template_after.tasks_kanban_state == template_before.tasks_kanban_state
+    assert milestone_after.tasks_ordering_state == milestone_before.tasks_ordering_state
+    assert milestone_after.tasks_kanban_state == milestone_before.tasks_kanban_state
+    assert task_after.task_status == task_before.task_status
+  end
+
   test "rolls back the workflow update when a deleted status has no replacement", ctx do
     [deleted_status | remaining_statuses] = ctx.template.task_statuses
 
@@ -220,6 +373,28 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedStepsTest do
     |> Map.new(&{&1, Repo.aggregate(&1, :count)})
   end
 
+  defp add_workflow_fixture(ctx, template_key, prefix, populated_count, empty_count) do
+    Enum.reduce(1..(populated_count + empty_count), ctx, fn index, ctx ->
+      milestone_key = :"#{prefix}_milestone_#{index}"
+      ctx = Factory.add_project_template_milestone(ctx, milestone_key, template_key)
+
+      if index <= populated_count do
+        Factory.add_project_template_task(ctx, :"#{prefix}_task_#{index}", template_key, milestone: milestone_key)
+      else
+        ctx
+      end
+    end)
+  end
+
+  defp replace_first_status(template) do
+    [deleted_status, replacement_status | remaining_statuses] = template.task_statuses
+
+    update_template(template, %{
+      task_statuses: Enum.map([replacement_status | remaining_statuses], &Map.from_struct/1),
+      deleted_status_replacements: [%{deleted_status_id: deleted_status.id, replacement_status_id: replacement_status.id}]
+    })
+  end
+
   defp update_template(template, attrs), do: run_step(template, &Steps.update_template(&1, attrs), :updated_template)
 
   defp create_template(creator, attrs) do
@@ -247,6 +422,10 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedStepsTest do
 
   defp create_task(template, attrs), do: run_step(template, &Steps.create_task(&1, attrs), :task)
 
+  defp create_files(ctx, files, parent_folder_id \\ nil) do
+    run_step(ctx.template, &Steps.create_files(&1, parent_folder_id, files), :files)
+  end
+
   defp update_task(template, task, attrs) do
     run_step(template, &(&1 |> Ecto.Multi.put(:task, task) |> Steps.update_task(attrs)), :updated_task)
   end
@@ -258,6 +437,7 @@ defmodule OperatelyWeb.Api.ProjectTemplates.SharedStepsTest do
   defp run_step(template, add_step, result_key) do
     result =
       Ecto.Multi.new()
+      |> Ecto.Multi.put(:me, %{id: template.creator_id, company_id: template.company_id})
       |> Ecto.Multi.put(:template, template)
       |> add_step.()
       |> Steps.commit()

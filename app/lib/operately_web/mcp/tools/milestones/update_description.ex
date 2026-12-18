@@ -22,7 +22,7 @@ defmodule OperatelyWeb.Mcp.Tools.Milestones.UpdateDescription do
         JsonSchema.object(
           %{
             "milestone_id" => JsonSchema.string("The milestone identifier."),
-            "description" => JsonSchema.string("The new plain text or markdown description. Use an empty string to clear it.")
+            "description" => JsonSchema.markdown("The new plain text or markdown description. Use an empty string to clear it.")
           },
           required: ["milestone_id", "description"]
         ),
@@ -37,7 +37,7 @@ defmodule OperatelyWeb.Mcp.Tools.Milestones.UpdateDescription do
   @impl true
   def call(conn, %{"milestone_id" => milestone_id, "description" => description}) do
     with {:ok, milestone_id} <- Helpers.decode_id(milestone_id),
-         {:ok, description} <- Helpers.markdown_to_rich_text_allow_blank(description) do
+         {:ok, description} <- Helpers.markdown_to_rich_text_allow_blank(conn, description) do
       MilestoneUpdateDescription.call(conn, %{milestone_id: milestone_id, description: description})
     end
   end

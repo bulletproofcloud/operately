@@ -5,8 +5,8 @@ defmodule Operately.WorkMaps.GetWorkMapQuery do
 
   alias Operately.Repo
   alias Operately.Tasks.Task
-  alias Operately.Goals.{Check, Goal, Target}
-  alias Operately.Projects.{Milestone, Project}
+  alias Operately.Goals.{Check, Goal, Update}
+  alias Operately.Projects.{CheckIn, Milestone, Project}
   alias Operately.Groups.Group
   alias Operately.WorkMaps.{WorkMap, WorkMapItem}
   alias Operately.Access.Filters
@@ -251,7 +251,7 @@ defmodule Operately.WorkMaps.GetWorkMapQuery do
   defp needs_contributor?(args), do: Map.get(args, :contributor_id) != nil
 
   defp extract_filters(args) do
-    Map.take(args, [:space_id, :parent_goal_id, :champion_id, :reviewer_id, :contributor_id, :only_completed])
+    Map.take(args, [:space_id, :parent_goal_id, :champion_id, :reviewer_id, :contributor_id, :only_completed, :include_cross_space_parents])
   end
 
   #
@@ -270,6 +270,7 @@ defmodule Operately.WorkMaps.GetWorkMapQuery do
       company: company,
       champion: c
     )
+    |> preload([], last_check_in: ^check_in_publication(CheckIn))
     |> preload_project_milestones()
     |> preload_project_completion_tasks()
     |> maybe_preload_project_reviewer(include_reviewer || need_reviewer)
@@ -315,6 +316,10 @@ defmodule Operately.WorkMaps.GetWorkMapQuery do
     preload(query, [], tasks: ^tasks)
   end
 
+  defp check_in_publication(schema) do
+    from(check_in in schema, select: [:id, :state, :published_at])
+  end
+
   defp preload_goal_associations(query, args, person) do
     include_assignees = include_assignees?(args)
     include_reviewer = include_reviewer?(args)
@@ -322,10 +327,7 @@ defmodule Operately.WorkMaps.GetWorkMapQuery do
     need_reviewer_or_assignees = need_reviewer || include_reviewer || include_assignees
 
     targets =
-      from(target in Target,
-        join: goal in assoc(target, :goal),
-        where: is_nil(goal.closed_at)
-      )
+      from [target_goal: goal] in Operately.Goals.targets_with_current_values(person), where: is_nil(goal.closed_at)
 
     checks =
       from(check in Check,
@@ -342,6 +344,7 @@ defmodule Operately.WorkMaps.GetWorkMapQuery do
       company: company,
       champion: c
     ])
+    |> preload([], last_update: ^check_in_publication(Update))
     |> maybe_preload_goal_reviewer(need_reviewer_or_assignees)
     |> preload_space_if_authorized(person)
     |> preload_access_levels()

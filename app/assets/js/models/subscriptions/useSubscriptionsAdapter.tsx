@@ -10,12 +10,14 @@ type LabelContext =
   | { projectName: string }
   | { spaceName: string }
   | { resourceHubName: string }
-  | { goalName: string };
+  | { goalName: string }
+  | { mode: "edit" };
 
 type UseSubscriptionsAdapterOpts = {
   notifyPrioritySubscribers?: boolean;
   ignoreMe?: boolean;
   sendNotificationsToEveryone?: boolean;
+  preselectSubscribedPeople?: boolean;
 } & LabelContext;
 
 interface SubscriptionsAdapterState extends SubscribersSelector.Props {
@@ -33,7 +35,7 @@ export function useSubscriptionsAdapter(
   allSubscribers: Subscriber[],
   opts: UseSubscriptionsAdapterOpts,
 ): SubscriptionsAdapterState {
-  useTranslation();
+  const { t } = useTranslation();
   const me = useMe();
 
   const subscribers = opts.ignoreMe ? allSubscribers.filter((s) => !compareIds(s.person!.id, me?.id)) : allSubscribers;
@@ -44,8 +46,8 @@ export function useSubscriptionsAdapter(
   );
 
   const initialSelectedSubscribers = useMemo(
-    () => findAlreadySelected(subscribers, alwaysNotify),
-    [subscribers, alwaysNotify],
+    () => (opts.preselectSubscribedPeople === false ? alwaysNotify : findAlreadySelected(subscribers, alwaysNotify)),
+    [subscribers, alwaysNotify, opts.preselectSubscribedPeople],
   );
 
   const [selectedSubscribers, setSelectedSubscribers] = useState<Subscriber[]>(initialSelectedSubscribers);
@@ -64,7 +66,7 @@ export function useSubscriptionsAdapter(
     }
   }, [subscriptionType, selectedSubscribers, subscribers, alwaysNotify]);
 
-  const allSubscribersLabel = buildAllSubscribersLabel(subscribers, opts);
+  const allSubscribersLabel = "mode" in opts ? t("All subscribers") : buildAllSubscribersLabel(subscribers, opts);
 
   return {
     subscribers,
@@ -114,7 +116,7 @@ function isSubscriberInList(list: Subscriber[], subscriber: Subscriber) {
   return list.some((item) => compareIds(item.person?.id, subscriber.person?.id));
 }
 
-function buildAllSubscribersLabel(subscribers: Subscriber[], opts: UseSubscriptionsAdapterOpts): string {
+function buildAllSubscribersLabel(subscribers: Subscriber[], opts: Exclude<LabelContext, { mode: "edit" }>): string {
   const count = subscribers.length;
   // This label is only displayed when recipients exist; retain its legacy zero-count fallback.
   const displayCount = Math.max(1, count);

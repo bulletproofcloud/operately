@@ -13,6 +13,7 @@ defmodule Operately.Blobs.Blob do
 
     field :purpose, Ecto.Enum, values: @purposes, default: :company_file
     field :status, Ecto.Enum, values: [:pending, :uploaded, :deleted]
+    field :attachment_state, Ecto.Enum, values: [:legacy, :fresh, :claimed], default: :legacy
     field :storage_type, Ecto.Enum, values: [:s3, :local]
 
     field :filename, :string
@@ -30,6 +31,7 @@ defmodule Operately.Blobs.Blob do
     |> cast(attrs, [:filename, :author_id, :company_id, :account_id, :purpose, :status, :size, :content_type, :height, :width])
     |> set_storage_type()
     |> validate_required([:filename, :purpose, :status, :storage_type, :size, :content_type])
+    |> validate_number(:size, greater_than_or_equal_to: 0)
     |> validate_owner_shape()
     |> assoc_constraint(:company)
     |> assoc_constraint(:author)

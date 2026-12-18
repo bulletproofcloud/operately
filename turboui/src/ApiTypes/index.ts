@@ -130,9 +130,11 @@ export interface ActivityContentCompanyOwnersAddingPerson {
 
 export interface ActivityContentDiscussionCommentSubmitted {
   __typename: "activity_content_discussion_comment_submitted";
+  goal?: Goal | null;
   discussion: Discussion | null;
   comment: Comment | null;
-  space: Space;
+  space: Space | null;
+  project?: Project | null;
 }
 
 export interface ActivityContentDiscussionEditing {
@@ -140,6 +142,10 @@ export interface ActivityContentDiscussionEditing {
   companyId?: string | null;
   spaceId?: string | null;
   discussionId?: string | null;
+  title?: string | null;
+  space?: Space | null;
+  project?: Project | null;
+  goal?: Goal | null;
 }
 
 export interface ActivityContentDiscussionPosting {
@@ -242,15 +248,8 @@ export interface ActivityContentGoalDescriptionChanged {
 
 export interface ActivityContentGoalDiscussionCreation {
   __typename: "activity_content_goal_discussion_creation";
+  discussion?: Discussion | null;
   goal: Goal;
-}
-
-export interface ActivityContentGoalDiscussionEditing {
-  __typename: "activity_content_goal_discussion_editing";
-  companyId?: string | null;
-  spaceId?: string | null;
-  goalId?: string | null;
-  activityId?: string | null;
 }
 
 export interface ActivityContentGoalDueDateUpdating {
@@ -343,7 +342,7 @@ export interface ActivityContentGoalTargetAdding {
   company: Company;
   space: Space;
   goal: Goal;
-  targetName: string;
+  targetName?: string | null;
 }
 
 export interface ActivityContentGoalTargetDeleting {
@@ -351,7 +350,7 @@ export interface ActivityContentGoalTargetDeleting {
   company: Company;
   space: Space;
   goal: Goal;
-  targetName: string;
+  targetName?: string | null;
 }
 
 export interface ActivityContentGoalTargetUpdating {
@@ -472,6 +471,14 @@ export interface ActivityContentKpiEntryLogged {
   entry: KpiEntry | null;
   value: number;
   period: string;
+}
+
+export interface ActivityContentKpiGoalLinkChanged {
+  __typename: "activity_content_kpi_goal_link_changed";
+  space: Space;
+  kpi: Kpi | null;
+  kpiName: string;
+  linked: boolean;
 }
 
 export interface ActivityContentMessageArchiving {
@@ -624,7 +631,7 @@ export interface ActivityContentProjectDiscussionSubmitted {
   __typename: "activity_content_project_discussion_submitted";
   title: string | null;
   project: Project;
-  discussion: CommentThread | null;
+  discussion: Discussion | null;
 }
 
 export interface ActivityContentProjectDueDateUpdating {
@@ -796,6 +803,14 @@ export interface ActivityContentProjectTimelineEdited {
   updatedMilestones?: ActivityMilestone[] | null;
 }
 
+export interface ActivityContentReactionReceived {
+  __typename: "activity_content_reaction_received";
+  targetType: ReactionNotificationTargetType;
+  reactorCount: number;
+  path?: string | null;
+  location?: string | null;
+}
+
 export interface ActivityContentResourceHubDeleted {
   __typename: "activity_content_resource_hub_deleted";
   space?: Space | null;
@@ -831,6 +846,7 @@ export interface ActivityContentResourceHubDocumentDeleted {
   space?: Space | null;
   resourceHub?: ResourceHub | null;
   document?: ResourceHubDocument | null;
+  documentName?: string | null;
 }
 
 export interface ActivityContentResourceHubDocumentEdited {
@@ -899,6 +915,7 @@ export interface ActivityContentResourceHubFileDeleted {
   space?: Space | null;
   resourceHub?: ResourceHub | null;
   file?: ResourceHubFile | null;
+  fileName?: string | null;
 }
 
 export interface ActivityContentResourceHubFileEdited {
@@ -936,6 +953,7 @@ export interface ActivityContentResourceHubFolderDeleted {
   space?: Space | null;
   resourceHub?: ResourceHub | null;
   folder?: ResourceHubFolder | null;
+  folderName?: string | null;
 }
 
 export interface ActivityContentResourceHubFolderRenamed {
@@ -970,6 +988,7 @@ export interface ActivityContentResourceHubLinkCreated {
 
 export interface ActivityContentResourceHubLinkDeleted {
   __typename: "activity_content_resource_hub_link_deleted";
+  linkName?: string | null;
   goal?: Goal | null;
   project?: Project | null;
   resourceHub?: ResourceHub | null;
@@ -1418,6 +1437,7 @@ export interface BillingRecommendedUpgrade {
 
 export interface Blob {
   __typename: "blob";
+  storageType?: BlobStorageType | null;
   id?: string | null;
   status?: string | null;
   filename?: string | null;
@@ -1465,11 +1485,6 @@ export interface CommentThread {
   author?: Person | null;
   subscriptionList?: SubscriptionList | null;
   potentialSubscribers?: Subscriber[] | null;
-  notifications?: Notification[];
-  project?: Project;
-  projectPermissions?: ProjectPermissions;
-  space?: Space;
-  canComment?: boolean;
   acknowledgedAt?: string | null;
   acknowledgedBy?: Person | null;
 }
@@ -1529,6 +1544,19 @@ export interface CompanyImportRun {
   completedAt?: string;
 }
 
+export interface CompanyKpiGoal {
+  id: Id;
+  name: string;
+}
+
+export interface CompanyKpiRow {
+  __typename: "company_kpi_row";
+  kpi: WorkMapKpi;
+  champion: Person | null;
+  activeGoals: CompanyKpiGoal[];
+  pinned: boolean;
+}
+
 export interface CompanyPermissions {
   __typename: "company_permissions";
   canView: boolean;
@@ -1543,6 +1571,13 @@ export interface CompanyPermissions {
   canManageAdmins: boolean;
   canManageOwners: boolean;
   canEditMembersAccessLevels: boolean;
+}
+
+export interface ContactPolicyMemberStatus {
+  id: string;
+  fullName: string;
+  avatarUrl: string | null;
+  missingTypes: ProfileContactMethodType[];
 }
 
 export interface ContextualDate {
@@ -1588,6 +1623,7 @@ export interface DeletedStatusReplacement {
 
 export interface Discussion {
   __typename: "discussion";
+  goal?: Goal | null;
   id: string;
   insertedAt: string;
   updatedAt: string;
@@ -1597,6 +1633,7 @@ export interface Discussion {
   author?: Person | null;
   title: string;
   body?: string | null;
+  project?: Project | null;
   space?: Space | null;
   reactions?: Reaction[] | null;
   comments?: Comment[] | null;
@@ -1692,9 +1729,7 @@ export interface Goal {
   lastCheckInId?: Id | null;
   lastCheckIn?: GoalProgressUpdate | null;
   permissions?: GoalPermissions | null;
-  isArchived?: boolean | null;
   isClosed?: boolean | null;
-  archivedAt?: string | null;
   isOutdated?: boolean | null;
   space?: Space | null;
   myRole?: string | null;
@@ -1728,17 +1763,6 @@ export interface GoalChildrenCount {
   discussionsCount: number;
   checkInsCount: number;
   docsAndFilesCount: number;
-}
-
-export interface GoalDiscussion {
-  __typename: "goal_discussion";
-  id: Id;
-  title: string;
-  insertedAt: string;
-  commentCount: number;
-  author: Person;
-  activityId: Id;
-  content: string;
 }
 
 export interface GoalEditingUpdatedTarget {
@@ -1794,6 +1818,10 @@ export interface GoalRetrospective {
 }
 
 export interface GoalTargetUpdates {
+  kpiId?: Id | null;
+  kpiName?: string | null;
+  kpiSpaceId?: Id | null;
+  baselinePeriod?: string | null;
   id?: string | null;
   index?: number | null;
   name?: string | null;
@@ -1838,6 +1866,7 @@ export interface InlineThread {
   insertedAt: string;
   anchor: InlineAnchor;
   messages: Comment[];
+  earlierReplyCount: number;
 }
 
 export interface InviteLink {
@@ -1864,6 +1893,7 @@ export interface Kpi {
   spaceId: Id;
   description?: string | null;
   champion?: Person | null;
+  measuredGoals?: Goal[];
   latestEntry?: KpiEntry | null;
   entries?: KpiEntry[] | null;
   annotations?: KpiAnnotation[] | null;
@@ -2022,6 +2052,35 @@ export interface ProductRelease {
   teaser?: string | null;
 }
 
+export interface ProfileContactMethod {
+  __typename: "contact_method";
+  id: string;
+  type: ProfileContactMethodType;
+  label: string;
+  value: string;
+  preferred: boolean;
+  visibility?: ProfileContactVisibility;
+  viewerIds?: string[];
+}
+
+export interface ProfileContactMethodInput {
+  id?: string;
+  type: ProfileContactMethodType;
+  label: string;
+  value: string;
+  preferred?: boolean;
+  visibility?: ProfileContactVisibility;
+  viewerIds?: Id[];
+}
+
+export interface ProfilePolicyMemberStatus {
+  id: string;
+  fullName: string;
+  avatarUrl: string | null;
+  topLevel: boolean;
+  missingRequirements: ProfilePolicyRequirement[];
+}
+
 export interface Project {
   __typename: "project";
   id: string;
@@ -2039,7 +2098,7 @@ export interface Project {
   closedAt?: string | null;
   retrospective?: ProjectRetrospective | null;
   description?: string | null;
-  goalId: string;
+  goalId: string | null;
   goal?: Goal | null;
   lastCheckIn?: ProjectCheckIn | null;
   milestones?: Milestone[] | null;
@@ -2052,8 +2111,6 @@ export interface Project {
   permissions?: ProjectPermissions | null;
   nextMilestone?: Milestone | null;
   isPinned?: boolean | null;
-  isArchived?: boolean | null;
-  archivedAt?: string | null;
   champion?: Person | null;
   reviewer?: Person | null;
   accessLevels?: AccessLevels | null;
@@ -2378,10 +2435,13 @@ export interface PublicDocument {
 }
 
 export interface QuickSearchDiscussion {
+  __typename: "quick_search_discussion";
   id: string;
   title: string;
   context: string;
   url?: string;
+  projectId?: string | null;
+  goalId?: string | null;
 }
 
 export interface QuickSearchResource {
@@ -2450,6 +2510,7 @@ export interface ResourceHubDocument {
   reactions?: Reaction[] | null;
   commentsCount?: number | null;
   potentialSubscribers?: Subscriber[] | null;
+  editSubscribers?: Subscriber[] | null;
   subscriptionList?: SubscriptionList | null;
   notifications?: Notification[] | null;
   pathToDocument?: ResourceHubFolder[] | null;
@@ -2478,6 +2539,7 @@ export interface ResourceHubFile {
   type: string;
   size?: number | null;
   blob?: Blob | null;
+  originalBlobUrl?: string | null;
   pathToFile?: ResourceHubFolder[] | null;
 }
 
@@ -2747,6 +2809,11 @@ export interface Target {
   __typename: "target";
   id?: Id | null;
   index?: number | null;
+  kpiId?: Id | null;
+  kpiName?: string | null;
+  kpiSpaceId?: Id | null;
+  readingPeriod?: string | null;
+  baselinePeriod?: string | null;
   name?: string | null;
   from?: number | null;
   to?: number | null;
@@ -2818,6 +2885,7 @@ export interface TaskStatus {
   id: string;
   label: string;
   color: ProjectTaskStatusColor;
+  displayColor?: TaskStatusDisplayColor | null;
   index: number;
   value: string;
   closed: boolean;
@@ -2943,6 +3011,22 @@ export interface UpdateTargetInput {
   index?: number | null;
 }
 
+export interface WorkMapDefaultView {
+  view?: WorkMapView;
+  sort?: WorkMapSort;
+  reverseSort?: boolean;
+  columns?: WorkMapColumn[];
+  showKpis?: boolean;
+  filters?: WorkMapFilter[];
+  timelineScale?: WorkMapTimelineScale;
+}
+
+export interface WorkMapFilter {
+  field: WorkMapFilterField;
+  operator: WorkMapFilterOperator;
+  values: string[];
+}
+
 export interface WorkMapItem {
   __typename: "work_map_item";
   id: string;
@@ -2965,7 +3049,9 @@ export interface WorkMapItem {
   reviewerPath: string | null;
   nextStep: string;
   isNew: boolean;
+  insertedAt?: string;
   completedOn: string | null;
+  lastCheckInAt?: string | null;
   timeframe: Timeframe | null;
   assignedAt: string | null;
   milestones: WorkMapMilestone[];
@@ -2978,12 +3064,31 @@ export interface WorkMapItem {
   assignees?: Person[] | null;
 }
 
+export interface WorkMapKpi {
+  __typename: "work_map_kpi";
+  recentValues: number[];
+  id: Id;
+  name: string;
+  spaceId: Id;
+  spaceName: string;
+  unit: string;
+  cadence: KpiCadence;
+  value: number | null;
+  period: string | null;
+}
+
 export interface WorkMapMilestone {
   __typename: "work_map_milestone";
   id: string;
   title: string;
   status: MilestoneStatus;
   timeframe: Timeframe | null;
+}
+
+export interface WorkMapParentChange {
+  type: WorkMapItemType;
+  itemId: Id;
+  parentId: Id | null;
 }
 
 export type ActivityContent =
@@ -2996,12 +3101,14 @@ export type ActivityContent =
   | ActivityContentGuestInvited
   | ActivityContentCompanyEditing
   | ActivityContentCommentAdded
+  | ActivityContentReactionReceived
   | ActivityContentDiscussionCommentSubmitted
   | ActivityContentDiscussionEditing
   | ActivityContentDiscussionPosting
   | ActivityContentKpiCreated
   | ActivityContentKpiDeleted
   | ActivityContentKpiEdited
+  | ActivityContentKpiGoalLinkChanged
   | ActivityContentKpiEntryLogged
   | ActivityContentKpiEntryCommented
   | ActivityContentKpiEntryEdited
@@ -3017,7 +3124,6 @@ export type ActivityContent =
   | ActivityContentGoalRetrospectiveAcknowledged
   | ActivityContentGoalCreated
   | ActivityContentGoalDiscussionCreation
-  | ActivityContentGoalDiscussionEditing
   | ActivityContentGoalEditing
   | ActivityContentGoalReopening
   | ActivityContentGoalReparent
@@ -3137,6 +3243,8 @@ export type BillingInterval = "monthly" | "yearly";
 
 export type BillingStatus = "free" | "active" | "past_due" | "canceled";
 
+export type BlobStorageType = "s3" | "local";
+
 export type CheckInState = "draft" | "scheduled" | "published";
 
 export type CliAuthStatus = "pending" | "authenticated" | "failed" | "no_companies" | "expired";
@@ -3145,6 +3253,7 @@ export type CommentListEntityType =
   | "project_check_in"
   | "project_retrospective"
   | "project_discussion"
+  | "comment_thread"
   | "goal_update"
   | "goal_discussion"
   | "message"
@@ -3159,6 +3268,7 @@ export type CommentParentType =
   | "project_check_in"
   | "project_retrospective"
   | "project_discussion"
+  | "comment_thread"
   | "goal_update"
   | "goal_discussion"
   | "message"
@@ -3207,6 +3317,8 @@ export type InlineAnchorStatus = "attached" | "unattached";
 
 export type InlineThreadResourceType = "resource_hub_document";
 
+export type KpiCadence = "weekly" | "monthly";
+
 export type Language = "en" | "pt-BR" | "de" | "ru" | "fr" | "es";
 
 export type MilestoneCommentAction = "none" | "complete" | "reopen";
@@ -3215,13 +3327,31 @@ export type MilestoneOpenTasksResolutionAction = "move_to_no_milestone" | "set_s
 
 export type MilestoneStatus = "pending" | "done";
 
+export type ProfileContactMethodType =
+  | "phone"
+  | "email"
+  | "slack"
+  | "whatsapp"
+  | "telegram"
+  | "signal"
+  | "discord"
+  | "microsoft_teams"
+  | "github"
+  | "linkedin"
+  | "x"
+  | "other";
+
+export type ProfileContactVisibility = "selected_people" | "company";
+
+export type ProfilePolicyRequirement = "manager" | "profile_picture";
+
 export type ProjectCheckInStatus = "on_track" | "caution" | "off_track";
 
 export type ProjectContributorRole = "champion" | "reviewer" | "contributor";
 
 export type ProjectTaskStatusColor = "gray" | "blue" | "green" | "red";
 
-export type ProjectTasksView = "list" | "board";
+export type ProjectTasksView = "list" | "board" | "calendar";
 
 export type ProjectTemplateArchiveStatus = "active" | "archived" | "all";
 
@@ -3244,6 +3374,7 @@ export type ReactionEntityType =
   | "project_check_in"
   | "project_retrospective"
   | "project_discussion"
+  | "comment_thread"
   | "goal_update"
   | "goal_discussion"
   | "message"
@@ -3252,10 +3383,22 @@ export type ReactionEntityType =
   | "resource_hub_file"
   | "resource_hub_link";
 
+export type ReactionNotificationTargetType =
+  | "message"
+  | "comment"
+  | "goal_update"
+  | "project_check_in"
+  | "comment_thread"
+  | "project_retrospective"
+  | "resource_hub_document"
+  | "resource_hub_file"
+  | "resource_hub_link";
+
 export type ReactionParentType =
   | "project_check_in"
   | "project_retrospective"
   | "project_discussion"
+  | "comment_thread"
   | "goal_update"
   | "goal_discussion"
   | "message"
@@ -3299,12 +3442,13 @@ export type RichTextResourceType =
   | "milestone"
   | "document"
   | "kpi"
-  | "project_check_in"
-  | "project_retrospective"
-  | "goal_check_in"
+  | "space_discussion"
   | "project_discussion"
   | "goal_discussion"
-  | "space_discussion"
+  | "project_check_in"
+  | "goal_check_in"
+  | "project_retrospective"
+  | "message"
   | "comment"
   | "person"
   | "project_template"
@@ -3362,9 +3506,30 @@ export type TaskBoardArchiveStatus = "active" | "archived" | "all";
 
 export type TaskReminderType = "before_due" | "due_day" | "overdue" | "on_date";
 
+export type TaskStatusDisplayColor =
+  "gray" | "blue" | "green" | "red" | "orange" | "yellow" | "purple" | "pink" | "teal";
+
 export type TaskType = "space" | "project";
 
 export type TimeFormat = "automatic" | "hour_12" | "hour_24";
+
+export type WorkMapColumn =
+  "name" | "status" | "progress" | "due_date" | "space" | "champion" | "reviewer" | "next_step" | "last_check_in_date";
+
+export type WorkMapFilterField =
+  | "work_type"
+  | "lifecycle"
+  | "name"
+  | "goal_status"
+  | "project_status"
+  | "space"
+  | "champion"
+  | "due_date"
+  | "created_date"
+  | "completed_date";
+
+export type WorkMapFilterOperator =
+  "is" | "is_not" | "is_any_of" | "contains" | "does_not_contain" | "before" | "after";
 
 export type WorkMapItemPrivacy = "public" | "internal" | "confidential" | "secret";
 
@@ -3374,6 +3539,12 @@ export type WorkMapItemStatus =
   "on_track" | "achieved" | "missed" | "paused" | "caution" | "off_track" | "pending" | "outdated";
 
 export type WorkMapItemType = "project" | "goal";
+
+export type WorkMapSort = "map_order" | "name" | "due_date" | "status" | "progress";
+
+export type WorkMapTimelineScale = "weeks" | "months" | "quarters";
+
+export type WorkMapView = "table" | "timeline";
 
 export type AccessOptionsInt = 0 | 10 | 40 | 70 | 100;
 

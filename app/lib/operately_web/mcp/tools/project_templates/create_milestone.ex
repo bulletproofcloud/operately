@@ -28,7 +28,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateMilestone do
           %{
             "template_id" => JsonSchema.string("The project template identifier."),
             "title" => JsonSchema.string("The milestone title."),
-            "description" => JsonSchema.nullable(JsonSchema.string("Optional Markdown description.")),
+            "description" => JsonSchema.nullable(JsonSchema.markdown("Optional Markdown description.")),
             "due_offset_days" => JsonSchema.nullable(JsonSchema.integer("Days after project start; null leaves the milestone undated.", minimum: 0))
           },
           required: ["template_id", "title"]
@@ -40,7 +40,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateMilestone do
   @impl true
   def call(conn, arguments) do
     with {:ok, template_id} <- Helpers.decode_id(arguments["template_id"]),
-         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(arguments["description"]) do
+         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(conn, arguments["description"]) do
       CreateMilestone.call(conn, %{template_id: template_id, title: arguments["title"], description: description, due_offset_days: arguments["due_offset_days"]})
     end
   end

@@ -13,7 +13,6 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
   alias Operately.Support.RichText
   alias OperatelyWeb.Paths
   alias Operately.Activities.Activity
-  alias Operately.ResourceHubs.Node
 
   describe "security" do
     test "it requires authentication", ctx do
@@ -207,7 +206,7 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
       assert feed_ids(ctx.creator, %{ctx.attrs | actions: [deprecated, "goal_created"]}) == [ctx.activity.id]
     end
 
-    test "file creation with any deleted node in its array is excluded", ctx do
+    test "multi-file upload is excluded when one of its nodes is deleted", ctx do
       ctx = ctx |> Factory.add_resource_hub(:hub, :goal, :creator) |> Factory.add_file(:file, :hub) |> Factory.add_file(:deleted_file, :hub)
       content = %{"company_id" => ctx.company.id, "space_id" => ctx.space.id, "goal_id" => ctx.goal.id, "resource_hub_id" => ctx.hub.id,
         "files" => [%{"file_id" => ctx.file.id, "node_id" => ctx.file.node_id}, %{"file_id" => ctx.deleted_file.id, "node_id" => ctx.deleted_file.node_id}]}
@@ -216,9 +215,33 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
       assert {200, before_deletion} = query(ctx.conn, [:companies, :list_activities], attrs)
       assert Enum.any?(before_deletion.activities, &(&1.id == Paths.activity_id(activity)))
 
-      Repo.soft_delete!(Repo.get!(Node, ctx.deleted_file.node_id))
+      assert {200, _} = mutation(ctx.conn, [:files, :delete], %{file_id: Paths.file_id(ctx.deleted_file)})
       assert {200, after_deletion} = query(ctx.conn, [:companies, :list_activities], attrs)
       refute Enum.any?(after_deletion.activities, &(&1.id == Paths.activity_id(activity)))
+    end
+
+    test "folder moves remain visible only while the moved folder exists", ctx do
+      ctx =
+        ctx
+        |> Factory.add_resource_hub(:hub, :space, :creator)
+        |> Factory.add_folder(:destination, :hub)
+        |> Factory.add_folder(:folder, :hub)
+
+      folder_id = Paths.folder_id(ctx.folder)
+
+      assert {200, _} =
+               mutation(ctx.conn, [:resource_hubs, :update_parent_folder], %{
+                 resource_id: folder_id,
+                 resource_type: "folder",
+                 new_folder_id: Paths.folder_id(ctx.destination)
+               })
+
+      attrs = %{ctx.attrs | actions: ["resource_hub_parent_folder_edited", "goal_created"]}
+      assert {200, before_deletion} = query(ctx.conn, [:companies, :list_activities], attrs)
+      assert Enum.sort(Enum.map(before_deletion.activities, & &1.action)) == ["goal_created", "resource_hub_parent_folder_edited"]
+
+      assert {200, _} = mutation(ctx.conn, [:resource_hubs, :delete_folder], %{folder_id: folder_id})
+      assert {200, %{activities: [%{action: "goal_created"}]}} = query(ctx.conn, [:companies, :list_activities], attrs)
     end
   end
 
@@ -374,7 +397,7 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
       assert content.new_assignee == Serializer.serialize(ctx.creator)
     end
 
-    test "resource hub activities for deleted resources are not listed", ctx do
+    test "hides document activities after deletion", ctx do
       ctx =
         ctx
         |> Factory.preload(:space, :access_context)
@@ -396,16 +419,19 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
       }
 
       {:ok, _} = Repo.insert(struct(Activity, attrs))
-      {:ok, _} = Repo.soft_delete(ctx.document)
-      {:ok, _} = Repo.soft_delete(Repo.get!(Node, ctx.document.node_id))
 
-      assert {200, res} = query(ctx.conn, [:companies, :list_activities], %{
+      params = %{
         scope_type: :company,
         scope_id: Paths.company_id(ctx.company),
         actions: ["resource_hub_document_created"]
-      })
+      }
 
-      assert res.activities == []
+      assert {200, %{activities: [activity]}} = query(ctx.conn, [:companies, :list_activities], params)
+      assert activity.content.document.id == Paths.document_id(ctx.document)
+
+      document = Repo.preload(ctx.document, [:node, :resource_hub])
+      assert {:ok, _} = Operately.Operations.ResourceHubDocumentDeleting.run(ctx.creator, document)
+      assert {200, %{activities: []}} = query(ctx.conn, [:companies, :list_activities], params)
     end
 
     test "goal-backed resource hub activities serialize the goal parent", ctx do
@@ -532,6 +558,68 @@ defmodule OperatelyWeb.Api.Companies.ListActivitiesTest do
         assert {400, _} = query(ctx.conn, [:companies, :list_activities], Map.put(ctx.attrs, :cursor, value))
       end
     end
+  end
+
+  test "a goal discussion reply stays in the feed after its former space is deleted", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:former_space)
+      |> Factory.add_space(:destination)
+      |> Factory.add_goal(:goal, :former_space)
+      |> Factory.add_goal_discussion(:discussion, :goal)
+      |> Factory.add_comment(:reply, :discussion)
+      |> Factory.log_in_person(:creator)
+
+    assert {200, _} = mutation(ctx.conn, [:goals, :update_space], %{goal_id: ctx.goal.id, space_id: ctx.destination.id})
+    assert {:ok, _} = Operately.Operations.SpaceDeleting.run(Repo.preload(ctx.former_space, :company))
+
+    assert {200, %{activities: [%{content: content}]}} =
+             query(ctx.conn, [:companies, :list_activities], %{scope_type: "goal", scope_id: Paths.goal_id(ctx.goal), actions: ["discussion_comment_submitted"]})
+
+    assert content.space == nil
+    assert content.goal.id == Paths.goal_id(ctx.goal)
+    assert content.discussion.id == Paths.message_id(ctx.discussion)
+    assert content.comment.id == Paths.comment_id(ctx.reply)
+  end
+
+  test "old and new goal discussion edits use the shared action", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_goal(:goal, :space)
+      |> Factory.add_goal_discussion(:discussion, :goal)
+      |> Factory.log_in_person(:creator)
+
+    creation = Repo.get_by!(Activity, action: "goal_discussion_creation")
+    for creation_id <- [creation.id, Ecto.UUID.generate()] do
+      Operately.ActivitiesFixtures.activity_fixture(
+        action: "goal_discussion_editing",
+        author_id: ctx.creator.id,
+        access_context_id: creation.access_context_id,
+        content: creation.content |> Map.delete("discussion_id") |> Map.put("activity_id", creation_id)
+      )
+    end
+
+    :ok = Operately.Data.Change125MigratePublishedGoalDiscussions.run()
+    :ok = Operately.Data.Change136ConsolidateDiscussionEditingActivities.run()
+    {:ok, edited} = Operately.Operations.DiscussionEditing.run(ctx.creator, ctx.discussion, %{title: "Edited title"})
+    id = Paths.message_id(edited)
+    goal_id = Paths.goal_id(ctx.goal)
+
+    assert {200, %{activities: edits}} =
+             query(ctx.conn, [:companies, :list_activities], %{scope_type: "goal", scope_id: goal_id, actions: ["discussion_editing"]})
+
+    assert Enum.frequencies_by(edits, & &1.content.discussion_id) == %{id => 2, nil => 1}
+    assert Enum.all?(edits, &(&1.action == "discussion_editing" and &1.content.goal.id == goal_id))
+
+    assert {200, %{activities: [], next_cursor: nil}} =
+             query(ctx.conn, [:companies, :list_activities], %{
+               scope_type: "company",
+               scope_id: Paths.company_id(ctx.company),
+               actions: ["goal_discussion_editing"]
+             })
   end
 
   defp feed_ids(person, inputs) do

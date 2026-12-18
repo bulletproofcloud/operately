@@ -1,6 +1,6 @@
 import i18n from "@/i18n";
 import { useMemo } from "react";
-import { showErrorToast } from "turboui";
+import { type GoalPage, showErrorToast } from "turboui";
 import {
   useCreateGoalTarget,
   useDeleteGoalTarget,
@@ -10,19 +10,15 @@ import {
 } from "./goalItemLifecycle";
 import { useOptimisticGoalState } from "./useOptimisticGoalState";
 
-type GoalTarget = {
-  id: string;
-  name: string;
-  from: number;
-  to: number;
-  value: number;
-  unit: string;
-  index: number;
-  mode: "view" | "update" | "edit" | "delete";
-};
+type GoalTarget = GoalPage.Props["targets"][number];
 type TargetInputs = { name: string; startValue: number; targetValue: number; unit: string };
 
-export function useGoalTargets({ goalId, initialTargets }: { goalId: string; initialTargets: GoalTarget[] }) {
+interface Props {
+  goalId: string;
+  initialTargets: GoalTarget[];
+}
+
+export function useGoalTargets({ goalId, initialTargets }: Props) {
   const serverTargets = useMemo(
     () => normalize(initialTargets.slice().sort((a, b) => a.index - b.index)),
     [initialTargets],

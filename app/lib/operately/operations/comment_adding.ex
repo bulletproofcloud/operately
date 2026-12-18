@@ -1,5 +1,6 @@
 defmodule Operately.Operations.CommentAdding do
   alias Ecto.Multi
+  alias Operately.Repo.Locking
   alias Operately.Repo
   alias Operately.Notifications.{Subscription, SubscriptionList}
   alias Operately.Updates.Comment
@@ -13,10 +14,12 @@ defmodule Operately.Operations.CommentAdding do
         entity_type: entity_type,
         content: content
       })
+      |> Operately.Blobs.Attachments.track(creator)
 
     action = find_action(entity)
 
     Multi.new()
+    |> Locking.lock_comment_parent(entity)
     |> Multi.insert(:comment, changeset)
     |> Subscriptions.update(action, content)
     |> ensure_subscription_step(creator)
@@ -28,8 +31,8 @@ defmodule Operately.Operations.CommentAdding do
         OperatelyWeb.ApiSocket.broadcast!("api:reload_comments:#{comment.entity_id}")
         {:ok, comment}
 
-      error ->
-        error
+      {:error, :current, :not_found, _} -> {:error, :not_found}
+      error -> error
     end
   end
 

@@ -9,10 +9,9 @@ defmodule OperatelyWeb.Api.Comments.List do
   import Operately.Access.Filters, only: [filter_by_view_access: 3]
 
   alias Operately.Access.{Binding, Context}
+  alias Operately.Notifications.UnreadNotificationsLoader
   alias Operately.Updates.Comment
   alias Operately.Projects.CheckIn
-  alias Operately.Comments.CommentThread
-  alias Operately.Activities.Activity
 
   @task_comment_types [:project_task, :space_task]
   @task_comment_actions ["project_task_commented", "space_task_commented"]
@@ -93,20 +92,22 @@ defmodule OperatelyWeb.Api.Comments.List do
     |> load_notifications(person, action: "goal_check_in_commented")
   end
 
-  defp load(id, :message, person) do
-    from(c in Comment, join: m in Operately.Messages.Message, on: c.entity_id == m.id, as: :message, where: m.id == ^id)
-    |> preload_resources()
-    |> filter_by_view_access(person.id, named_binding: :message)
-    |> Repo.all()
-    |> load_notifications(person, action: "discussion_comment_submitted")
-  end
+  defp load(id, type, person) when type in [:message, :project_discussion, :goal_discussion, :space_discussion, :comment_thread] do
+    case Operately.Comments.get_parent(person, id, type) do
+      {:ok, parent} ->
+        Ecto.assoc(parent, :comments)
+        |> preload_resources()
+        |> Repo.all()
+        |> load_notifications(person, actions: ["comment_added", "discussion_comment_submitted"])
 
-  defp load(id, :project_discussion, person), do: load_comment_thread(id, person)
-  defp load(id, :goal_discussion, person), do: load_comment_thread(id, person)
+      {:error, :not_found} -> []
+    end
+  end
 
   defp load(id, :resource_hub_document, person) do
     from(c in Comment,
-      join: d in Operately.ResourceHubs.Document, on: c.entity_id == d.id,
+      join: d in Operately.ResourceHubs.Document, on: c.entity_id == d.id, as: :resource_hub_item,
+      join: node in assoc(d, :node), as: :resource_hub_node,
       join: hub in assoc(d, :resource_hub),
       left_join: goal in assoc(hub, :goal), as: :goal,
       left_join: project in assoc(hub, :project), as: :project,
@@ -121,7 +122,8 @@ defmodule OperatelyWeb.Api.Comments.List do
 
   defp load(id, :resource_hub_file, person) do
     from(c in Comment,
-      join: f in Operately.ResourceHubs.File, on: c.entity_id == f.id,
+      join: f in Operately.ResourceHubs.File, on: c.entity_id == f.id, as: :resource_hub_item,
+      join: node in assoc(f, :node), as: :resource_hub_node,
       join: hub in assoc(f, :resource_hub),
       left_join: goal in assoc(hub, :goal), as: :goal,
       left_join: project in assoc(hub, :project), as: :project,
@@ -136,7 +138,8 @@ defmodule OperatelyWeb.Api.Comments.List do
 
   defp load(id, :resource_hub_link, person) do
     from(c in Comment,
-      join: l in Operately.ResourceHubs.Link, on: c.entity_id == l.id,
+      join: l in Operately.ResourceHubs.Link, on: c.entity_id == l.id, as: :resource_hub_item,
+      join: node in assoc(l, :node), as: :resource_hub_node,
       join: hub in assoc(l, :resource_hub),
       left_join: goal in assoc(hub, :goal), as: :goal,
       left_join: project in assoc(hub, :project), as: :project,
@@ -180,40 +183,14 @@ defmodule OperatelyWeb.Api.Comments.List do
   defp load_notifications(comments, person, actions: actions) do
     comment_ids = Enum.map(comments, & &1.id)
 
-    notifications =
-      from(n in Operately.Notifications.Notification,
-        join: a in assoc(n, :activity),
-        where: a.action in ^actions,
-        where: a.content["comment_id"] in ^comment_ids,
-        where: n.person_id == ^person.id,
-        where: not n.read,
-        preload: [activity: a],
-        select: n
-      )
-      |> Repo.all()
+    notifications = UnreadNotificationsLoader.for_comments(comment_ids, person, actions)
 
     Enum.map(comments, fn comment ->
-      case Enum.find(notifications, &(&1.activity.content["comment_id"] == comment.id)) do
+      case Map.get(notifications, comment.id) do
         nil -> comment
         notification -> Map.put(comment, :notification, notification)
       end
     end)
   end
 
-  defp load_comment_thread(id, person) do
-    from(c in Comment,
-      join: t in CommentThread,
-      on: c.entity_id == t.id,
-      join: a in Activity,
-      on: a.comment_thread_id == t.id,
-      as: :activity,
-      # A thread can be referenced by multiple activities.
-      distinct: true,
-      where: c.entity_id == ^id and c.entity_type == :comment_thread
-    )
-    |> preload_resources()
-    |> filter_by_view_access(person.id, named_binding: :activity)
-    |> Repo.all()
-    |> load_notifications(person, action: "comment_added")
-  end
 end

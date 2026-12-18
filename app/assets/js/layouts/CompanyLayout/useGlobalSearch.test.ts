@@ -72,7 +72,15 @@ const apiResult = {
       avatarUrl: null,
     },
   ],
-  discussions: [{ id: "discussion-1", title: "Discussion", context: "Discussion Space" }],
+  discussions: [
+    {
+      __typename: "quick_search_discussion",
+      id: "discussion-1",
+      title: "Discussion",
+      context: "Discussion Space",
+      projectId: null,
+    },
+  ],
   folders: [{ id: "folder-1", name: "Folder", context: "Resource Hub" }],
   documents: [{ id: "document-1", name: "Document", context: "Resource Hub" }],
   files: [{ id: "file-1", name: "File", context: "Resource Hub" }],
@@ -80,6 +88,26 @@ const apiResult = {
 } as CompaniesQuickSearchResult;
 
 describe("global quick-search adapter", () => {
+  test.each([
+    [{ projectId: "project-1" }, "project-discussions"],
+    [{ goalId: "goal-1" }, "goal-discussions"],
+  ] as const)("opens the discussion on its owner's page", (owner, route) => {
+    const result = mapQuickSearchResult(paths, {
+      ...apiResult,
+      discussions: [
+        {
+          __typename: "quick_search_discussion",
+          id: "discussion-1",
+          title: "Discussion",
+          context: "Project",
+          ...owner,
+        },
+      ],
+    });
+
+    expect(result.discussions?.[0]?.link).toBe(`/company-1/${route}/discussion-1`);
+  });
+
   test("maps all eleven result groups to canonical links", () => {
     expect(mapQuickSearchResult(paths, apiResult)).toEqual({
       spaces: [{ id: "space-1", name: "Space", link: "/company-1/spaces/space-1" }],

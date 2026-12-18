@@ -5,6 +5,7 @@ defmodule Operately.Operations.ResourceHubFileCreating do
   alias Operately.Billing
   alias Operately.Blobs
   alias Operately.Companies
+  alias Operately.ResourceHubs
   alias Operately.ResourceHubs.Parent
   alias Operately.ResourceHubs.{File, Node}
   alias Operately.Notifications.{SubscriptionList, Subscription}
@@ -13,7 +14,10 @@ defmodule Operately.Operations.ResourceHubFileCreating do
   def run(author, hub, attrs) do
     company = Companies.get_company!(author.company_id)
     previous_storage_usage = Billing.company_storage_bytes(company)
-    multi = Multi.new() |> validate_blobs(author, attrs.files)
+    multi =
+      Multi.new()
+      |> ResourceHubs.lock_creation_destination(hub.id, attrs[:folder_id])
+      |> validate_blobs(author, attrs.files)
 
     attrs.files
     |> Enum.with_index()
@@ -36,13 +40,13 @@ defmodule Operately.Operations.ResourceHubFileCreating do
   end
 
   defp validate_blobs(multi, author, files) do
-    blob_ids = Enum.flat_map(files, fn file -> [file.blob_id, file[:preview_blob_id]] end) |> Enum.reject(&is_nil/1)
-
-    Multi.run(multi, :blobs, fn _, _ -> Blobs.lock_for_attachment(author, blob_ids) end)
+    Multi.run(multi, :blobs, fn _, _ -> Blobs.claim_files(author, files, [:pending, :uploaded]) end)
   end
 
   defp extract_result({:error, :blobs, :not_found, _}), do: {:error, :not_found}
-  defp extract_result(result), do: Repo.extract_result(result, :result)
+  defp extract_result({:error, _step, :invalid_upload, _}), do: {:error, :invalid_upload}
+  defp extract_result({:error, _step, {:storage_error, _} = error, _}), do: {:error, error}
+  defp extract_result(result), do: ResourceHubs.extract_created_resource(result, :result)
 
   defp insert_subscriptions_list(multi, index, attrs) do
     multi
@@ -91,6 +95,7 @@ defmodule Operately.Operations.ResourceHubFileCreating do
         description: file.description,
         subscription_list_id: changes[subscriptions_list_name(index)].id,
       })
+      |> Operately.Blobs.Attachments.track(author)
     end)
   end
 
@@ -108,11 +113,11 @@ defmodule Operately.Operations.ResourceHubFileCreating do
   defp update_blobs(multi, file, index) do
     multi
     |> Multi.run(blob_name(index), fn _, changes ->
-      Blobs.update_blob(Map.fetch!(changes.blobs, Ecto.UUID.cast!(file.blob_id)), %{status: :uploaded})
+      Blobs.finalize_upload(Map.fetch!(changes.blobs, Ecto.UUID.cast!(file.blob_id)))
     end)
     |> Multi.run(blob_preview_name(index), fn _, changes ->
       if file[:preview_blob_id] do
-        Blobs.update_blob(Map.fetch!(changes.blobs, Ecto.UUID.cast!(file.preview_blob_id)), %{status: :uploaded})
+        Blobs.finalize_upload(Map.fetch!(changes.blobs, Ecto.UUID.cast!(file.preview_blob_id)))
       else
         {:ok, nil}
       end

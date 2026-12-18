@@ -12,29 +12,6 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
   alias Operately.Access.Binding
   alias Operately.Billing
 
-  test "web and external responses include accessible titles in rich text", ctx do
-    ctx =
-      ctx
-      |> Factory.setup()
-      |> Factory.add_space(:space)
-      |> Factory.add_project(:project, :space)
-      |> Factory.add_api_token(:token, :creator)
-      |> Factory.log_in_person(:creator)
-
-    source = Operately.Support.RichText.resource_link(Paths.project_path(ctx.company, ctx.project))
-    ctx.project |> Ecto.Changeset.change(description: source) |> Repo.update!()
-
-    assert {200, %{project: web}} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(ctx.project)})
-    assert {200, %{project: external}} = external_query(Phoenix.ConnTest.build_conn(), ctx.token, "projects/get", %{id: Paths.project_id(ctx.project)})
-    assert web.description == external.description
-
-    doc = Jason.decode!(web.description)
-
-    assert get_in(doc, ["content", Access.at(0), "content", Access.at(0), "text"]) == ctx.project.name
-    assert Operately.RichContent.LinkEnrichment.restore_source(doc) == source
-    assert Repo.reload!(ctx.project).description == source
-  end
-
   describe "security" do
     test "it requires authentication", ctx do
       assert {401, _} = query(ctx.conn, [:projects, :get], %{})
@@ -170,11 +147,12 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       assert res.project.space == Serializer.serialize(ctx.space, level: :essential)
     end
 
-    test "goal is not loaded when requester cannot access it", ctx do
+    test "project details retain the goal ID but hide restricted goal details and Markdown names", ctx do
       project = create_project(ctx, group_id: ctx.space.id, company_access_level: Binding.view_access())
       goal_champion = person_fixture_with_account(%{company_id: ctx.company.id})
 
       goal = goal_fixture(goal_champion, %{
+        name: "Restricted parent goal",
         space_id: ctx.space.id,
         champion_id: goal_champion.id,
         reviewer_id: goal_champion.id,
@@ -183,22 +161,20 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       })
 
       {:ok, project} = Operately.Projects.update_project(project, %{goal_id: goal.id})
+      id = Paths.project_id(project)
 
-      assert {200, res} = query(ctx.conn, [:projects, :get], %{
-        id: Paths.project_id(project),
-        include_goal: true,
-      })
+      assert {200, res} = query(ctx.conn, [:projects, :get], %{id: id, include_markdown: true})
+      refute res.markdown =~ goal.name
 
+      inputs = %{id: id, include_goal: true}
+      assert {200, res} = query(ctx.conn, [:projects, :get], inputs)
       assert res.project.goal == nil
+      assert res.project.goal_id == Paths.goal_id(goal.id)
 
       account = Repo.preload(goal_champion, :account).account
       conn = log_in_account(ctx.conn, account)
 
-      assert {200, res} = query(conn, [:projects, :get], %{
-        id: Paths.project_id(project),
-        include_goal: true,
-      })
-
+      assert {200, res} = query(conn, [:projects, :get], inputs)
       assert res.project.goal == Serializer.serialize(goal, level: :essential)
     end
   end
@@ -249,13 +225,14 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
     test "include_resource_hub", ctx do
       project = create_project(ctx)
       hub = project |> Repo.preload(resource_hub: :project) |> Map.fetch!(:resource_hub)
+      inputs = %{id: Paths.project_id(project), include_resource_hub: true}
 
-      assert {200, res} =
-               query(ctx.conn, [:projects, :get], %{
-                 id: Paths.project_id(project),
-                 include_resource_hub: true
-               })
+      assert {200, res} = query(ctx.conn, [:projects, :get], inputs)
+      assert res.project.resource_hub == Serializer.serialize(hub)
 
+      assert {200, res} = query(ctx.conn, [:projects, :get], Map.merge(inputs, %{include_space: true, include_privacy: true}))
+      assert res.project.space
+      assert res.project.privacy
       assert res.project.resource_hub == Serializer.serialize(hub)
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(project)})
@@ -303,6 +280,8 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(project), include_markdown: true})
 
+      assert res.project.goal == nil
+      assert res.project.goal_id == Paths.goal_id(goal.id)
       assert res.markdown =~ "Space: #{space.name}"
       assert res.markdown =~ "Parent Goal: #{goal.name}"
       assert res.markdown =~ "## Contributors"
@@ -387,11 +366,11 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       assert res.project.reviewer == Serializer.serialize(person, level: :essential)
     end
 
-    test "includes historically archived projects", ctx do
-      project = create_project(ctx) |> Repo.soft_delete!()
+    test "returns not found for deleted projects", ctx do
+      project = create_project(ctx)
+      assert {:ok, _} = Operately.Projects.delete_project(project)
 
-      assert {200, res} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(project)})
-      assert res.project.is_archived == true
+      assert {404, _} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(project)})
     end
 
     test "include_permissions", ctx do
@@ -526,8 +505,7 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       assert Enum.find(res.project.milestones, &(&1.id == Paths.milestone_id(ctx.milestone1)))
       assert Enum.find(res.project.milestones, &(&1.id == Paths.milestone_id(ctx.milestone2)))
 
-      # doesn't include archived milestones
-      {:ok, _} = Repo.soft_delete(ctx.milestone1)
+      Repo.delete!(ctx.milestone1)
 
       assert {200, res} = query(ctx.conn, [:projects, :get], %{
         id: Paths.project_id(ctx.project),
@@ -563,6 +541,49 @@ defmodule OperatelyWeb.Api.Projects.GetTest do
       assert milestone1.comments_count == 3
       assert milestone2.comments_count == 0
     end
+  end
+
+  test "web and external responses include accessible titles in rich text", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_project(:project, :space)
+      |> Factory.add_api_token(:token, :creator)
+      |> Factory.log_in_person(:creator)
+
+    source = Operately.Support.RichText.resource_link(Paths.project_path(ctx.company, ctx.project))
+    ctx.project |> Ecto.Changeset.change(description: source) |> Repo.update!()
+
+    assert {200, %{project: web}} = query(ctx.conn, [:projects, :get], %{id: Paths.project_id(ctx.project)})
+    assert {200, %{project: external}} = external_query(Phoenix.ConnTest.build_conn(), ctx.token, "projects/get", %{id: Paths.project_id(ctx.project)})
+    assert web.description == external.description
+
+    doc = Jason.decode!(web.description)
+
+    assert get_in(doc, ["content", Access.at(0), "content", Access.at(0), "text"]) == ctx.project.name
+    assert Operately.RichContent.LinkEnrichment.restore_source(doc) == source
+    assert Repo.reload!(ctx.project).description == source
+  end
+
+  test "Markdown includes project discussion content only for readers with project access", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:reader, :space)
+      |> Factory.add_project(:project, :space, company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+      |> Factory.add_project_discussion(:discussion, :project, message: "Private discussion body")
+      |> Factory.log_in_person(:reader)
+
+    inputs = %{id: Paths.project_id(ctx.project), include_markdown: true}
+    assert {404, _} = query(ctx.conn, [:projects, :get], inputs)
+
+    context = Operately.Access.get_context!(project_id: ctx.project.id)
+    assert {:ok, _} = Operately.Access.bind(context, person_id: ctx.reader.id, level: Binding.view_access())
+
+    assert {200, %{markdown: markdown}} = query(ctx.conn, [:projects, :get], inputs)
+    assert markdown =~ "Private discussion body"
   end
 
   #

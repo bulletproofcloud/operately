@@ -4,7 +4,10 @@ defmodule Operately.DemoTest do
 
   import Operately.PeopleFixtures
 
-  alias Operately.Activities.NotificationDispatcher
+  alias Operately.Activities.{Activity, NotificationDispatcher}
+  alias Operately.ContextualDates.ContextualDate
+  alias Operately.Kpis
+  alias Operately.Messages.Message
   alias Operately.ResourceHubs.DocumentVersion
   alias Operately.Repo
 
@@ -15,6 +18,40 @@ defmodule Operately.DemoTest do
     assert %Operately.Companies.Company{} = company
     assert company.name == "Acme Inc."
     assert length(Operately.People.list_people(company.id)) == 17
+  end
+
+  test "seeds KPI history only in Marketing, Finance, and Product" do
+    %{account: account} = Operately.Support.Factory.add_account(%{}, :account)
+    today = Date.utc_today()
+
+    assert {:ok, company} = Operately.Demo.run(account, "Acme Inc.", "CEO")
+
+    kpis_by_space =
+      company.id
+      |> Operately.Groups.list_groups_for_company()
+      |> Enum.map(fn space -> {space.name, Kpis.list_kpis_with_recent_entries(space.id)} end)
+      |> Enum.reject(fn {_space, kpis} -> kpis == [] end)
+      |> Map.new()
+
+    assert Enum.sort(Map.keys(kpis_by_space)) == ["Finance", "Marketing", "Product"]
+
+    week_start = Date.beginning_of_week(today)
+    month_start = Date.beginning_of_month(today)
+
+    expected_periods = %{
+      weekly: Enum.map(-6..-1, &Date.add(week_start, &1 * 7)),
+      monthly: Enum.map(-6..-1, &Date.shift(month_start, month: &1))
+    }
+
+    for {_space, kpis} <- kpis_by_space do
+      assert length(kpis) in 3..4
+
+      for kpi <- kpis do
+        assert Enum.map(kpi.entries, & &1.period) == Map.fetch!(expected_periods, kpi.cadence)
+        assert length(Enum.uniq_by(kpi.entries, & &1.value)) > 1
+        assert kpi.champion
+      end
+    end
   end
 
   test "creates 1 to 2 project templates for each space" do
@@ -59,7 +96,7 @@ defmodule Operately.DemoTest do
     assert described_count > div(length(people), 2)
   end
 
-  test "all demo goals have descriptions" do
+  test "all demo goals have descriptions and one or two discussions" do
     account = account_fixture(%{full_name: "Peter Parker", email: "peter.parker@localhost"})
 
     assert {:ok, company} = Operately.Demo.run(account, "Acme Inc.", "CEO")
@@ -68,14 +105,12 @@ defmodule Operately.DemoTest do
 
     assert length(goals) > 0
 
-    assert Enum.all?(goals, fn goal ->
-             description =
-               goal.description
-               |> Operately.MD.RichText.render()
-               |> String.trim()
+    for goal <- goals do
+      assert String.trim(Operately.MD.RichText.render(goal.description)) != ""
 
-             description != ""
-           end)
+      count = Repo.aggregate(Message.for_goal(goal.id), :count)
+      assert count in 1..2, "#{goal.name} has #{count} discussions"
+    end
   end
 
   test "project template creation" do
@@ -129,9 +164,10 @@ defmodule Operately.DemoTest do
 
   test "milestone creation" do
     account = account_fixture(%{full_name: "Peter Parker", email: "peter.parker@localhost"})
+    today = Date.utc_today()
 
     data = %{
-      people: [],
+      people: [%{key: :champion, name: "Avery Jones", title: "Project Lead", avatar: nil}],
       spaces: [],
       goals: [],
       projects: [
@@ -139,24 +175,46 @@ defmodule Operately.DemoTest do
           key: :alpha,
           name: "Alpha",
           space: :company_space,
-          champion: :owner,
+          champion: :champion,
           contributors: [],
           check_in: nil,
+          start_offset_days: -6,
+          due_in_days: 14,
           milestones: [
             %{title: "M1", status: :done},
-            %{title: "M2", status: :pending}
+            %{title: "M2", status: :pending, tasks: [%{name: "Prepare release notes"}]}
           ]
         }
       ]
     }
 
     assert {:ok, company} = Operately.Demo.run(account, "Acme Inc.", "CEO", data)
-    assert {:ok, project} = Operately.Projects.Project.get(:system, company_id: company.id, name: "Alpha")
-    assert {:ok, m1} = Operately.Projects.Milestone.get(:system, project_id: project.id, title: "M1")
-    assert {:ok, m2} = Operately.Projects.Milestone.get(:system, project_id: project.id, title: "M2")
+    assert {:ok, project} = Operately.Projects.Project.get(:system, company_id: company.id, name: "Alpha", opts: [preload: :champion])
+    assert {:ok, m1} = Operately.Projects.Milestone.get(:system, project_id: project.id, title: "M1", opts: [preload: :subscription_list])
+    assert {:ok, m2} = Operately.Projects.Milestone.get(:system, project_id: project.id, title: "M2", opts: [preload: :subscription_list])
+
+    assert project.timeframe.contextual_start_date == ContextualDate.create_day_date(Date.add(today, -6))
+    assert project.timeframe.contextual_end_date == ContextualDate.create_day_date(Date.add(today, 14))
+
+    for {milestone, due_in_days} <- [{m1, 4}, {m2, 14}] do
+      assert milestone.timeframe.contextual_start_date == ContextualDate.create_day_date(today)
+      assert milestone.timeframe.contextual_end_date == ContextualDate.create_day_date(Date.add(today, due_in_days))
+      assert milestone.creator_id == project.champion.id
+      assert milestone.description == Operately.Demo.RichText.from_string("")
+      assert milestone.subscription_list_id == milestone.subscription_list.id
+      assert milestone.subscription_list.parent_id == milestone.id
+      assert milestone.subscription_list.parent_type == :project_milestone
+    end
 
     assert m1.status == :done
+    assert NaiveDateTime.to_date(m1.completed_at) == today
     assert m2.status == :pending
+    assert is_nil(m2.completed_at)
+
+    task = Repo.get_by!(Operately.Tasks.Task, project_id: project.id, name: "Prepare release notes")
+    assert task.milestone_id == m2.id
+
+    refute Repo.exists?(from a in Activity, where: a.action == "project_timeline_edited" and a.content["project_id"] == ^project.id)
   end
 
   test "project check-in history" do

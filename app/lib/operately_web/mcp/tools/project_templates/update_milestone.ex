@@ -29,7 +29,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.UpdateMilestone do
             "template_id" => JsonSchema.string("The project template identifier."),
             "milestone_id" => JsonSchema.string("The template milestone identifier."),
             "title" => JsonSchema.string("A replacement title."),
-            "description" => JsonSchema.nullable(JsonSchema.string("Markdown description; null clears it.")),
+            "description" => JsonSchema.nullable(JsonSchema.markdown("Markdown description; null clears it.")),
             "due_offset_days" => JsonSchema.nullable(JsonSchema.integer("Days after project start; null clears it.", minimum: 0))
           },
           required: ["template_id", "milestone_id"]
@@ -43,7 +43,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.UpdateMilestone do
     with {:ok, template_id} <- Helpers.decode_id(arguments["template_id"]),
          {:ok, milestone_id} <- Helpers.decode_id(arguments["milestone_id"]),
          {:ok, inputs} <- Helpers.put_present(%{template_id: template_id, milestone_id: milestone_id}, arguments, "title", :title),
-         {:ok, inputs} <- Helpers.put_present(inputs, arguments, "description", :description, &Helpers.markdown_to_rich_text_nullable/1),
+         {:ok, inputs} <- Helpers.put_present(inputs, arguments, "description", :description, &Helpers.markdown_to_rich_text_nullable(conn, &1)),
          {:ok, inputs} <- Helpers.put_present(inputs, arguments, "due_offset_days", :due_offset_days) do
       MilestoneUpdate.call(conn, inputs)
     end

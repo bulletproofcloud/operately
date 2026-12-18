@@ -30,7 +30,7 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.UpdateCheckIn do
           %{
             "check_in_id" => JsonSchema.string("The check in id."),
             "status" => JsonSchema.string("Check-in status, subject to the latest-check-in and three-day edit window. Omit to preserve.", enum: ["on_track", "caution", "off_track"]),
-            "content" => JsonSchema.string("Check-in content in Markdown."),
+            "content" => JsonSchema.markdown("Check-in content in Markdown."),
             "state" => JsonSchema.string("Use draft to cancel a schedule or published to publish.", enum: ["draft", "published"]),
             "scheduled_at" => JsonSchema.string("Publication instant with an explicit timezone offset. Omit to preserve.", format: "date-time")
           }
@@ -44,7 +44,7 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.UpdateCheckIn do
   @impl true
   def call(conn, arguments) do
     with {:ok, id} <- Helpers.decode_id(arguments["check_in_id"]),
-         {:ok, content} <- Helpers.markdown_to_rich_text(arguments["content"]),
+         {:ok, content} <- Helpers.markdown_to_rich_text(conn, arguments["content"]),
          {:ok, status} <- Helpers.decode_optional_enum(arguments["status"], ["on_track", "caution", "off_track"]),
          {:ok, progress} <- CheckInInputs.decode(arguments),
          {:ok, publishing} <- Helpers.decode_update_publishing_inputs(arguments),

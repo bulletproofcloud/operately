@@ -1,7 +1,9 @@
 defmodule OperatelyWeb.Api.Documents.UpdateTest do
   use OperatelyWeb.TurboCase
+  use Operately.Support.Notifications
 
   alias Operately.ResourceHubs.Document
+  alias Operately.Notifications.{Subscription, SubscriptionList}
   alias Operately.Access.Binding
   alias Operately.Support.RichText
 
@@ -155,6 +157,130 @@ defmodule OperatelyWeb.Api.Documents.UpdateTest do
     end
   end
 
+  describe "subscriptions" do
+    setup ctx do
+      ctx
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:subscriber, :space)
+      |> Factory.add_space_member(:unsubscribed, :space)
+      |> Factory.log_in_person(:creator)
+      |> Factory.add_resource_hub(:hub, :space, :creator)
+    end
+
+    test "an edit without subscription inputs preserves selected and canceled subscriptions", ctx do
+      document = create_document(ctx, false)
+      list = subscription_list!(document.id)
+      canceled = Enum.find(list.subscriptions, &(&1.person_id == ctx.unsubscribed.id))
+      {:ok, _} = canceled |> Subscription.changeset(%{canceled: true}) |> Repo.update()
+
+      assert {200, _} =
+               mutation(ctx.conn, [:documents, :update], %{
+                 document_id: Paths.document_id(document),
+                 name: "Edited name",
+                 content: RichText.rich_text("Edited content", :as_string)
+               })
+
+      assert Repo.reload!(document).current_version == 2
+      assert_subscription_state(document.id, false, %{ctx.creator.id => false, ctx.subscriber.id => false, ctx.unsubscribed.id => true})
+    end
+
+    test "null subscription inputs preserve send-to-everyone and subscribers", ctx do
+      document = create_document(ctx, true)
+
+      assert {200, _} =
+               mutation(ctx.conn, [:documents, :update], %{
+                 document_id: Paths.document_id(document),
+                 name: "Edited name",
+                 content: RichText.rich_text("Edited content", :as_string),
+                 send_notifications_to_everyone: nil,
+                 subscriber_ids: nil
+               })
+
+      assert_subscription_state(document.id, true, %{ctx.creator.id => false, ctx.subscriber.id => false, ctx.unsubscribed.id => false})
+    end
+
+    test "an explicit empty list with notifications disabled clears subscribers", ctx do
+      document = create_document(ctx, true)
+
+      assert {200, _} =
+               mutation(ctx.conn, [:documents, :update], %{
+                 document_id: Paths.document_id(document),
+                 name: "Edited name",
+                 content: RichText.rich_text("Edited content", :as_string),
+                 send_notifications_to_everyone: false,
+                 subscriber_ids: []
+               })
+
+      assert_subscription_state(document.id, false, %{ctx.creator.id => true, ctx.subscriber.id => true, ctx.unsubscribed.id => true})
+    end
+  end
+
+  describe "edit notifications" do
+    setup ctx do
+      ctx
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:subscriber, :space)
+      |> Factory.add_space_member(:mentioned, :space)
+      |> Factory.log_in_person(:creator)
+    end
+
+    test "defaults to all subscribers, including someone mentioned in the edit", ctx do
+      ctx = Factory.add_resource_hub(ctx, :hub, :space, :creator)
+      document = create_document(ctx, false, [ctx.subscriber])
+
+      assert edit_recipients(ctx, document, %{content: RichText.rich_text(mentioned_people: [ctx.mentioned])}) ==
+               MapSet.new([ctx.subscriber.id, ctx.mentioned.id])
+    end
+
+    test "notifies only selected project document subscribers", ctx do
+      ctx =
+        ctx
+        |> Factory.add_project(:project, :space, company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+        |> Factory.add_project_contributor(:selected, :project, :as_person)
+        |> Factory.add_project_contributor(:other, :project, :as_person)
+        |> Factory.add_resource_hub(:hub, :project, :creator)
+
+      document = create_document(ctx, false, [ctx.selected, ctx.other, ctx.mentioned])
+      ids = Enum.map([ctx.selected, ctx.mentioned, ctx.creator], &Paths.person_id/1)
+
+      assert edit_recipients(ctx, document, %{edit_notification_recipient_ids: ids}) == MapSet.new([ctx.selected.id])
+      assert_subscription_state(document.id, false, %{ctx.creator.id => false, ctx.selected.id => false, ctx.other.id => false, ctx.mentioned.id => false})
+    end
+
+    test "the default project audience excludes contributors without access", ctx do
+      ctx =
+        ctx
+        |> Factory.add_project(:project, :space, company_access_level: Binding.no_access(), space_access_level: Binding.no_access())
+        |> Factory.add_project_contributor(:allowed, :project, :as_person)
+        |> Factory.add_project_contributor(:restricted, :project, permissions: :no_access)
+        |> Factory.preload(:restricted, :person)
+        |> Factory.add_resource_hub(:hub, :project, :creator)
+
+      document = create_document(ctx, true, [])
+
+      assert {200, %{document: loaded}} =
+               query(ctx.conn, [:documents, :get], %{id: Paths.document_id(document), include_edit_subscribers: true})
+
+      assert Paths.person_id(ctx.allowed) in Enum.map(loaded.edit_subscribers, & &1.person.id)
+      refute Paths.person_id(ctx.restricted.person) in Enum.map(loaded.edit_subscribers, & &1.person.id)
+      assert edit_recipients(ctx, document, %{}) == MapSet.new([ctx.allowed.id])
+    end
+
+    test "a silent goal document edit still subscribes people mentioned in it", ctx do
+      ctx =
+        ctx
+        |> Factory.add_goal(:goal, :space, champion: :mentioned)
+        |> Factory.add_resource_hub(:hub, :goal, :creator)
+
+      document = create_document(ctx, false, [ctx.subscriber])
+      content = RichText.rich_text(mentioned_people: [ctx.mentioned])
+
+      assert edit_recipients(ctx, document, %{edit_notification_recipient_ids: [], content: content}) == MapSet.new()
+      assert_subscription_state(document.id, false, %{ctx.creator.id => false, ctx.subscriber.id => false, ctx.mentioned.id => false})
+      assert %{type: :mentioned} = Repo.get_by!(Subscription, subscription_list_id: document.subscription_list_id, person_id: ctx.mentioned.id)
+    end
+  end
+
   test "mutation responses enrich titles while storing source content", ctx do
     ctx =
       ctx
@@ -185,6 +311,49 @@ defmodule OperatelyWeb.Api.Documents.UpdateTest do
   #
   # Helpers
   #
+
+  defp edit_recipients(ctx, document, attrs) do
+    inputs =
+      Map.merge(%{
+        document_id: Paths.document_id(document),
+        name: "Edited name",
+        content: RichText.rich_text("Edited content", :as_string)
+      }, attrs)
+
+    assert {200, _} = mutation(ctx.conn, [:documents, :update], inputs)
+
+    activity = Repo.get_by!(Operately.Activities.Activity, action: "resource_hub_document_edited")
+    MapSet.new(fetch_notifications(activity.id), & &1.person_id)
+  end
+
+  defp create_document(ctx, send_to_everyone) do
+    create_document(ctx, send_to_everyone, [ctx.subscriber, ctx.unsubscribed])
+  end
+
+  defp create_document(ctx, send_to_everyone, subscribers) do
+    assert {200, response} =
+             mutation(ctx.conn, [:documents, :create], %{
+               resource_hub_id: Paths.resource_hub_id(ctx.hub),
+               name: "Document",
+               content: RichText.rich_text("Content", :as_string),
+               send_notifications_to_everyone: send_to_everyone,
+               subscriber_ids: Enum.map(subscribers, &Paths.person_id/1)
+             })
+
+    {:ok, id} = OperatelyWeb.Api.Helpers.decode_id(response.document.id)
+    Repo.get!(Document, id)
+  end
+
+  defp subscription_list!(document_id) do
+    {:ok, list} = SubscriptionList.get(:system, parent_id: document_id, opts: [preload: :subscriptions])
+    list
+  end
+
+  defp assert_subscription_state(document_id, send_to_everyone, canceled_by_person) do
+    list = subscription_list!(document_id)
+    assert list.send_to_everyone == send_to_everyone
+    assert Map.new(list.subscriptions, &{&1.person_id, &1.canceled}) == canceled_by_person
+  end
 
   defp create_space(ctx, company_members_level, space_members_level) do
     space = group_fixture(ctx.creator, %{company_id: ctx.company.id, company_permissions: Binding.from_atom(company_members_level)})

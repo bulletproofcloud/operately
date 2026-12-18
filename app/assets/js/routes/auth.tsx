@@ -2,6 +2,7 @@ import { internalReturnPath } from "./paths";
 import { disablePreloading } from "./preloading/preloadSession";
 import { beginLogoutTransition } from "./logoutTransition";
 import { queryClient } from "@/api/queryClient";
+import { navigateTo } from "@/utils/navigateTo";
 
 import { resetAnalytics } from "@/analytics/session";
 import { teardownApplication } from "@/applicationTeardown";
@@ -34,7 +35,7 @@ export async function logOutAndRedirect() {
   if (!response) return;
 
   const body = await response.json().catch(() => null);
-  window.location.href = typeof body?.redirect_url === "string" ? body.redirect_url : "/";
+  navigateTo(typeof body?.redirect_url === "string" ? body.redirect_url : "/");
 }
 
 interface LogInOptions {

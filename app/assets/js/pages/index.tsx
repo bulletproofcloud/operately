@@ -25,8 +25,8 @@ import CompanyBillingPlanSelectionPage from "./CompanyBillingPlanSelectionPage";
 import CompanyExportPage from "./CompanyExportPage";
 import CompanyImportPage from "./CompanyImportPage";
 import CompanyPermissionsPage from "./CompanyPermissionsPage";
+import CompanyPoliciesPage from "./CompanyPoliciesPage";
 import CompanyRenamePage from "./CompanyRenamePage";
-import CompanyWorkMapPage from "./CompanyWorkMapPage";
 import CuratedTemplateEntryPage from "./CuratedTemplateEntryPage";
 import CuratedTemplateUsePage from "./CuratedTemplateUsePage";
 import DiscussionDraftsPage from "./DiscussionDraftsPage";
@@ -44,6 +44,7 @@ import GoalCheckInPage from "./GoalCheckInPage";
 import GoalClosingPage from "./GoalClosingPage";
 import GoalDiscussionEditPage from "./GoalDiscussionEditPage";
 import GoalDiscussionNewPage from "./GoalDiscussionNewPage";
+import GoalDiscussionPage from "./GoalDiscussionPage";
 import GoalEditAccessLevelsPage from "./GoalEditAccessLevelsPage";
 import GoalPage from "./GoalPage";
 import GoalReopenPage from "./GoalReopenPage";
@@ -120,11 +121,12 @@ import SpaceDiscussionsPage from "./SpaceDiscussionsPage";
 import SpaceEditGeneralAccessPage from "./SpaceEditGeneralAccessPage";
 import SpaceEditPage from "./SpaceEditPage";
 import SpaceKanbanPage from "./SpaceKanbanPage";
+import CompanyKpisPage from "./CompanyKpisPage";
 import SpaceKpisPage from "./SpaceKpisPage";
 import SpacePage from "./SpacePage";
 import SpaceToolsConfigurationPage from "./SpaceToolsConfigurationPage";
-import SpaceWorkMapPage from "./SpaceWorkMapPage";
 import TaskPage from "./TaskPage";
+import WorkMapV2Page from "./WorkMapV2Page";
 
 //
 // We are explocily exporting the pages here to avoid false positives
@@ -153,8 +155,8 @@ export default {
   CompanyExportPage,
   CompanyImportPage,
   CompanyPermissionsPage,
+  CompanyPoliciesPage,
   CompanyRenamePage,
-  CompanyWorkMapPage,
   CuratedTemplateEntryPage,
   CuratedTemplateUsePage,
   DiscussionDraftsPage,
@@ -172,6 +174,7 @@ export default {
   GoalClosingPage,
   GoalDiscussionEditPage,
   GoalDiscussionNewPage,
+  GoalDiscussionPage,
   GoalEditAccessLevelsPage,
   GoalPage,
   GoalReopenPage,
@@ -248,9 +251,10 @@ export default {
   SpaceEditGeneralAccessPage,
   SpaceEditPage,
   SpaceKanbanPage,
+  CompanyKpisPage,
   SpaceKpisPage,
   SpacePage,
   SpaceToolsConfigurationPage,
-  SpaceWorkMapPage,
   TaskPage,
+  WorkMapV2Page,
 };

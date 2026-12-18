@@ -1,18 +1,15 @@
 import { useTranslation } from "react-i18next";
-import { useEmbedding, useEmbeddedOverlay } from "../../Embedding";
 import React from "react";
-import { createPortal } from "react-dom";
 
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import classnames from "classnames";
 
 import { UnstyledButton } from "../../Button/UnstalyedButton";
-import { IconFileFilled, IconFileZip, IconPdf, IconTrash, IconX } from "../../icons";
+import { IconFileFilled, IconFileZip, IconPdf, IconTrash } from "../../icons";
+import { ImagePreviewModal } from "../../ImagePreviewModal";
 import { DivLink } from "../../Link";
 import classNames from "../../utils/classnames";
-
-let imagePreviewScrollLockCount = 0;
-let imagePreviewPreviousBodyOverflow: string | null = null;
+import { useBlobMedia } from "./useBlobMedia";
 
 //
 // This is view component for the blob node for the TipTap editor.
@@ -34,6 +31,8 @@ interface BlobNode {
     title?: string | null;
     filetype?: string | null;
     filesize?: number | null;
+    width?: number | null;
+    height?: number | null;
     status?: string;
     progress?: number;
     id?: string | null;
@@ -68,17 +67,22 @@ export function BlobView({
   extension?: { options?: { thumbnail?: boolean } };
 }) {
   const thumbnail = Boolean(extension?.options?.thumbnail);
+  const src = blobSrcUrl(node.attrs.src);
 
   if (thumbnail) {
-    return <ThumbnailView node={node} />;
+    return <ThumbnailView key={src} node={node} />;
   }
 
   if (isImageFiletype(node.attrs.filetype)) {
-    return <ImageView node={node} deleteNode={deleteNode} updateAttributes={updateAttributes} view={editor.view} />;
+    return (
+      <ImageView key={src} node={node} deleteNode={deleteNode} updateAttributes={updateAttributes} view={editor.view} />
+    );
   }
 
   if (isVideoFiletype(node.attrs.filetype)) {
-    return <VideoView node={node} deleteNode={deleteNode} view={editor.view} updateAttributes={updateAttributes} />;
+    return (
+      <VideoView key={src} node={node} deleteNode={deleteNode} view={editor.view} updateAttributes={updateAttributes} />
+    );
   }
 
   return <FileView node={node} deleteNode={deleteNode} view={editor.view} />;
@@ -100,6 +104,7 @@ function ImageThumbnail({ node }: { node: BlobNode }) {
   const { t } = useTranslation();
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const src = blobSrcUrl(node.attrs.src);
+  const media = useBlobMedia<HTMLImageElement>(src, node.attrs, true);
   const label = node.attrs.alt || node.attrs.title;
 
   return (
@@ -111,7 +116,7 @@ function ImageThumbnail({ node }: { node: BlobNode }) {
         ariaLabel={label ? t("Open {{name}} preview", { name: label }) : t("Open image preview")}
       >
         <img
-          src={src}
+          {...media}
           alt={node.attrs.alt || ""}
           title={node.attrs.title || undefined}
           className="max-h-20 max-w-32 rounded-md object-cover"
@@ -130,9 +135,10 @@ function ImageThumbnail({ node }: { node: BlobNode }) {
 }
 
 function VideoThumbnail({ node }: { node: BlobNode }) {
+  const media = useBlobMedia<HTMLVideoElement>(blobSrcUrl(node.attrs.src), node.attrs, true);
   return (
     <NodeViewWrapper className="blob-container blob-thumbnail relative">
-      <video src={blobSrcUrl(node.attrs.src)} controls className="max-h-20 max-w-32 rounded-md" />
+      <video {...media} controls className="max-h-20 max-w-32 rounded-md" />
     </NodeViewWrapper>
   );
 }
@@ -154,6 +160,7 @@ function FileThumbnail({ node }: { node: BlobNode }) {
 }
 
 function VideoView({ node, deleteNode, view, updateAttributes }) {
+  const media = useBlobMedia<HTMLVideoElement>(blobSrcUrl(node.attrs.src), node.attrs);
   const disableEnter = (e: React.KeyboardEvent<HTMLSpanElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -170,7 +177,7 @@ function VideoView({ node, deleteNode, view, updateAttributes }) {
 
   return (
     <NodeViewWrapper className="blob-container relative group flex-col justify-center">
-      <video src={node.attrs.src} controls data-drag-handle width="640" height="480" className="mb-2"></video>
+      <video {...media} controls data-drag-handle width="640" height="480" className="mb-2" />
 
       <NodeViewContent
         className="title outline-none flex items-center justify-center gap-1 font-medium w-full"
@@ -198,26 +205,30 @@ function VideoView({ node, deleteNode, view, updateAttributes }) {
 }
 
 function ImageView({ node, deleteNode, updateAttributes, view }) {
+  const media = useBlobMedia<HTMLImageElement>(blobSrcUrl(node.attrs.src), node.attrs);
   const { t } = useTranslation();
   const [isModalOpen, setIsModalOpen] = React.useState(false);
+  const caption = node.attrs.alt ?? node.attrs.title;
+  const hasCaption = Boolean(caption?.trim());
 
-  const disableEnter = (e: React.KeyboardEvent<HTMLSpanElement>) => {
+  const disableEnter = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
       return;
     }
   };
 
-  const updateTitle = (e: React.FocusEvent<HTMLSpanElement>) => {
+  const updateCaption = (e: React.FocusEvent<HTMLDivElement>) => {
+    const editedCaption = e.currentTarget.innerText;
     updateAttributes({
-      alt: e.target.innerText,
-      title: e.target.innerText,
+      alt: editedCaption,
+      title: editedCaption,
     });
   };
 
   const image = (
     <img
-      src={node.attrs.src}
+      {...media}
       alt={node.attrs.alt}
       title={node.attrs.title}
       className={classnames({
@@ -250,34 +261,48 @@ function ImageView({ node, deleteNode, updateAttributes, view }) {
       <div className="flex items-center justify-center">{imgNode}</div>
 
       <div className="footer flex flex-wrap items-center gap-x-1 gap-y-0 justify-center">
-        <NodeViewContent
-          className="title outline-none min-w-0 max-w-full truncate"
-          contentEditable={view.editable}
-          suppressContentEditableWarning={true}
-          onKeyDown={disableEnter}
-          onBlur={updateTitle}
-        >
-          {node.attrs.alt}
-        </NodeViewContent>
-        {!view.editable && (
-          <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
-            <div className="text-content-dimmed text-sm">•</div>
-            <a
-              className="text-content-dimmed text-sm underline cursor-pointer"
-              title={node.attrs.title}
-              href={downloadableUrl(node.attrs.src)}
-            >
-              {t("Download")}
-            </a>
-          </span>
+        {(view.editable || hasCaption) && (
+          <div
+            className="title outline-none min-w-0 max-w-full truncate"
+            contentEditable={view.editable}
+            suppressContentEditableWarning={true}
+            onKeyDown={disableEnter}
+            onBlur={updateCaption}
+          >
+            {caption}
+          </div>
         )}
         {!view.editable && (
-          <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
-            <div className="text-content-dimmed text-sm">•</div>
-            <a className="text-content-dimmed text-sm underline cursor-pointer" href={node.attrs.src} target="_blank">
-              {t("View original")}
-            </a>
-          </span>
+          <>
+            <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
+              {hasCaption && (
+                <span className="text-content-dimmed text-sm" aria-hidden="true">
+                  •
+                </span>
+              )}
+              <DivLink
+                className="text-content-dimmed text-sm underline cursor-pointer"
+                title={node.attrs.title}
+                to={downloadableUrl(node.attrs.src)}
+                external
+              >
+                {t("Download")}
+              </DivLink>
+            </span>
+            <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
+              <span className="text-content-dimmed text-sm" aria-hidden="true">
+                •
+              </span>
+              <DivLink
+                className="text-content-dimmed text-sm underline cursor-pointer"
+                to={node.attrs.src}
+                target="_blank"
+                external
+              >
+                {t("View original")}
+              </DivLink>
+            </span>
+          </>
         )}
       </div>
 
@@ -304,98 +329,6 @@ function ImageView({ node, deleteNode, updateAttributes, view }) {
       )}
     </NodeViewWrapper>
   );
-}
-
-function ImagePreviewModal({
-  isOpen,
-  onClose,
-  src,
-  title,
-  alt,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  src: string;
-  title?: string;
-  alt?: string;
-}) {
-  const { t } = useTranslation();
-  const embedding = useEmbedding();
-  const overlayRef = React.useRef<HTMLDivElement>(null);
-  useEmbeddedOverlay(isOpen, onClose, overlayRef);
-
-  React.useEffect(() => {
-    if (!isOpen || embedding || typeof document === "undefined") return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    const unlockBodyScroll = lockBodyScroll();
-    // Claim Escape before document listeners belonging to lower UI layers, such as a task slide-in.
-    document.addEventListener("keydown", handleKeyDown, { capture: true });
-
-    return () => {
-      unlockBodyScroll();
-      document.removeEventListener("keydown", handleKeyDown, { capture: true });
-    };
-  }, [isOpen, onClose, embedding]);
-
-  if (!isOpen || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div
-      ref={overlayRef}
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title || alt || t("Image preview")}
-      onClick={onClose}
-    >
-      <div
-        className="relative flex h-[90vh] w-[90vw] flex-col overflow-hidden rounded-lg bg-surface-base shadow-xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex min-h-12 items-center justify-between border-b border-surface-outline px-4">
-          <div className="min-w-0 truncate text-sm font-medium text-content-accent">{title || alt}</div>
-          <button
-            type="button"
-            className="rounded-full p-1 text-content-subtle transition-colors hover:bg-surface-highlight hover:text-content-base"
-            onClick={onClose}
-            aria-label={t("Close image preview")}
-          >
-            <IconX size={20} />
-          </button>
-        </div>
-
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-surface-dimmed p-4">
-          <img src={src} alt={alt || ""} title={title} className="max-h-full max-w-full object-contain" />
-        </div>
-      </div>
-    </div>,
-    embedding?.portalContainer ?? document.body,
-  );
-}
-
-function lockBodyScroll() {
-  if (imagePreviewScrollLockCount === 0) {
-    imagePreviewPreviousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-  }
-
-  imagePreviewScrollLockCount += 1;
-
-  return () => {
-    imagePreviewScrollLockCount = Math.max(0, imagePreviewScrollLockCount - 1);
-
-    if (imagePreviewScrollLockCount === 0) {
-      document.body.style.overflow = imagePreviewPreviousBodyOverflow || "";
-      imagePreviewPreviousBodyOverflow = null;
-    }
-  };
 }
 
 function FileView({ node, deleteNode, view }) {

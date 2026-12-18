@@ -1,9 +1,4 @@
-const ERROR_MESSAGES: Record<string, (provider: string) => string> = {
-  no_account: () => "No Operately account for this email. Ask an admin for an invite.",
-  email_not_verified: (provider) => `${provider} did not confirm your email address.`,
-  not_configured: () => "Single sign-on is not configured.",
-  failed: () => "Sign-in failed. Please try again.",
-};
+import type { TFunction } from "i18next";
 
 export function isSsoOnly(): boolean {
   return Boolean(window.appConfig.ssoOnly) && window.appConfig.configured !== false;
@@ -32,15 +27,21 @@ export function oidcAuthUrl({
   return query ? `/accounts/auth/oidc?${query}` : "/accounts/auth/oidc";
 }
 
-export function ssoErrorMessage(code: string | null): string | null {
+export function ssoErrorMessage(code: string | null, t: TFunction): string | null {
   if (!code) return null;
 
-  const provider = window.appConfig.oidcProviderName || "SSO";
-  // `code` comes from the query string: only own keys may match, never inherited ones like __proto__.
-  const message = Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code)
-    ? ERROR_MESSAGES[code]!
-    : ERROR_MESSAGES.failed!;
-  return message(provider);
+  switch (code) {
+    case "no_account":
+      return t("No Operately account for this email. Ask an admin for an invite.");
+    case "email_not_verified":
+      return t("{{provider}} did not confirm your email address.", {
+        provider: window.appConfig.oidcProviderName || "SSO",
+      });
+    case "not_configured":
+      return t("Single sign-on is not configured.");
+    default:
+      return t("Sign-in failed. Please try again.");
+  }
 }
 
 export function startSsoLogin(redirectTo: string | null): void {

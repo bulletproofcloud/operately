@@ -18,7 +18,7 @@
 
 ## About Operately
 
-![hero](github-screenshot.jpg)
+![Summit Coffee’s Work Map shows club membership, weekly sales, and on-time delivery above the goals and projects each team owns.](github-screenshot.png)
 
 Operately helps owners and management teams of growing businesses see how the business is performing, agree on what matters, and keep important work moving—without chasing every update.
 
@@ -83,6 +83,10 @@ docker compose up --wait --detach
 ```
 
 For more details, see [installation guide](https://operately.com/install).
+
+## Desktop apps
+
+Operately Desktop connects to Operately Cloud or a self-hosted server on macOS, Windows, and Linux. Development installers are available through GitHub Actions. [Install and use the desktop app](desktop/README.md).
 
 ## Development
 

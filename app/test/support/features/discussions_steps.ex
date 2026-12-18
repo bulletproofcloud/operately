@@ -18,6 +18,38 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     |> Factory.log_in_person(:author)
   end
 
+  step :given_a_long_discussion_history, ctx do
+    board = Operately.Messages.get_messages_board!(space_id: ctx.marketing_space.id)
+    ctx = Map.put(ctx, :board, board)
+
+    for index <- 1..41 do
+      ctx
+      |> Factory.add_message(:discussion, :board, title: "Discussion #{index}", creator: ctx.author)
+      |> Map.fetch!(:discussion)
+      |> Ecto.Changeset.change(published_at: Operately.Time.days_ago(index))
+      |> Repo.update!()
+    end
+
+    ctx
+  end
+
+  step :open_discussions_from_space, ctx do
+    Wallaby.Browser.resize_window(ctx.session, 1280, 720)
+
+    ctx
+    |> UI.visit(Paths.space_path(ctx.company, ctx.marketing_space))
+    |> UI.click(testid: "messages-tool")
+    |> UI.assert_has(testid: "discussions-page")
+  end
+
+  step :assert_discussion_count, ctx, count do
+    UI.assert_has(ctx, Wallaby.Query.css("[data-test-id^='discussion-list-item-']", count: count))
+  end
+
+  step :scroll_to_discussion, ctx, index do
+    UI.scroll_to(ctx, testid: "discussion-list-item-discussion-#{index}")
+  end
+
   step :given_comment_access_member, ctx do
     ctx
     |> Factory.add_space_member(:commenter, :marketing_space, permissions: :comment_access)
@@ -31,6 +63,12 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     ctx |> UI.refute_has(testid: "new-discussion")
   end
 
+  step :assert_new_discussion_redirects_to_discussion_board, ctx do
+    ctx
+    |> UI.visit(Paths.space_discussions_new_path(ctx.company, ctx.marketing_space))
+    |> UI.assert_page(Paths.space_discussions_path(ctx.company, ctx.marketing_space))
+  end
+
   step :post_a_discussion, ctx do
     ctx
     |> UI.visit(Paths.space_discussions_path(ctx.company, ctx.marketing_space))
@@ -41,6 +79,7 @@ defmodule Operately.Support.Features.DiscussionsSteps do
   end
 
   step :assert_discussion_is_posted, ctx do
+    ctx = UI.assert_has(ctx, testid: "discussion-page")
     message = last_message(ctx)
 
     assert message.state == :published
@@ -51,14 +90,10 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     |> UI.assert_text(@body)
   end
 
-  step :assert_discussion_is_posted_with_blank_body, ctx do
-    message = last_message(ctx)
-
-    assert message.state == :published
-
+  step :assert_discussion_requires_body, ctx do
+    ctx = UI.assert_has(ctx, Wallaby.Query.css("form [role='alert']", minimum: 1))
+    refute Repo.get_by(Message, author_id: ctx.author.id, title: @title)
     ctx
-    |> UI.assert_page(Paths.message_path(ctx.company, message))
-    |> UI.assert_text(@title)
   end
 
   step :assert_discussion_email_sent, ctx do
@@ -99,12 +134,8 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     |> UI.assert_page(Paths.space_discussions_new_path(ctx.company, ctx.marketing_space))
   end
 
-  step :start_writting_discussion_with_blank_body, ctx do
-    ctx
-    |> UI.visit(Paths.space_discussions_path(ctx.company, ctx.marketing_space))
-    |> UI.click(testid: "new-discussion")
-    |> UI.assert_page(Paths.space_discussions_new_path(ctx.company, ctx.marketing_space))
-    |> UI.fill(testid: "discussion-title", with: @title)
+  step :fill_discussion_body, ctx do
+    UI.fill_rich_text(ctx, @body)
   end
 
   step :try_to_submit_draft, ctx do
@@ -143,6 +174,7 @@ defmodule Operately.Support.Features.DiscussionsSteps do
   end
 
   step :assert_discussion_is_posted_with_attachment, ctx do
+    ctx = UI.assert_has(ctx, testid: "discussion-page")
     message = last_message(ctx)
 
     ctx
@@ -161,12 +193,14 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     |> UI.assert_has(testid: "discussion-page")
   end
 
-  step :edit_discussion, ctx do
+  step :edit_discussion_without_notifying_subscribers, ctx do
     ctx
     |> UI.click(testid: "edit-discussion")
     |> UI.fill(testid: "discussion-title", with: "This is an edited discussion")
     |> UI.fill_rich_text("This is the edited body of the discussion.")
-    |> UI.click(testid: "save-changes")
+    |> UI.assert_has(css: ~s([data-test-id="subscribe-all"]:checked))
+    |> UI.click(testid: "subscribe-no-one")
+    |> UI.click(testid: "post-discussion")
     |> UI.assert_has(testid: "discussion-page")
   end
 
@@ -178,6 +212,21 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     ctx
     |> UI.assert_text("This is an edited discussion")
     |> UI.assert_text("This is the edited body of the discussion")
+  end
+
+  step :assert_discussion_edit_has_no_recipients, ctx do
+    import Ecto.Query
+
+    message = last_message(ctx)
+
+    activity =
+      from(a in Operately.Activities.Activity,
+        where: a.action == "discussion_editing" and a.content["discussion_id"] == ^message.id
+      )
+      |> Repo.one!()
+
+    assert activity.content["edit_notification_recipient_ids"] == []
+    ctx
   end
 
   step :post_a_draft_discussion, ctx do
@@ -194,6 +243,7 @@ defmodule Operately.Support.Features.DiscussionsSteps do
   end
 
   step :assert_draft_discussion_is_posted, ctx do
+    ctx = UI.assert_has(ctx, testid: "discussion-page")
     discussion = last_message(ctx)
 
     assert discussion.state == :draft
@@ -224,10 +274,34 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     |> UI.assert_has(testid: "discussion-page")
   end
 
+  step :select_discussion_schedule, ctx, options \\ [] do
+    date = Date.utc_today() |> Date.end_of_month() |> Date.add(1)
+    button = Keyword.get(options, :button, "publish-now")
+
+    ctx
+    |> UI.click(testid: "#{button}-options")
+    |> UI.click(testid: "schedule-for-later")
+    |> UI.DateField.select_day_in_inline_calendar(date)
+    |> UI.click(testid: "confirm-schedule")
+    |> UI.refute_has(testid: "confirm-schedule")
+  end
+
+  step :assert_discussion_is_scheduled, ctx do
+    ctx = UI.assert_has(ctx, testid: "discussion-page")
+    message = last_message(ctx)
+    assert message.state == :scheduled
+    assert DateTime.compare(message.scheduled_at, DateTime.utc_now()) == :gt
+
+    ctx
+    |> UI.assert_page(Paths.message_path(ctx.company, message))
+    |> UI.assert_text(@body)
+  end
+
   step :assert_draft_edit_is_saved, ctx, message_name \\ :draft_discussion do
     assert {:ok, discussion} = Message.get(:system, id: ctx[message_name].id)
 
     assert discussion.state == :draft
+    assert is_nil(discussion.scheduled_at)
     assert discussion.title =~ ~r/edited/
 
     ctx
@@ -275,13 +349,10 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     ctx |> UI.visit(Paths.space_discussions_path(ctx.company, ctx.marketing_space))
   end
 
-  step :given_a_draft_discussion_exists, ctx do
+  step :given_a_draft_discussion_exists, ctx, opts \\ [] do
     ctx
     |> Factory.add_messages_board(:messages_board, :marketing_space)
-    |> Factory.add_message(:draft_discussion, :messages_board,
-      state: :draft,
-      creator: ctx.author
-    )
+    |> Factory.add_draft_message(:draft_discussion, :messages_board, [creator: ctx.author] ++ opts)
   end
 
   step :click_on_continue_editing_last_draft, ctx do
@@ -435,18 +506,65 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     UI.assert_text(ctx, Paths.message_path(ctx.company, last_message(ctx)))
   end
 
-  step :discard_draft_from_edit_page, ctx do
+  step :open_draft_editor_as_reader, ctx do
     ctx
-    |> UI.click(testid: "continue-editing")
+    |> UI.login_as(ctx.reader)
+    |> UI.visit(Paths.message_path(ctx.company, ctx.draft_discussion) <> "/edit")
     |> UI.assert_has(testid: "discussion-edit-page")
-    |> UI.click(testid: "discard-draft")
-    |> UI.click(testid: "submit")
-    |> UI.assert_has(testid: "discussions-page")
+  end
+
+  step :assert_publish_and_discard_are_hidden, ctx do
+    ctx
+    |> UI.refute_has(testid: "publish-now")
+    |> UI.refute_has(testid: "publish-now-options")
+    |> UI.refute_has(testid: "discard-draft")
+  end
+
+  step :rename_and_save_draft, ctx do
+    ctx
+    |> UI.fill(testid: "discussion-title", with: "This is a draft discussion (edited)")
+    |> UI.click(testid: "save-changes")
+    |> UI.assert_has(testid: "discussion-page")
+  end
+
+  step :schedule_open_draft_as_author, ctx do
+    {:ok, discussion} =
+      Operately.Operations.DiscussionEditing.run(ctx.author, ctx.draft_discussion, %{
+        state: :scheduled,
+        scheduled_at: Operately.Time.days_from_now(1)
+      })
+
+    Map.put(ctx, :scheduled_discussion, discussion)
+  end
+
+  step :assert_draft_edit_preserved_schedule, ctx do
+    discussion = Repo.reload!(ctx.scheduled_discussion)
+    assert discussion.state == :scheduled
+    assert discussion.scheduled_at == ctx.scheduled_discussion.scheduled_at
+    assert discussion.title =~ ~r/edited/
+    ctx
   end
 
   step :discard_draft_from_options_menu, ctx do
     ctx
     |> UI.click(testid: "options-button")
+    |> UI.click(testid: "discard-draft")
+    |> UI.click(testid: "submit")
+    |> UI.assert_has(testid: "discussions-page")
+  end
+
+  step :open_draft_editor_as_space_admin, ctx do
+    ctx
+    |> UI.login_as(ctx.creator)
+    |> UI.visit(Paths.message_path(ctx.company, ctx.draft_discussion) <> "/edit")
+    |> UI.assert_has(testid: "discussion-edit-page")
+  end
+
+  step :discard_draft_from_editor, ctx do
+    ctx
+    |> UI.click(testid: "discard-draft")
+    |> UI.click(testid: "cancel")
+    |> UI.refute_has(testid: "cancel")
     |> UI.click(testid: "discard-draft")
     |> UI.click(testid: "submit")
     |> UI.assert_has(testid: "discussions-page")
@@ -462,9 +580,7 @@ defmodule Operately.Support.Features.DiscussionsSteps do
   end
 
   step :assert_draft_discussion_is_discarded, ctx, message_name \\ :draft_discussion do
-    message = Operately.Repo.get!(Operately.Messages.Message, ctx[message_name].id, with_deleted: true)
-
-    assert message.deleted_at != nil
+    refute Operately.Repo.get(Operately.Messages.Message, ctx[message_name].id)
 
     ctx
   end
@@ -475,17 +591,19 @@ defmodule Operately.Support.Features.DiscussionsSteps do
     |> UI.refute_text(title)
   end
 
-  step :archive_discussion, ctx do
+  step :delete_discussion, ctx do
     message = last_message(ctx)
 
     ctx
     |> UI.visit(Paths.message_path(ctx.company, message))
     |> UI.click(testid: "options-button")
-    |> UI.click(testid: "archive-discussion")
+    |> UI.click(testid: "delete-discussion")
+    |> UI.assert_has(testid: "discussions-page")
+    |> Map.put(:deleted_discussion, message)
   end
 
-  step :assert_discussion_is_archived, ctx do
-    message = last_archived_message(ctx)
+  step :assert_discussion_is_deleted, ctx do
+    message = ctx.deleted_discussion
 
     ctx
     |> UI.visit(Paths.space_discussions_path(ctx.company, ctx.marketing_space))
@@ -493,10 +611,11 @@ defmodule Operately.Support.Features.DiscussionsSteps do
   end
 
   step :assert_discussion_feed_events, ctx do
-    message = last_archived_message(ctx)
+    message = ctx.deleted_discussion
 
     ctx
     |> UI.visit(Paths.space_path(ctx.company, ctx.marketing_space))
+    |> UI.assert_feed_item(ctx.creator, "posted #{message.title}")
     |> UI.assert_feed_item(ctx.creator, "deleted: #{message.title}")
   end
 
@@ -639,29 +758,6 @@ defmodule Operately.Support.Features.DiscussionsSteps do
   #
   # Utilities
   #
-
-  defp last_archived_message(ctx, attempts \\ 3) do
-    import Ecto.Query
-
-    message =
-      Operately.Repo.one(
-        from m in Operately.Messages.Message,
-          where: not is_nil(m.deleted_at),
-          limit: 1
-      )
-
-    cond do
-      message ->
-        message
-
-      attempts <= 0 ->
-        raise "Could not find the last archived message"
-
-      true ->
-        :timer.sleep(300)
-        last_archived_message(ctx, attempts - 1)
-    end
-  end
 
   defp last_message(ctx, attempts \\ 3) do
     import Ecto.Query

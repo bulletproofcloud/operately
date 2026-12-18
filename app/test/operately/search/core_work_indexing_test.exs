@@ -7,7 +7,7 @@ defmodule Operately.Search.CoreWorkIndexingTest do
     GoalClosing,
     GoalDeleting,
     GoalReopening,
-    MessageArchiving,
+    MessageDeleting,
     SpaceDeleting
   }
 
@@ -44,21 +44,6 @@ defmodule Operately.Search.CoreWorkIndexingTest do
     end)
   end
 
-  test "reindexing historically archived projects preserves their state and excludes children", ctx do
-    sync("project", ctx.project.id)
-    sync("milestone", ctx.milestone.id)
-    sync("task", ctx.task.id)
-
-    Repo.soft_delete!(ctx.project)
-    sync("project", ctx.project.id)
-    sync("milestone", ctx.milestone.id)
-    sync("task", ctx.task.id)
-
-    assert_entry(:project, ctx.project.id, state: :archived)
-    refute_entry(:milestone, ctx.milestone.id)
-    refute_entry(:task, ctx.task.id)
-  end
-
   test "goal close and reopen operations refresh indexed state", ctx do
     sync("goal", ctx.goal.id)
 
@@ -89,7 +74,7 @@ defmodule Operately.Search.CoreWorkIndexingTest do
     end)
   end
 
-  test "discussion edits and archives refresh content while preserving archived results", ctx do
+  test "discussion edits refresh indexed content and deletion removes the entry", ctx do
     sync("discussion", ctx.discussion.id)
     discussion = Repo.preload(ctx.discussion, :space)
 
@@ -105,9 +90,8 @@ defmodule Operately.Search.CoreWorkIndexingTest do
       run_refresh_jobs()
       assert_entry(:discussion, edited.id, title: "Renamed discussion", body: "Updated findings")
 
-      assert {:ok, _changes} = MessageArchiving.run(ctx.creator, edited)
-      run_refresh_jobs()
-      assert_entry(:discussion, edited.id, state: :archived)
+      assert {:ok, _changes} = MessageDeleting.run(ctx.creator, edited)
+      refute_entry(:discussion, edited.id)
     end)
   end
 
@@ -129,6 +113,22 @@ defmodule Operately.Search.CoreWorkIndexingTest do
       assert published.state == :published
       run_refresh_jobs()
       assert_entry(:discussion, scheduled.id, title: "Scheduled research")
+    end)
+  end
+
+  test "moving a project refreshes the discussion's indexed space", ctx do
+    ctx =
+      ctx
+      |> Factory.add_space(:destination)
+      |> Factory.add_project_discussion(:project_discussion, :project)
+
+    sync("discussion", ctx.project_discussion.id)
+    assert_entry(:discussion, ctx.project_discussion.id, space_id: ctx.space.id, project_id: ctx.project.id)
+
+    Oban.Testing.with_testing_mode(:manual, fn ->
+      assert {:ok, _} = Operately.Operations.ProjectSpaceMoving.run(ctx.creator, ctx.project, ctx.destination.id)
+      run_refresh_jobs()
+      assert_entry(:discussion, ctx.project_discussion.id, space_id: ctx.destination.id, project_id: ctx.project.id)
     end)
   end
 

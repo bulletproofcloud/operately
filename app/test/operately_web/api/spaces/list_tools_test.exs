@@ -20,6 +20,57 @@ defmodule OperatelyWeb.Api.Spaces.ListToolsTest do
     end
   end
 
+  describe "goal parent access" do
+    setup ctx do
+      ctx
+      |> Factory.setup()
+      |> Factory.add_company_member(:viewer)
+      |> Factory.add_space(:space, company_permissions: Binding.no_access())
+      |> Factory.add_goal(:parent, :space, name: "Private parent marker", company_access: Binding.no_access(), space_access: Binding.no_access())
+      |> Factory.add_goal(:child, :space, parent_goal: :parent, company_access: Binding.no_access(), space_access: Binding.no_access())
+      |> Factory.add_api_token(:token, :viewer)
+      |> Factory.log_in_person(:viewer)
+      |> tap(fn fixture ->
+        context = Operately.Access.get_context!(goal_id: fixture.child.id)
+        {:ok, _} = Operately.Access.bind_person(context, fixture.viewer.id, Binding.view_access())
+      end)
+    end
+
+    test "keeps a visible child without disclosing its private parent", ctx do
+      assert {404, _} = query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(ctx.parent)})
+      assert {200, %{goal: direct_child}} = query(ctx.conn, [:goals, :get], %{id: Paths.goal_id(ctx.child)})
+      assert direct_child.parent_goal == nil
+      assert direct_child.parent_goal_id == nil
+
+      inputs = %{space_id: Paths.space_id(ctx.space)}
+
+      for result <- [
+            query(ctx.conn, [:spaces, :list_tools], inputs),
+            external_query(ctx.conn, ctx.token, "spaces/list_tools", inputs)
+          ] do
+        assert {200, response} = result
+        assert child = Enum.find(response.tools.goals, &(&1.id == Paths.goal_id(ctx.child)))
+        assert child.parent_goal == nil
+        assert child.parent_goal_id == nil
+        refute inspect(response) =~ "Private parent marker"
+        refute inspect(response) =~ Paths.goal_id(ctx.parent)
+      end
+
+      context = Operately.Access.get_context!(goal_id: ctx.parent.id)
+      {:ok, _} = Operately.Access.bind_person(context, ctx.viewer.id, Binding.view_access())
+
+      for result <- [
+            query(ctx.conn, [:spaces, :list_tools], inputs),
+            external_query(ctx.conn, ctx.token, "spaces/list_tools", inputs)
+          ] do
+        assert {200, response} = result
+        assert child = Enum.find(response.tools.goals, &(&1.id == Paths.goal_id(ctx.child)))
+        assert child.parent_goal_id == Paths.goal_id(ctx.parent)
+        assert child.parent_goal.name == "Private parent marker"
+      end
+    end
+  end
+
   describe "invalid space" do
     setup ctx do
       ctx
@@ -179,14 +230,6 @@ defmodule OperatelyWeb.Api.Spaces.ListToolsTest do
       |> Factory.add_goal(:goal2, :space)
       |> Factory.preload(:goal1, [:targets, :parent_goal, :checks])
       |> Factory.preload(:goal2, [:targets, :parent_goal, :checks])
-      |> Factory.add_messages_board(:board1, :space)
-      |> Factory.add_messages_board(:board2, :space)
-      |> Factory.add_message(:message1, :board1)
-      |> Factory.add_message(:message2, :board1)
-      |> Factory.add_message(:message3, :board2)
-      |> Factory.preload(:message1, :space)
-      |> Factory.add_comment(:comment1, :message1)
-      |> Factory.add_comment(:comment2, :message1)
       |> Factory.add_resource_hub(:hub1, :space, :creator)
       |> Factory.add_resource_hub(:hub2, :space, :creator)
       |> Factory.add_folder(:folder1, :hub1)
@@ -213,19 +256,68 @@ defmodule OperatelyWeb.Api.Spaces.ListToolsTest do
     end
 
     test "list messages boards", ctx do
-      assert {200, res} = query(ctx.conn, [:spaces, :list_tools], %{space_id: Paths.space_id(ctx.space)})
+      default_board = Operately.Messages.get_messages_board!(space_id: ctx.space.id)
+      ctx = Factory.add_company_member(ctx, :other_author)
 
-      # 2 munually created + 1 created with space
+      ctx =
+        ctx
+        |> Factory.add_messages_board(:board1, :space)
+        |> Factory.add_messages_board(:board2, :space)
+        |> Factory.add_message(:older_message, :board1)
+        |> Factory.add_message(:newer_message, :board1, creator: ctx.other_author)
+        |> Factory.add_message(:other_message, :board2)
+        |> Factory.add_draft_message(:draft, :board1)
+        |> Factory.preload(:older_message, :space)
+        |> Factory.add_comment(:comment1, :older_message)
+        |> Factory.add_comment(:comment2, :older_message)
+
+      ctx.older_message |> Ecto.Changeset.change(published_at: ~U[2026-01-01 10:00:00Z]) |> Repo.update!()
+      ctx.newer_message |> Ecto.Changeset.change(published_at: ~U[2026-01-01 11:00:00Z]) |> Repo.update!()
+
+      assert {200, res} = query(ctx.conn, [:spaces, :list_tools], %{space_id: Paths.space_id(ctx.space)})
       assert length(res.tools.messages_boards) == 3
 
-      board1 = Enum.find(res.tools.messages_boards, &(&1.id == Paths.messages_board_id(ctx.board1)))
-      assert length(board1.messages) == 2
+      boards =
+        Map.new(res.tools.messages_boards, fn board ->
+          {board.id, Enum.map(board.messages, &{&1.id, &1.comments_count, &1.author})}
+        end)
 
-      board2 = Enum.find(res.tools.messages_boards, &(&1.id == Paths.messages_board_id(ctx.board2)))
-      assert length(board2.messages) == 1
+      assert boards == %{
+               Paths.messages_board_id(default_board) => [],
+               Paths.messages_board_id(ctx.board1) => [
+                 {Paths.message_id(ctx.newer_message), 0, Serializer.serialize(ctx.other_author)},
+                 {Paths.message_id(ctx.older_message), 2, Serializer.serialize(ctx.creator)}
+               ],
+               Paths.messages_board_id(ctx.board2) => [{Paths.message_id(ctx.other_message), 0, Serializer.serialize(ctx.creator)}]
+             }
+    end
 
-      message = hd(board1.messages)
-      assert message.author == Serializer.serialize(ctx.creator)
+    test "discussion previews keep the newest seven published messages per board", ctx do
+      ctx =
+        ctx
+        |> Factory.add_messages_board(:board1, :space)
+        |> Factory.add_messages_board(:board2, :space)
+        |> Factory.add_message(:other, :board2)
+        |> Factory.add_draft_message(:draft, :board1)
+
+      messages =
+        for day <- 1..9 do
+          message_fixture(ctx.creator.id, ctx.board1.id)
+          |> Ecto.Changeset.change(published_at: Operately.Time.days_ago(day))
+          |> Repo.update!()
+        end
+
+      inputs = %{space_id: Paths.space_id(ctx.space), discussion_preview: true}
+      assert {200, res} = query(ctx.conn, [:spaces, :list_tools], inputs)
+      boards = Map.new(res.tools.messages_boards, &{&1.id, &1.messages})
+      preview = boards[Paths.messages_board_id(ctx.board1)]
+      assert Enum.map(preview, & &1.id) == Enum.map(Enum.take(messages, 7), &Paths.message_id/1)
+      assert hd(preview).author == Serializer.serialize(ctx.creator)
+      assert hd(preview).comments_count == 0
+      assert Enum.map(boards[Paths.messages_board_id(ctx.board2)], & &1.id) == [Paths.message_id(ctx.other)]
+
+      assert {200, all} = query(ctx.conn, [:spaces, :list_tools], Map.delete(inputs, :discussion_preview))
+      assert length(Enum.find(all.tools.messages_boards, &(&1.id == Paths.messages_board_id(ctx.board1))).messages) == 9
     end
 
     test "list resource hubs in position and creation order", ctx do

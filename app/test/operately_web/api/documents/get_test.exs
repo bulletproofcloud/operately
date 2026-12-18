@@ -12,6 +12,26 @@ defmodule OperatelyWeb.Api.Documents.GetTest do
     end
   end
 
+  test "private documents reject an established member's retained session after removal", ctx do
+    ctx =
+      ctx
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_resource_hub(:hub, :space, :creator)
+      |> Factory.add_document(:document, :hub, state: :published)
+      |> Factory.add_space_member(:member, :space)
+      |> Factory.preload(:member, :account)
+      |> Factory.log_in_person(:member)
+
+    ctx.member.account |> Ecto.Changeset.change(first_login_at: DateTime.utc_now() |> DateTime.truncate(:second)) |> Repo.update!()
+    input = %{id: Paths.document_id(ctx.document)}
+    assert {200, %{document: document}} = query(ctx.conn, [:documents, :get], input)
+    assert document.id == input.id
+    assert {:ok, _} = Operately.Operations.CompanyMemberRemoving.run(ctx.creator, Operately.Repo.reload(ctx.member))
+    assert {404, response} = query(ctx.conn, [:documents, :get], input)
+    refute Jason.encode!(response) =~ ctx.document.name
+  end
+
   describe "permissions" do
     setup ctx do
       ctx
@@ -185,6 +205,29 @@ defmodule OperatelyWeb.Api.Documents.GetTest do
 
       assert res.document.parent_folder == Repo.preload(ctx.folder, :node) |> Serializer.serialize()
       assert length(res.document.potential_subscribers) == 1
+    end
+
+    test "include_edit_subscribers includes implicit subscribers and excludes people who opted out", ctx do
+      ctx =
+        ctx
+        |> Factory.add_space_member(:subscribed, :space)
+        |> Factory.add_space_member(:canceled, :space)
+
+      list = Repo.get!(Operately.Notifications.SubscriptionList, ctx.doc.subscription_list_id)
+      assert {:ok, _} = Operately.Notifications.update_subscription_list(list, %{send_to_everyone: true})
+
+      assert {:ok, _} =
+               Operately.Notifications.create_subscription(%{
+                 subscription_list_id: list.id,
+                 person_id: ctx.canceled.id,
+                 type: :invited,
+                 canceled: true
+               })
+
+      assert {200, %{document: document}} =
+               query(ctx.conn, [:documents, :get], %{id: Paths.document_id(ctx.doc), include_edit_subscribers: true})
+
+      assert MapSet.new(document.edit_subscribers, & &1.person.id) == MapSet.new([Paths.person_id(ctx.creator), Paths.person_id(ctx.subscribed)])
     end
 
     test "include_project returns the project-backed hub parent", ctx do

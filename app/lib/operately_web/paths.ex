@@ -48,6 +48,10 @@ defmodule OperatelyWeb.Paths do
     create_path(["cli-login", session_id])
   end
 
+  def cli_login_approval_path(session_id) when is_binary(session_id) do
+    create_path(["cli-login", session_id, "approve"])
+  end
+
   def cli_login_success_path(session_id) when is_binary(session_id) do
     create_path(["cli-login", session_id, "success"])
   end
@@ -136,6 +140,14 @@ defmodule OperatelyWeb.Paths do
     activity_with_comment = activity_id(activity) <> "#" <> comment_id(comment)
 
     create_path([company_id(company), "goal-activities", activity_with_comment])
+  end
+
+  def goal_discussion_path(company = %Company{}, discussion) do
+    create_path([company_id(company), "goal-discussions", message_id(discussion)])
+  end
+
+  def goal_discussion_path(company = %Company{}, discussion, comment = %Comment{}) do
+    goal_discussion_path(company, discussion) <> "#" <> comment_id(comment)
   end
 
   def goal_discussions_path(company = %Company{}, goal = %Goal{}) do
@@ -228,6 +240,10 @@ defmodule OperatelyWeb.Paths do
     create_path([company_id(company), "spaces", space_id(space), "boards", Operately.ShortUuid.encode!(board_id)])
   end
 
+  def company_kpis_path(company = %Company{}) do
+    create_path([company_id(company), "kpis"])
+  end
+
   def space_kpis_path(company = %Company{}, space = %Group{}) do
     create_path([company_id(company), "spaces", space_id(space), "kpis"])
   end
@@ -237,7 +253,7 @@ defmodule OperatelyWeb.Paths do
   end
 
   def space_kpi_path(company = %Company{}, space = %Group{}, kpi, comment = %Comment{}) do
-    space_kpi_path(company, space, kpi) <> "#" <> comment_id(comment)
+    space_kpi_path(company, space, kpi) <> "?entryId=" <> kpi_entry_id(comment.entity_id) <> "#" <> comment_id(comment)
   end
 
   def space_task_path(company = %Company{}, space = %Group{}, task = %Operately.Tasks.Task{}) do
@@ -301,11 +317,11 @@ defmodule OperatelyWeb.Paths do
   end
 
   def project_discussion_path(company = %Company{}, discussion) do
-    create_path([company_id(company), "project-discussions", comment_thread_id(discussion)])
+    create_path([company_id(company), "project-discussions", message_id(discussion)])
   end
 
   def project_discussion_path(company = %Company{}, discussion, comment = %Comment{}) do
-    discussion_with_comment = comment_thread_id(discussion) <> "#" <> comment_id(comment)
+    discussion_with_comment = message_id(discussion) <> "#" <> comment_id(comment)
 
     create_path([company_id(company), "project-discussions", discussion_with_comment])
   end
@@ -510,11 +526,6 @@ defmodule OperatelyWeb.Paths do
     Operately.ShortUuid.encode!(id)
   end
 
-  def goal_discussion_id(%{id: id, title: title}) do
-    id = Operately.ShortUuid.encode!(id)
-    OperatelyWeb.Api.Helpers.id_with_comments(title, id)
-  end
-
   def target_id(target = %Operately.Goals.Target{}) do
     Operately.ShortUuid.encode!(target.id)
   end
@@ -523,7 +534,7 @@ defmodule OperatelyWeb.Paths do
     Operately.ShortUuid.encode!(target_id)
   end
 
-  def kpi_id(%Operately.Kpis.Kpi{id: id, name: name}) do
+  def kpi_id(%{id: id, name: name}) do
     id = Operately.ShortUuid.encode!(id)
     OperatelyWeb.Api.Helpers.id_with_comments(name, id)
   end
@@ -675,11 +686,7 @@ defmodule OperatelyWeb.Paths do
   def activity_id(activity) do
     id = Operately.ShortUuid.encode!(activity.id)
 
-    comment =
-      case activity.action do
-        "goal_discussion_creation" -> activity.comment_thread.title
-        _ -> activity.action |> String.replace("_", "-") |> String.replace("goal-", "")
-      end
+    comment = activity.action |> String.replace("_", "-") |> String.replace("goal-", "")
 
     OperatelyWeb.Api.Helpers.id_with_comments(comment, id)
   end

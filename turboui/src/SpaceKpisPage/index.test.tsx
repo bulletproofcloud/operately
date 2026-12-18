@@ -97,6 +97,7 @@ function pageProps(overrides: Partial<SpaceKpisPageNS.Props> = {}): SpaceKpisPag
     navigation: [{ to: `/spaces/${mockSpace.id}`, label: mockSpace.name }],
     kpisLink,
     kpis: mockKpis,
+    goalPath: (id) => `/goals/${id}`,
     currentUser: mockCurrentUser,
     championSearch: mockChampionSearch,
     onCreateKpi: async () => ({ success: true }),
@@ -123,6 +124,37 @@ function renderPage(overrides: Partial<SpaceKpisPageNS.Props> = {}) {
 }
 
 describe("SpaceKpisPage layout", () => {
+  test.each([
+    { measuredGoals: [], visible: true },
+    { measuredGoals: undefined, visible: false },
+  ])("shows the linked-goals empty state only when the feature is enabled ($visible)", ({ measuredGoals, visible }) => {
+    const kpi = mockKpis[0];
+    assertPresent(kpi);
+    renderPage({ selectedKpi: { ...kpi, measuredGoals } });
+
+    const empty = document.querySelector('[data-test-id="measured-goals-empty"]');
+    expect(Boolean(empty)).toBe(visible);
+  });
+
+  test("shows each measured goal and its parent, with the saved reading for a completed goal", () => {
+    const kpi = mockKpis.find((kpi) => kpi.id === "kpi-mrr");
+    assertPresent(kpi);
+    renderPage({ selectedKpi: kpi });
+
+    const active = screen.getByRole("link", { name: "Grow recurring revenue" }).closest("li");
+    const closed = screen.getByRole("link", { name: "Launch the enterprise plan" }).closest("li");
+    assertPresent(active);
+    assertPresent(closed);
+    expect(within(active).getByRole("link", { name: /Expand the customer base/ })).toHaveAttribute(
+      "href",
+      "/goals/expand-customers",
+    );
+    expect(active).toHaveTextContent("Q4 2026");
+    expect(active).toHaveTextContent("985,000 USD");
+    expect(active).toHaveTextContent("1,500,000 USD");
+    expect(closed).toHaveTextContent("1,240,000 USD");
+  });
+
   test("renders the shared space-tool header: breadcrumb back to the space and the tool title", () => {
     renderPage();
 
@@ -505,6 +537,7 @@ describe("SpaceKpisPage edit & delete", () => {
     await waitFor(() =>
       expect(onEditKpi).toHaveBeenCalledWith(expect.objectContaining({ id: target.id, name: "Net Revenue Retention" })),
     );
+    expect(onEditKpi.mock.calls[0][0]).not.toHaveProperty("championId");
   });
 
   test("editors can change the unit from the sidebar", async () => {
@@ -796,6 +829,23 @@ describe("SpaceKpisPage KPI update comments", () => {
     expect(screen.getByRole("button", { name: "3 comments" })).toHaveAttribute(
       "data-test-id",
       `entry-comments-toggle-${plural.id}`,
+    );
+  });
+
+  test("opens the comments for a linked update", async () => {
+    const target = mockKpis[0];
+    assertPresent(target, "mock KPI must be present");
+    const entry = target.entries[0];
+    assertPresent(entry, "mock KPI entry must be present");
+
+    renderPage({
+      selectedKpi: target,
+      initialEntryCommentsId: entry.id,
+      renderEntryComments: () => null,
+    });
+
+    expect(await findByTestId("entry-comments-slide-in")).toContainElement(
+      await findByTestId(`entry-comments-${entry.id}`),
     );
   });
 

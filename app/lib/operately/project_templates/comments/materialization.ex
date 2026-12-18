@@ -3,7 +3,7 @@ defmodule Operately.ProjectTemplates.Comments.Materialization do
   alias Operately.Updates.Comment, as: RuntimeComment
 
   @runtime_types %{
-    discussion: :comment_thread,
+    discussion: :message,
     document: :resource_hub_document,
     file: :resource_hub_file,
     link: :resource_hub_link
@@ -33,14 +33,14 @@ defmodule Operately.ProjectTemplates.Comments.Materialization do
       content: comment.content
     }
 
-    case insert_comment(repo, attrs) do
+    case insert_comment(repo, attrs, comment) do
       {:ok, copied} -> {:cont, {:ok, [copied | inserted]}}
       {:error, reason} -> {:halt, {:error, reason}}
     end
   end
 
-  defp insert_comment(repo, attrs) do
-    case repo.insert(RuntimeComment.changeset(attrs)) do
+  defp insert_comment(repo, attrs, comment) do
+    case repo.insert(RuntimeComment.changeset(attrs) |> Operately.Blobs.Attachments.copy(comment)) do
       {:ok, comment} -> {:ok, comment}
       {:error, changeset} -> {:error, {:invalid_child, :comment, changeset}}
     end

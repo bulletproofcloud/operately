@@ -7,7 +7,6 @@ defmodule Operately.MD.Project do
       Operately.Repo.preload(project, [
         :group,
         :creator,
-        :goal,
         :retrospective,
         :milestones,
         [check_ins: [:author]],
@@ -46,7 +45,6 @@ defmodule Operately.MD.Project do
       "#{gettext("Created")}: #{render_date(project.inserted_at)}",
       "#{gettext("Last Updated")}: #{render_date(project.updated_at)}",
       render_closed_at_line(project),
-      render_archived_at_line(project),
       render_parent_goal_line(project)
     ]
     |> Enum.reject(&is_nil/1)
@@ -202,7 +200,7 @@ defmodule Operately.MD.Project do
   defp render_check_in(check_in) do
     [
       "### " <> gettext("Check-in on %{date}", date: render_date(Drafts.display_date(check_in))),
-      render_check_in_author_line(check_in.author),
+      render_author_line(check_in.author),
       Operately.MD.RichText.render(check_in.description),
       render_check_in_comments(check_in.comments || [])
     ]
@@ -285,29 +283,18 @@ defmodule Operately.MD.Project do
     """
     ### #{discussion.title}
 
-    #{gettext("Author")}: #{discussion.author.full_name}
-    #{gettext("Posted on")}: #{render_date(discussion.inserted_at)}
+    #{render_author_line(discussion.author)}
+    #{gettext("Posted on")}: #{render_date(discussion.published_at || discussion.inserted_at)}
 
-    #{Operately.MD.RichText.render(discussion.message)}
+    #{Operately.MD.RichText.render(discussion.body)}
     """
   end
 
   defp load_check_ins_with_comments(check_ins) do
-    Enum.map(check_ins, fn check_in ->
-      comments = load_comments_for_check_in(check_in.id)
-      Map.put(check_in, :comments, comments)
-    end)
-  end
-
-  defp load_comments_for_check_in(check_in_id) do
     import Ecto.Query
 
-    from(c in Operately.Updates.Comment,
-      where: c.entity_id == ^check_in_id and c.entity_type == :project_check_in,
-      order_by: [asc: c.inserted_at],
-      preload: [:author]
-    )
-    |> Operately.Repo.all()
+    ordered_comments = from(c in Operately.Updates.Comment, order_by: [asc: c.inserted_at], preload: [:author])
+    Operately.Repo.preload(check_ins, [comments: ordered_comments], force: true)
   end
 
   defp render_progress(project = %{milestones: milestones}) when is_list(milestones), do: "#{Operately.Projects.Project.progress_percentage(project)}%"
@@ -342,9 +329,6 @@ defmodule Operately.MD.Project do
   defp render_closed_at_line(%{closed_at: nil}), do: nil
   defp render_closed_at_line(project), do: "#{gettext("Closed At")}: #{render_date(project.closed_at)}"
 
-  defp render_archived_at_line(%{deleted_at: nil}), do: nil
-  defp render_archived_at_line(project), do: "#{gettext("Archived At")}: #{render_date(project.deleted_at)}"
-
   defp render_contributors(contributors) when not is_list(contributors), do: nil
   defp render_contributors([]), do: gettext("_No contributors listed._")
 
@@ -365,7 +349,7 @@ defmodule Operately.MD.Project do
     end
   end
 
-  defp render_check_in_author_line(author) do
+  defp render_author_line(author) do
     case render_loaded_association(author, & &1.full_name) do
       nil -> nil
       author -> "#{gettext("Author")}: #{author}"
@@ -387,7 +371,7 @@ defmodule Operately.MD.Project do
 
   defp group_tasks_by_milestone(tasks) when is_list(tasks) do
     tasks
-    |> Enum.sort_by(&(&1.inserted_at || ~N[0001-01-01 00:00:00]))
+    |> Operately.Tasks.Task.sort_by_creation()
     |> Enum.group_by(& &1.milestone_id)
   end
 

@@ -11,7 +11,7 @@ defmodule Operately.Projects.CheckIn do
 
   schema "project_check_ins" do
     belongs_to :author, Operately.People.Person, foreign_key: :author_id
-    belongs_to :project, Operately.Projects.Project, foreign_key: :project_id, where: [deleted_at: nil]
+    belongs_to :project, Operately.Projects.Project, foreign_key: :project_id
     belongs_to :subscription_list, Notifications.SubscriptionList, foreign_key: :subscription_list_id
 
     field :status, Ecto.Enum, values: @valid_statuses
@@ -54,6 +54,7 @@ defmodule Operately.Projects.CheckIn do
       ]
     })
     |> validate_required([:author_id, :project_id, :description, :status, :state, :subscription_list_id])
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   defp set_published_at(changeset) do

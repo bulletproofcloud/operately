@@ -69,7 +69,7 @@ defmodule Operately.RichContent.ResourceLinkResolverTest do
         {:space, Paths.space_id(ctx.space)}
       ])
 
-    assert title(links, :task) == ctx.task.name
+    assert title(links, :task) == "Website - Write copy"
     assert title(links, :project) == "Website"
     assert title(links, :goal) == "Increase NPS"
     assert title(links, :milestone) == "Beta launch"
@@ -97,7 +97,7 @@ defmodule Operately.RichContent.ResourceLinkResolverTest do
       |> Factory.add_project(:secret, :space, name: "Secret", company_access_level: Binding.no_access())
       |> Factory.add_company_member(:member)
 
-    Repo.soft_delete!(ctx.goal)
+    assert {:ok, _} = Operately.Goals.delete_goal(ctx.goal)
 
     links =
       resolve(ctx.member, ctx.company, [

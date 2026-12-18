@@ -11,12 +11,14 @@ import type {
 } from "@/api";
 import type { ActivityHandler, FeedItemProps } from "../interfaces";
 
+import GoalDiscussionCreation from "../GoalDiscussionCreation";
 import * as Activities from "@/models/activities";
 import { match } from "ts-pattern";
 import { Link, Summary } from "turboui";
 import { Trans } from "../i18n";
 import i18n from "@/i18n";
 import { activityAuthorName, commentPath, commentedLink, goalLink, projectLink } from "../feedItemLinks";
+import { ProjectDiscussionReplyTitle } from "../components/ProjectDiscussionReplyTitle";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { parseCommentContent } from "@/models/comments";
 
@@ -35,11 +37,13 @@ const CommentAdded: ActivityHandler = {
     return match(commentedActivity.action)
       .with("goal_timeframe_editing", () => commentPath(paths.goalActivityPath(commentedActivity.id), comment))
       .with("goal_closing", () => commentPath(paths.goalActivityPath(commentedActivity.id), comment))
-      .with("goal_discussion_creation", () => commentPath(paths.goalActivityPath(commentedActivity.id), comment))
+      .with("goal_discussion_creation", () => commentPath(GoalDiscussionCreation.pagePath(paths, commentedActivity), comment))
       .with("goal_reopening", () => commentPath(paths.goalActivityPath(commentedActivity.id), comment))
       .with("project_discussion_submitted", () => {
         const projectSubmitted = commentedActivity.content as ActivityContentProjectDiscussionSubmitted;
-        return commentPath(paths.projectDiscussionPath(projectSubmitted.discussion!.id!), comment);
+        return projectSubmitted.discussion
+          ? commentPath(paths.projectDiscussionPath(projectSubmitted.discussion.id), comment)
+          : paths.projectPath(projectSubmitted.project.id);
       })
       .with("project_resuming", () => {
         return commentPath(paths.projectActivityPath(commentedActivity.id), comment);
@@ -134,14 +138,10 @@ const CommentAdded: ActivityHandler = {
         }
       })
       .with("goal_discussion_creation", () => {
-        const { goal } = commentedActivity.content as ActivityContentGoalDiscussionCreation;
-        const path = paths.goalActivityPath(commentedActivity.id);
+        const { goal, discussion } = commentedActivity.content as ActivityContentGoalDiscussionCreation;
+        const path = GoalDiscussionCreation.pagePath(paths, commentedActivity);
         const action = commentedLink(path, comment);
-        let activityLink = <React.Fragment />;
-
-        if (commentedActivity.commentThread) {
-          activityLink = <Link to={path}>{commentedActivity.commentThread.title}</Link>;
-        }
+        const activityLink = discussion ? <Link to={path}>{discussion.title}</Link> : <React.Fragment />;
         const components = {
           action: typeof action === "string" ? <React.Fragment /> : action,
           discussion: activityLink,
@@ -149,7 +149,7 @@ const CommentAdded: ActivityHandler = {
         };
         const values = {
           author,
-          title: commentedActivity.commentThread?.title ?? i18n.t("a discussion"),
+          title: discussion?.title ?? i18n.t("a discussion"),
           goalName: goal.name,
         };
 
@@ -203,41 +203,7 @@ const CommentAdded: ActivityHandler = {
       })
       .with("project_discussion_submitted", () => {
         const { discussion, title, project } = commentedActivity.content as ActivityContentProjectDiscussionSubmitted;
-        const path = discussion?.id ? paths.projectDiscussionPath(discussion.id) : null;
-        const action = path ? commentedLink(path, comment) : "commented";
-        let activityLink = <React.Fragment />;
-
-        if (path && (title || discussion?.title)) {
-          activityLink = <Link to={path}>{title || discussion?.title}</Link>;
-        }
-        const components = {
-          action: typeof action === "string" ? <React.Fragment /> : action,
-          discussion: activityLink,
-          project: projectLink(paths, project),
-        };
-        const values = {
-          author,
-          title: path && (title || discussion?.title) ? title || discussion?.title : i18n.t("a discussion"),
-          projectName: project.name,
-        };
-
-        if (page === "project") {
-          return (
-            <Trans
-              i18nKey="{{author}} <action>commented</action> on <discussion>{{title}}</discussion>"
-              values={values}
-              components={components}
-            />
-          );
-        } else {
-          return (
-            <Trans
-              i18nKey="{{author}} <action>commented</action> on <discussion>{{title}}</discussion> in the <project>{{projectName}}</project> project"
-              values={values}
-              components={components}
-            />
-          );
-        }
+        return <ProjectDiscussionReplyTitle {...{ activity, page, paths, discussion, comment, title, project }} />;
       })
       .with("project_resuming", () => {
         const path = paths.projectActivityPath(commentedActivity.id);
@@ -332,12 +298,13 @@ const CommentAdded: ActivityHandler = {
       .with("goal_timeframe_editing", () => i18n.t("Re: timeframe change"))
       .with("goal_closing", () => i18n.t("Re: goal closing"))
       .with("goal_discussion_creation", () =>
-        i18n.t("Re: {{title}}", { title: commentedActivity.commentThread?.title }),
+        i18n.t("Re: {{title}}", { title: GoalDiscussionCreation.pageHtmlTitle(commentedActivity) }),
       )
       .with("goal_reopening", () => i18n.t("Re: goal reopening"))
-      .with("project_discussion_submitted", () =>
-        i18n.t("Re: {{title}}", { title: commentedActivity.commentThread?.title }),
-      )
+      .with("project_discussion_submitted", () => {
+        const { discussion, title } = commentedActivity.content as ActivityContentProjectDiscussionSubmitted;
+        return i18n.t("Re: {{title}}", { title: discussion?.title ?? title });
+      })
       .with("project_resuming", () => i18n.t("Re: project resuming"))
       .with("project_pausing", () => i18n.t("Re: project pausing"))
       .otherwise(() => {
@@ -367,7 +334,7 @@ const CommentAdded: ActivityHandler = {
       })
       .with("project_discussion_submitted", () => {
         const c = commentedActivity.content as ActivityContentProjectDiscussionSubmitted;
-        return c.title!;
+        return c.project.name;
       })
       .with("project_resuming", () => {
         const project = Activities.getProject(commentedActivity);

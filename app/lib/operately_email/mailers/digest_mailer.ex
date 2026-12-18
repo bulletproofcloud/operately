@@ -2,6 +2,9 @@ defmodule OperatelyEmail.Mailers.DigestMailer do
   use Gettext, backend: OperatelyWeb.Gettext
   import OperatelyEmail.Mailers.NotificationMailer
 
+  alias OperatelyEmail.DigestSubject
+  alias OperatelyWeb.DesktopLinks
+
   def send(person, batch, digest_items) do
     person
     |> build_digest_email(batch, digest_items)
@@ -15,42 +18,44 @@ defmodule OperatelyEmail.Mailers.DigestMailer do
   end
 
   def build_digest_email(person, _batch, digest_items) do
-    company = Operately.Repo.preload(person, :company).company
-
-    parent_groups = group_by_parent(digest_items)
-    total_updates = calculate_total_updates(parent_groups)
-    settings_url = OperatelyWeb.Paths.account_notification_settings_path(company) |> OperatelyWeb.Paths.to_url()
-    subject = new_updates_copy(total_updates)
-    assigns = digest_assigns(subject, parent_groups, settings_url)
-
-    Swoosh.Email.new()
-    |> Swoosh.Email.to(person.email)
-    |> Swoosh.Email.from({"Operately", OperatelyEmail.notification_email_address()})
-    |> Swoosh.Email.subject(subject)
-    |> Swoosh.Email.html_body(html("buffered_activity_digest", assigns))
-    |> Swoosh.Email.text_body(text("buffered_activity_digest", assigns))
+    build_email(person, digest_items, "buffered_activity_digest")
   end
 
   def build_daily_summary_email(person, digest_items) do
-    company = Operately.Repo.preload(person, :company).company
+    build_email(person, digest_items, "daily_activity_digest")
+  end
 
-    parent_groups = group_by_parent(digest_items)
-    total_updates = calculate_total_updates(parent_groups)
-    settings_url = OperatelyWeb.Paths.account_notification_settings_path(company) |> OperatelyWeb.Paths.to_url()
-    subject = new_updates_copy(total_updates)
-    assigns = digest_assigns(subject, parent_groups, settings_url)
+  defp build_email(person, digest_items, template) do
+    company = Operately.Repo.preload(person, :company).company
+    settings_url = OperatelyWeb.Paths.account_notification_settings_path(company) |> OperatelyWeb.Paths.to_url() |> DesktopLinks.for_email(person.account_id)
+    check_in_ids = for %{goal_check_in_id: id} <- digest_items, do: id
+    pending_ids = Operately.Assignments.Loader.goal_check_in_ids_pending_review(person, check_in_ids)
+    items = Enum.map(digest_items, &link_to_recipient(&1, person.account_id))
+    assigns = digest_assigns(items, settings_url, pending_ids)
 
     Swoosh.Email.new()
     |> Swoosh.Email.to(person.email)
     |> Swoosh.Email.from({"Operately", OperatelyEmail.notification_email_address()})
-    |> Swoosh.Email.subject(subject)
-    |> Swoosh.Email.html_body(html("daily_activity_digest", assigns))
-    |> Swoosh.Email.text_body(text("daily_activity_digest", assigns))
+    |> Swoosh.Email.subject(assigns.subject)
+    |> Swoosh.Email.html_body(html(template, assigns))
+    |> Swoosh.Email.text_body(text(template, assigns))
   end
 
-  defp digest_assigns(subject, parent_groups, settings_url) do
+  defp link_to_recipient(item, account_id) do
+    Enum.reduce([:item_url, :parent_url], item, fn key, item ->
+      case Map.fetch(item, key) do
+        {:ok, url} -> Map.put(item, key, DesktopLinks.for_email(url, account_id))
+        :error -> item
+      end
+    end)
+  end
+
+  def digest_assigns(digest_items, settings_url, pending_ids \\ MapSet.new()) do
+    items = Enum.map(digest_items, &Map.put(&1, :link_label, digest_link_label(&1, pending_ids)))
+    parent_groups = group_by_parent(items)
+
     %{
-      subject: subject,
+      subject: DigestSubject.build(items, parent_groups, MapSet.size(pending_ids)),
       parent_groups: parent_groups,
       settings_url: settings_url,
       empty_title: gettext("You're all caught up"),
@@ -60,22 +65,12 @@ defmodule OperatelyEmail.Mailers.DigestMailer do
     }
   end
 
-  defp new_updates_copy(0), do: gettext("You have 0 new updates")
-
-  defp new_updates_copy(count) do
-    ngettext("You have 1 new update", "You have %{count} new updates", count)
-  end
-
-  defp calculate_total_updates(parent_groups) do
-    parent_groups
-    |> Enum.reduce(0, fn group, acc ->
-      group_total =
-        Enum.reduce(group.author_groups, 0, fn ag, ag_acc ->
-          ag_acc + length(ag.items)
-        end)
-
-      acc + group_total
-    end)
+  defp digest_link_label(item, pending_ids) do
+    if MapSet.member?(pending_ids, Map.get(item, :goal_check_in_id)) do
+      gettext("Review check-in")
+    else
+      gettext("View update")
+    end
   end
 
   defp group_by_parent(digest_items) do
@@ -88,6 +83,7 @@ defmodule OperatelyEmail.Mailers.DigestMailer do
       %{
         parent_name: hd(items).parent_name,
         parent_url: Map.get(hd(items), :parent_url),
+        update_count: length(items),
         author_groups: author_groups,
         earliest_occurred_at: earliest_occurred_at
       }

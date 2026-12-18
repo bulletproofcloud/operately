@@ -6,7 +6,8 @@ import React from "react";
 import { Link, Summary } from "turboui";
 import { Trans } from "../i18n";
 import i18n from "@/i18n";
-import { activityAuthorName, commentPath, commentedLink } from "../feedItemLinks";
+import { activityAuthorName, commentPath, commentedLink, goalLink } from "../feedItemLinks";
+import { ProjectDiscussionReplyTitle } from "../components/ProjectDiscussionReplyTitle";
 import { useRichEditorHandlers } from "@/hooks/useRichEditorHandlers";
 import { parseCommentContent } from "@/models/comments";
 
@@ -16,10 +17,19 @@ const DiscussionCommentSubmitted: ActivityHandler = {
   },
 
   pagePath(paths, activity: Activity): string {
-    const { comment, discussion, space } = content(activity);
+    const { comment, discussion, goal, project, space } = content(activity);
+
+    if (goal)
+      return discussion ? commentPath(paths.goalDiscussionPath(discussion.id), comment) : paths.goalPath(goal.id);
+
+    if (project) {
+      return discussion
+        ? commentPath(paths.projectDiscussionPath(discussion.id), comment)
+        : paths.projectPath(project.id);
+    }
 
     if (!discussion) {
-      return paths.spacePath(space.id);
+      return space ? paths.spacePath(space.id) : paths.homePath();
     }
 
     return commentPath(paths.discussionPath(discussion.id), comment);
@@ -38,15 +48,33 @@ const DiscussionCommentSubmitted: ActivityHandler = {
   },
 
   FeedItemTitle({ activity, page, paths }: FeedItemProps) {
-    const { comment, discussion, space } = content(activity);
+    const { comment, discussion, goal, project, space } = content(activity);
 
-    const discussionPath = discussion ? paths.discussionPath(discussion.id) : null;
+    if (project) {
+      return <ProjectDiscussionReplyTitle {...{ activity, page, paths, discussion, comment, project }} />;
+    }
+
+    const discussionPath = discussion
+      ? goal
+        ? paths.goalDiscussionPath(discussion.id)
+        : paths.discussionPath(discussion.id)
+      : null;
     const action = discussionPath ? commentedLink(discussionPath, comment) : "commented";
     const activityLink = discussionPath && discussion ? <Link to={discussionPath}>{null}</Link> : <React.Fragment />;
-    const values = { author: activityAuthorName(activity), title: discussion?.title, spaceName: space.name };
+    const values = { author: activityAuthorName(activity), title: discussion?.title };
     const components = { action: typeof action === "string" ? <React.Fragment /> : action, discussion: activityLink };
 
-    if (page === "space") {
+    if (goal && page !== "goal") {
+      return (
+        <Trans
+          i18nKey="{{author}} <action>commented</action> on <discussion>{{title}}</discussion> in the <goal>{{goalName}}</goal> goal"
+          values={{ ...values, goalName: goal.name }}
+          components={{ ...components, goal: goalLink(paths, goal) }}
+        />
+      );
+    }
+
+    if (goal || page === "space" || !space) {
       return discussion ? (
         <Trans
           i18nKey="{{author}} <action>commented</action> on <discussion>{{title}}</discussion>"
@@ -60,11 +88,14 @@ const DiscussionCommentSubmitted: ActivityHandler = {
       return discussion ? (
         <Trans
           i18nKey="{{author}} <action>commented</action> on <discussion>{{title}}</discussion> in {{spaceName}} space"
-          values={values}
+          values={{ ...values, spaceName: space.name }}
           components={components}
         />
       ) : (
-        <Trans i18nKey="{{author}} commented on a message in {{spaceName}} space" values={values} />
+        <Trans
+          i18nKey="{{author}} commented on a message in {{spaceName}} space"
+          values={{ ...values, spaceName: space.name }}
+        />
       );
     }
   },
@@ -96,11 +127,12 @@ const DiscussionCommentSubmitted: ActivityHandler = {
   NotificationTitle({ activity }: { activity: Activity }) {
     const { discussion } = content(activity);
 
-    return i18n.t("Re: {{title}}", { title: String(discussion?.title) });
+    return i18n.t("Re: {{title}}", { title: discussion?.title ?? i18n.t("a discussion") });
   },
 
   NotificationLocation({ activity }: { activity: Activity }) {
-    return content(activity).space.name;
+    const { goal, project, space } = content(activity);
+    return goal?.name ?? project?.name ?? space?.name ?? null;
   },
 };
 

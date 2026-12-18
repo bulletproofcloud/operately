@@ -2,19 +2,23 @@ import * as React from "react";
 import { autoUpdate } from "@floating-ui/dom";
 import { useTranslation } from "react-i18next";
 
+import { useBrowserDesktopLinkLabels } from "../BrowserDesktopLinks";
 import { UnstyledButton } from "../Button/UnstalyedButton";
 import { GlobalSearch } from "../GlobalSearch";
 import {
   IconBell,
   IconBriefcase,
-  IconBuildingEstate,
+  IconCheck,
   IconCircleKey,
   IconCoffee,
   IconDoorExit,
+  IconExternalLink,
   IconHome2,
   IconMenu2,
   IconPlus,
+  IconSettings,
   IconShieldLock,
+  IconSitemap,
   IconSwitch,
   IconUser,
   IconUserCircle,
@@ -26,7 +30,7 @@ import { Bell } from "./Bell";
 import { CompanyDropdown } from "./CompanyDropdown";
 import { HelpDropdown } from "./HelpDropdown";
 import { NewDropdown } from "./NewDropdown";
-import { Review } from "./Review";
+import { CountBadge } from "./CountBadge";
 import {
   CompanyNavigationLinks,
   CompanyNavigationPerson,
@@ -54,9 +58,18 @@ export function CompanyNavigation(props: CompanyNavigation.Props) {
   return <DesktopNavigation {...props} />;
 }
 
-function MobileNavigation({ companyName, companyCount, isSiteAdmin, links, onLogOut }: CompanyNavigation.Props) {
+function MobileNavigation({
+  desktopAccounts,
+  browserDesktopLinks,
+  companyName,
+  companyCount,
+  isSiteAdmin,
+  links,
+  onLogOut,
+}: CompanyNavigation.Props) {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  const desktopLinkLabels = useBrowserDesktopLinkLabels(browserDesktopLinks?.alwaysOpen ?? false);
   const headerRef = React.useRef<HTMLDivElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const displayName = truncateCompanyName(companyName);
@@ -107,8 +120,8 @@ function MobileNavigation({ companyName, companyCount, isSiteAdmin, links, onLog
             {t("Home")}
           </MobileSectionLink>
 
-          <MobileSectionLink to={links.workMap} icon={IconBuildingEstate}>
-            {t("Company", { context: "navigation" })}
+          <MobileSectionLink to={links.workMap} icon={IconSitemap}>
+            {t("Work Map")}
           </MobileSectionLink>
 
           <MobileSectionLink to={links.profile} icon={IconBriefcase}>
@@ -148,7 +161,32 @@ function MobileNavigation({ companyName, companyCount, isSiteAdmin, links, onLog
             </MobileSectionLink>
           )}
 
-          <MobileSectionAction onClick={onLogOut} icon={IconDoorExit}>
+          {desktopAccounts && (
+            <MobileSectionAction onClick={desktopAccounts.onOpenChooser} icon={IconSwitch}>
+              {t("Switch account")}
+            </MobileSectionAction>
+          )}
+
+          {browserDesktopLinks && (
+            <>
+              <MobileSectionAction
+                testId="open-in-desktop"
+                onClick={browserDesktopLinks.onOpen}
+                icon={IconExternalLink}
+              >
+                {desktopLinkLabels.open}
+              </MobileSectionAction>
+              <MobileSectionAction
+                testId="desktop-link-preference"
+                onClick={browserDesktopLinks.onTogglePreference}
+                icon={browserDesktopLinks.alwaysOpen ? IconCheck : IconSettings}
+              >
+                {desktopLinkLabels.preference}
+              </MobileSectionAction>
+            </>
+          )}
+
+          <MobileSectionAction onClick={onLogOut} icon={IconDoorExit} testId="log-out-button">
             {t("Log Out")}
           </MobileSectionAction>
         </div>
@@ -172,20 +210,23 @@ function MobileSectionLink({ to, children, icon }: { to: string; children: React
 function MobileSectionAction({
   onClick,
   children,
-  icon,
+  icon: Icon,
+  testId,
 }: {
   onClick: () => void;
   children: React.ReactNode;
   icon: React.ElementType;
+  testId?: string;
 }) {
   return (
-    <div
+    <UnstyledButton
       onClick={onClick}
-      className="font-semibold flex items-center gap-1 cursor-pointer group hover:bg-surface-base px-4 py-2.5 border-b border-surface-outline first:border-t"
+      testId={testId}
+      className="font-semibold flex items-center gap-1 text-left cursor-pointer hover:bg-surface-base px-4 py-2.5 border-b border-surface-outline first:border-t"
     >
-      {React.createElement(icon, { size: 16 })}
+      <Icon size={16} />
       {children}
-    </div>
+    </UnstyledButton>
   );
 }
 
@@ -214,21 +255,38 @@ function DesktopNavigation(props: CompanyNavigationProps) {
           </div>
 
           <div className="flex items-center gap-1 lg:gap-2.5 border-l border-surface-outline px-4">
-            <SectionLink to={links.home} icon={IconHome2}>
+            <SectionLink active={props.activeSection === "home"} to={links.home} icon={<IconHome2 size={16} />}>
               {t("Home")}
             </SectionLink>
 
-            <SectionLink to={links.workMap} icon={IconBuildingEstate} testId="company-work-map-link">
-              {t("Company", { context: "navigation" })}
+            <SectionLink
+              active={props.activeSection === "workMap"}
+              to={links.workMap}
+              icon={<IconSitemap size={16} />}
+              testId="company-work-map-link"
+            >
+              {t("Work Map")}
             </SectionLink>
 
-            <SectionLink to={links.profile} icon={IconBriefcase}>
+            <SectionLink
+              active={props.activeSection === "profile"}
+              to={links.profile}
+              icon={<IconBriefcase size={16} />}
+            >
               {t("My work")}
             </SectionLink>
           </div>
 
           <div className="border-l border-surface-outline pl-4">
-            <Review path={links.review} count={props.reviewCount} />
+            <SectionLink
+              active={props.activeSection === "review"}
+              to={links.review}
+              testId="review-link"
+              icon={<IconCoffee size={20} className="mb-[3px]" />}
+            >
+              {t("Review")}
+              <CountBadge count={props.reviewCount} rightOffset={3} testId="review-link-count" />
+            </SectionLink>
           </div>
         </div>
 
@@ -247,7 +305,13 @@ function DesktopNavigation(props: CompanyNavigationProps) {
             onOpenKeyboardShortcuts={props.onOpenKeyboardShortcuts}
           />
           <Bell path={links.notifications} unreadCount={props.unreadNotificationCount} />
-          <User me={props.me} links={links} onLogOut={props.onLogOut} />
+          <User
+            desktopAccounts={props.desktopAccounts}
+            browserDesktopLinks={props.browserDesktopLinks}
+            me={props.me}
+            links={links}
+            onLogOut={props.onLogOut}
+          />
         </div>
       </div>
     </div>
@@ -255,21 +319,24 @@ function DesktopNavigation(props: CompanyNavigationProps) {
 }
 
 interface SectionLinkProps {
+  active: boolean;
   to: string;
-  icon: React.ComponentType<{ size?: number }>;
+  icon: React.ReactNode;
   children: React.ReactNode;
   testId?: string;
 }
 
-function SectionLink({ to, children, icon: Icon, testId }: SectionLinkProps) {
+function SectionLink({ active, to, children, icon, testId }: SectionLinkProps) {
   return (
     <DivLink
       to={to}
-      className="font-semibold flex items-center gap-1 cursor-pointer group hover:bg-surface-base px-1.5 py-0.5 rounded whitespace-nowrap"
+      aria-current={active ? "page" : undefined}
+      className="relative flex items-center gap-1 text-sm font-medium cursor-pointer group hover:bg-surface-base px-1.5 py-0.5 rounded whitespace-nowrap"
       testId={testId}
     >
-      <Icon size={16} />
+      {icon}
       {children}
+      {active && <span aria-hidden className="absolute inset-x-1 -bottom-2.5 h-0.5 bg-link-base" />}
     </DivLink>
   );
 }

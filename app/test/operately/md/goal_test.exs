@@ -76,6 +76,10 @@ defmodule Operately.MD.GoalTest do
 
   test "it renders discussion comments", ctx do
     message = Operately.Support.RichText.rich_text("This is a discussion about the goal.")
+    for state <- [:draft, :scheduled] do
+      Operately.MessagesFixtures.message_fixture(ctx.creator.id, nil, goal_id: ctx.goal.id, state: state, title: "Unpublished discussion")
+    end
+
     comment_content = Operately.Support.RichText.rich_text("Rendered goal discussion comment")
     ctx = Factory.add_goal_discussion(ctx, :discussion, :goal, title: "Discussion Title", message: message)
     ctx = Factory.add_comment(ctx, :comment, :discussion, content: comment_content)
@@ -89,7 +93,9 @@ defmodule Operately.MD.GoalTest do
     assert rendered =~ "## Comments"
     assert rendered =~ "### Comment by #{ctx.creator.full_name} on #{Operately.Time.as_date(ctx.comment.inserted_at) |> Date.to_iso8601()}"
     assert rendered =~ "Rendered goal discussion comment"
+    refute rendered =~ "Unpublished discussion"
     assert rendered =~ "#{ctx.creator.full_name}: 👍"
+
   end
 
   test "it renders check-in comments with timestamps in the markdown", ctx do
@@ -106,6 +112,41 @@ defmodule Operately.MD.GoalTest do
     assert rendered =~ "#### Comments"
     assert rendered =~ "**#{ctx.creator.full_name}** on #{expected_date}:"
     assert rendered =~ "Rendered goal check-in comment"
+  end
+
+  test "it renders only published check-ins in descending display-date order", ctx do
+    ctx =
+      ctx
+      |> Factory.add_goal_update(:older, :goal, :creator)
+      |> Factory.add_goal_update(:draft, :goal, :creator)
+      |> Factory.add_goal_update(:scheduled, :goal, :creator)
+      |> Factory.add_goal_update(:newer, :goal, :creator)
+
+    update_check_in(ctx.older, :published, "Older published update", published_at: ~U[2026-01-01 10:00:00Z])
+    update_check_in(ctx.draft, :draft, "Draft update")
+    update_check_in(ctx.scheduled, :scheduled, "Scheduled update", scheduled_at: ~U[2026-03-01 10:00:00Z])
+    update_check_in(ctx.newer, :published, "Newer published update", published_at: ~U[2026-02-01 10:00:00Z])
+
+    ctx = Factory.preload(ctx, :older, :goal)
+    ctx = Factory.preload(ctx, :draft, :goal)
+    ctx = Factory.preload(ctx, :scheduled, :goal)
+    ctx = Factory.preload(ctx, :newer, :goal)
+    ctx = Factory.add_comment(ctx, :older_comment, :older, content: Operately.Support.RichText.rich_text("Older comment"))
+    ctx = Factory.add_comment(ctx, :draft_comment, :draft, content: Operately.Support.RichText.rich_text("Draft comment"))
+    ctx = Factory.add_comment(ctx, :scheduled_comment, :scheduled, content: Operately.Support.RichText.rich_text("Scheduled comment"))
+    ctx = Factory.add_comment(ctx, :newer_comment, :newer, content: Operately.Support.RichText.rich_text("Newer comment"))
+
+    rendered = render_goal(ctx.goal)
+
+    assert rendered =~ "Newer published update"
+    assert rendered =~ "Older published update"
+    assert rendered =~ "Newer comment"
+    assert rendered =~ "Older comment"
+    refute rendered =~ "Draft update"
+    refute rendered =~ "Scheduled update"
+    refute rendered =~ "Draft comment"
+    refute rendered =~ "Scheduled comment"
+    assert before?(rendered, "Newer published update", "Older published update")
   end
 
   test "it distinguishes unloaded resources from loaded ones", ctx do
@@ -128,6 +169,17 @@ defmodule Operately.MD.GoalTest do
     goal
     |> preload_markdown()
     |> Operately.MD.Goal.render()
+  end
+
+  defp update_check_in(update, state, text, timestamps \\ []) do
+    attrs = %{state: state, message: Operately.Support.RichText.rich_text(text)} |> Map.merge(Map.new(timestamps))
+    update |> Ecto.Changeset.change(attrs) |> Operately.Repo.update!()
+  end
+
+  defp before?(text, first, second) do
+    {first_position, _} = :binary.match(text, first)
+    {second_position, _} = :binary.match(text, second)
+    first_position < second_position
   end
 
   defp preload_markdown(goal) do

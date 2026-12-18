@@ -24,7 +24,7 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.UpdateDescription do
           %{
             "goal_id" => JsonSchema.string("The goal identifier."),
             "description" =>
-              JsonSchema.string(
+              JsonSchema.markdown(
                 "The new plain text or markdown description. Use an empty string to clear it. Add success criteria with create_goal_check instead of listing them here."
               )
           },
@@ -41,7 +41,7 @@ defmodule OperatelyWeb.Mcp.Tools.Goals.UpdateDescription do
   @impl true
   def call(conn, %{"goal_id" => goal_id, "description" => description}) do
     with {:ok, goal_id} <- Helpers.decode_id(goal_id),
-         {:ok, description} <- Helpers.markdown_to_rich_text_allow_blank(description) do
+         {:ok, description} <- Helpers.markdown_to_rich_text_allow_blank(conn, description) do
       GoalUpdateDescription.call(conn, %{goal_id: goal_id, description: description})
     end
   end

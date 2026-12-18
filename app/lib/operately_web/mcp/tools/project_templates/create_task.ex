@@ -36,7 +36,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateTask do
             "template_id" => JsonSchema.string("The project template identifier."),
             "milestone_id" => JsonSchema.nullable(JsonSchema.string("Optional template milestone identifier.")),
             "name" => JsonSchema.string("The task name."),
-            "description" => JsonSchema.nullable(JsonSchema.string("Optional Markdown description.")),
+            "description" => JsonSchema.nullable(JsonSchema.markdown("Optional Markdown description.")),
             "priority" => JsonSchema.nullable(JsonSchema.string("Optional task priority.")),
             "size" => JsonSchema.nullable(JsonSchema.string("Optional task size.")),
             "due_offset_days" => JsonSchema.nullable(JsonSchema.integer("Days after project start.", minimum: 0)),
@@ -67,7 +67,7 @@ defmodule OperatelyWeb.Mcp.Tools.ProjectTemplates.CreateTask do
   def call(conn, arguments) do
     with {:ok, template_id} <- Helpers.decode_id(arguments["template_id"]),
          {:ok, milestone_id} <- Helpers.decode_optional_id(arguments["milestone_id"]),
-         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(arguments["description"]),
+         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(conn, arguments["description"]),
          {:ok, reminders} <- decode_optional_reminders(arguments["reminders"]),
          {:ok, task_status} <- decode_optional_status(arguments["task_status"]),
          {:ok, assignee_ids} <- Helpers.decode_id_list(arguments["assignee_ids"]) do

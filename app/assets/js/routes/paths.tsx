@@ -150,6 +150,12 @@ export class Paths {
     return this.createCompanyPath(["admin"]);
   }
 
+  companyPoliciesPath(policy?: "contact-details" | "profile-picture" | "reporting-lines") {
+    const segments = ["admin", "policies"];
+    if (policy) segments.push(policy);
+    return this.createCompanyPath(segments);
+  }
+
   companyBillingPath(opts?: { checkoutId?: string | null }) {
     const path = this.createCompanyPath(["admin", "billing"]);
 
@@ -390,6 +396,10 @@ export class Paths {
     return this.createCompanyPath(["spaces", spaceId, "tools-config"]);
   }
 
+  companyKpisPath() {
+    return this.createCompanyPath(["kpis"]);
+  }
+
   spaceKpisPath(spaceId: string) {
     return this.createCompanyPath(["spaces", spaceId, "kpis"]);
   }
@@ -588,15 +598,15 @@ export class Paths {
   }
 
   goalDiscussionPath(id: string) {
-    return this.createCompanyPath(["goal-activities", id]);
+    return this.createCompanyPath(["goal-discussions", id]);
   }
 
   goalRetrospectivePath(id: string) {
     return this.createCompanyPath(["goal-activities", id]);
   }
 
-  goalDiscussionEditPath(activityId: string) {
-    return this.createCompanyPath(["goal-activities", activityId, "edit"]);
+  goalDiscussionEditPath(id: string) {
+    return this.createCompanyPath(["goal-discussions", id, "edit"]);
   }
 
   goalActivityPath(activityId: string) {

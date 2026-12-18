@@ -28,7 +28,7 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateLink do
             "name" => JsonSchema.string("The link name."),
             "url" => JsonSchema.string("The absolute URL for the link.", format: "uri"),
             "type" => JsonSchema.string("The link type.", enum: @valid_link_types),
-            "description" => JsonSchema.string("An optional plain text or markdown description.")
+            "description" => JsonSchema.markdown("An optional plain text or markdown description.")
           },
           required: ["link_id", "name", "url", "type"]
         ),
@@ -43,7 +43,7 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateLink do
   @impl true
   def call(conn, arguments) do
     with {:ok, link_id} <- Helpers.decode_id(arguments["link_id"]),
-         {:ok, description} <- decode_optional_description(arguments["description"]) do
+         {:ok, description} <- Helpers.markdown_to_rich_text_nullable(conn, arguments["description"]) do
       LinkUpdate.call(conn, %{
         link_id: link_id,
         name: arguments["name"],
@@ -53,7 +53,4 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateLink do
       })
     end
   end
-
-  defp decode_optional_description(nil), do: {:ok, nil}
-  defp decode_optional_description(description), do: Helpers.markdown_to_rich_text_allow_blank(description)
 end

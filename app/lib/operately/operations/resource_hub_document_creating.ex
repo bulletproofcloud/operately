@@ -2,6 +2,7 @@ defmodule Operately.Operations.ResourceHubDocumentCreating do
   alias Ecto.Multi
   alias Operately.Repo
   alias Operately.Activities
+  alias Operately.ResourceHubs
   alias Operately.ResourceHubs.Parent
   alias Operately.ResourceHubs.{Document, DocumentVersion, Node}
   alias Operately.Search.ResourceHubIndex
@@ -9,6 +10,7 @@ defmodule Operately.Operations.ResourceHubDocumentCreating do
 
   def run(author, hub, attrs) do
     Multi.new()
+    |> ResourceHubs.lock_creation_destination(hub.id, attrs[:folder_id])
     |> SubscriptionList.insert(attrs)
     |> Subscription.insert(author, attrs)
     |> Multi.insert(:node, Node.changeset(%{
@@ -26,6 +28,7 @@ defmodule Operately.Operations.ResourceHubDocumentCreating do
         state: state(attrs),
         subscription_list_id: changes.subscription_list.id,
       })
+      |> Operately.Blobs.Attachments.track(author, attrs[:copied_document])
     end)
     |> maybe_insert_created_version(author, attrs)
     |> SubscriptionList.update(:document)
@@ -37,7 +40,7 @@ defmodule Operately.Operations.ResourceHubDocumentCreating do
     |> record_activity(author, hub, attrs)
     |> Repo.transaction()
     |> OperatelyWeb.Api.Subscriptions.ProjectUpdated.broadcast_result(hub.project_id)
-    |> Repo.extract_result(:document_with_node)
+    |> ResourceHubs.extract_created_resource(:document_with_node)
   end
 
   defp record_activity(multi, author, hub, attrs) do
@@ -71,6 +74,7 @@ defmodule Operately.Operations.ResourceHubDocumentCreating do
           editor_id: author.id,
           origin: :created
         })
+        |> Operately.Blobs.Attachments.snapshot(changes.document)
       end)
     end
   end

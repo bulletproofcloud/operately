@@ -38,6 +38,9 @@ defmodule Operately.Demo.Data do
   Add outside collaborators under `outside_collaborators` and reference them
   in spaces or projects like any other person key.
 
+  Add `contact_methods` to a person to populate their company-visible contact details.
+  Use fictional phone numbers and example domains.
+
   # Avatars
 
   The avatars are sourced from Unsplash. To add an avatar, go to unsplash.com,
@@ -47,12 +50,19 @@ defmodule Operately.Demo.Data do
   """
   def data do
     %{
+      owner_description: "I set company priorities and work with team leads on quarterly planning. I review the operating playbook, expansion plans, and financial milestones so teams can make decisions that support the same goals.",
       people: [
         %{
           key: :bob_williams,
           name: "Bob Williams",
           title: "Chief Operating Officer (COO)",
-          description: "Ops lead. Keeps teams aligned. Early riser, bike commuter.",
+          description: "I lead company operations. I run quarterly planning with team leads and document core processes in the company playbook so we can grow without rebuilding how we work each quarter.",
+          contact_methods: [
+            %{type: :phone, label: "Work phone", value: "+1 415 555 0101"},
+            %{type: :phone, label: "Backup phone", value: "+1 415 555 0102"},
+            %{type: :slack, value: "https://slack.example/team/UDEMOCOO"},
+            %{type: :whatsapp, value: "+1 415 555 0101"}
+          ],
           avatar: "photo-1500648767791-00dcc994a43e",
           reports_to: :owner
         },
@@ -60,7 +70,11 @@ defmodule Operately.Demo.Data do
           key: :martin_smith,
           name: "Martin Smith",
           title: "Chief Financial Officer (CFO)",
-          description: "Finance + data. Builder of calm models. Espresso and spreadsheets.",
+          description: "I lead finance, including cash planning, quarterly close, and investor reporting. I maintain our runway model and prepare the financial projections for Series A.",
+          contact_methods: [
+            %{type: :phone, label: "Work phone", value: "+1 415 555 0105"},
+            %{type: :email, label: "Work email", value: "martin.smith@acme.example"}
+          ],
           avatar: "photo-1472099645785-5658abf4ff4e",
           reports_to: :owner
         },
@@ -68,7 +82,13 @@ defmodule Operately.Demo.Data do
           key: :david_brown,
           name: "David Brown",
           title: "Chief Technology Officer (CTO)",
-          description: "CTO. Systems tinkerer. APIs, bikes, clean docs.",
+          description: "I set engineering priorities and own technical architecture, reliability, and release readiness. I work with Product and Design to agree on what we can ship and keep customer-facing changes safe to roll out.",
+          contact_methods: [
+            %{type: :phone, label: "Work phone", value: "+1 415 555 0103"},
+            %{type: :phone, label: "Backup phone", value: "+1 415 555 0104"},
+            %{type: :slack, value: "https://slack.example/team/UDEMOCTO"},
+            %{type: :signal, value: "+1 415 555 0103"}
+          ],
           avatar: "photo-1491528323818-fdd1faba62cc",
           reports_to: :owner
         },
@@ -76,7 +96,11 @@ defmodule Operately.Demo.Data do
           key: :emily_davis,
           name: "Emily Davis",
           title: "Chief Marketing Officer (CMO)",
-          description: "Marketing storyteller. Brand builder. Vintage posters and playlists.",
+          description: "I lead marketing and own our user growth goals. I set campaign priorities and work with Sales and Product to turn research into clearer positioning and more effective launches.",
+          contact_methods: [
+            %{type: :phone, label: "Work phone", value: "+1 415 555 0106"},
+            %{type: :slack, value: "https://slack.example/team/UDEMOCMO"}
+          ],
           avatar: "photo-1438761681033-6461ffad8d80",
           reports_to: :owner
         },
@@ -84,7 +108,11 @@ defmodule Operately.Demo.Data do
           key: :frank_miller,
           name: "Frank Miller",
           title: "VP of Product",
-          description: "Product lead. Ships small bets. Camera in hand.",
+          description: "I lead product planning and decide which customer problems go on the roadmap. I work with Design and Engineering to improve activation and retention and to set clear launch criteria for new features.",
+          contact_methods: [
+            %{type: :email, label: "Work email", value: "frank.miller@acme.example"},
+            %{type: :slack, value: "https://slack.example/team/UDEMOPRODUCT"}
+          ],
           avatar: "photo-1633332755192-727a05c4013d",
           reports_to: :david_brown
         },
@@ -92,7 +120,7 @@ defmodule Operately.Demo.Data do
           key: :grace_wilson,
           name: "Grace Wilson",
           title: "VP of Compliance",
-          description: "Compliance + risk. Keeps it simple. Hiker, list-maker.",
+          description: "I lead compliance and help teams translate policy requirements into practical controls. I review process changes, coordinate audit evidence, and work with Operations to keep our documentation current.",
           avatar: "photo-1494790108377-be9c29b29330",
           invited: true,
           reports_to: :bob_williams
@@ -101,7 +129,7 @@ defmodule Operately.Demo.Data do
           key: :jack_thomas,
           name: "Jack Thomas",
           title: "VP of Customer Success",
-          description: "Customer success. Voice of the user. Dad jokes included.",
+          description: "I lead Customer Success and work with customers from onboarding through renewal. I share recurring issues with Product and help define how we hire and train the support team.",
           avatar: "photo-1579038773867-044c48829161",
           reports_to: :bob_williams
         },
@@ -109,7 +137,7 @@ defmodule Operately.Demo.Data do
           key: :karen_martinez,
           name: "Karen Martinez",
           title: "VP of Human Resources",
-          description: "People ops. Hiring and culture. Mentor, gardener.",
+          description: "I lead hiring and onboarding. I coordinate the UX designer and customer support searches and work with managers to make sure each new hire has a clear first week and a plan for their first 90 days.",
           avatar: "photo-1534528741775-53994a69daeb",
           reports_to: :bob_williams
         },
@@ -117,7 +145,7 @@ defmodule Operately.Demo.Data do
           key: :liam_harris,
           name: "Liam Harris",
           title: "VP of Design",
-          description: "Design lead. UX + systems. Sketchbook always open.",
+          description: "I lead product design and maintain the design system. I work with Product and Engineering on collaboration workflows, review prototypes, and help set the bar for design quality before releases.",
           avatar: "photo-1489980557514-251d61e3eeb6",
           reports_to: :david_brown
         },
@@ -125,7 +153,7 @@ defmodule Operately.Demo.Data do
           key: :noah_lewis,
           name: "Noah Lewis",
           title: "Director of Sales",
-          description: "Sales director. Playbooks and coaching. Runner, podcast fan.",
+          description: "I lead the sales team and track how qualified leads turn into customers. I work with Marketing on ad targeting and use pipeline feedback to improve qualification and sales follow-up.",
           avatar: "photo-1568602471122-7832951cc4c5",
           reports_to: :emily_davis
         },
@@ -133,7 +161,7 @@ defmodule Operately.Demo.Data do
           key: :olivia_hall,
           name: "Olivia Hall",
           title: "Product Manager",
-          description: "PM. Research and experiments. Notion hoarder.",
+          description: "I lead the customer referral program. I turn customer research into product experiments and work with Design and Engineering on the in-app referral flow, rewards, and how we’ll measure adoption.",
           avatar: "photo-1531123897727-8f129e1688ce",
           reports_to: :frank_miller
         },
@@ -141,7 +169,7 @@ defmodule Operately.Demo.Data do
           key: :paul_young,
           name: "Paul Young",
           title: "Director of Business Development",
-          description: "Biz dev. Partnerships + strategy. Traveler, soccer fan.",
+          description: "I evaluate new markets and partnerships. I coordinate customer interviews and market research, then use the findings to assess opportunities such as expansion into Germany and the enterprise sales workflow.",
           avatar: "photo-1600180758890-6b94519a8ba6",
           reports_to: :emily_davis
         },
@@ -149,6 +177,7 @@ defmodule Operately.Demo.Data do
           key: :quinn_walker,
           name: "Quinn Walker",
           title: "Director of Operations",
+          description: "I turn recurring internal work into repeatable processes. I build templates for common workflows, document handoffs between teams, and help teams adopt the company playbook.",
           avatar: "photo-1584999734482-0361aecad844",
           reports_to: :bob_williams
         },
@@ -156,7 +185,7 @@ defmodule Operately.Demo.Data do
           key: :rachel_king,
           name: "Rachel King",
           title: "Director of Marketing",
-          description: "Marketing director. Lifecycle and launches. Writes, walks, caffeine.",
+          description: "I run acquisition campaigns and own the onboarding localization work for new markets. I coordinate copy, landing pages, and conversion tracking so we can see which changes bring in and activate more users.",
           avatar: "photo-1502031882019-24c0bccfffc6",
           reports_to: :emily_davis
         },
@@ -164,6 +193,7 @@ defmodule Operately.Demo.Data do
           key: :walter_baker,
           name: "Walter Baker",
           title: "Lead Software Engineer",
+          description: "I lead engineering delivery for new collaboration features. I build and review changes across the stack, support beta customers, and use their feedback to prioritize fixes before a wider release.",
           avatar: "photo-1521341957697-b93449760f30",
           invited: true,
           reports_to: :david_brown
@@ -174,6 +204,7 @@ defmodule Operately.Demo.Data do
           key: :diego_ramirez,
           name: "Diego Ramirez",
           title: "Freelance Product Designer",
+          description: "I work with the product team on research, wireframes, and prototypes for collaboration features. I test the proposed flows with users and document design decisions for engineering.",
           avatar: "photo-1506794778202-cad84cf45f1d"
         },
       ],
@@ -186,6 +217,32 @@ defmodule Operately.Demo.Data do
             :walter_baker,
             :liam_harris,
             :frank_miller,
+          ],
+          kpis: [
+            %{
+              name: "Weekly active workspaces",
+              description: "Workspaces where at least one member used the product during the week.",
+              champion: :frank_miller,
+              unit: "workspaces",
+              cadence: :weekly,
+              values: [198, 207, 203, 218, 225, 237]
+            },
+            %{
+              name: "Onboarding completion rate",
+              description: "Share of new workspaces that complete the setup checklist in their first week.",
+              champion: :liam_harris,
+              unit: "%",
+              cadence: :weekly,
+              values: [49, 51, 50, 54, 57, 59]
+            },
+            %{
+              name: "Monthly customer churn",
+              description: "Share of paying workspaces at the start of the month that canceled during the month.",
+              champion: :frank_miller,
+              unit: "%",
+              cadence: :monthly,
+              values: [5.0, 4.7, 4.3, 4.5, 4.0, 3.8]
+            }
           ],
           tasks: [
             %{
@@ -455,6 +512,32 @@ defmodule Operately.Demo.Data do
             :noah_lewis,
             :paul_young
           ],
+          kpis: [
+            %{
+              name: "Marketing-qualified leads",
+              description: "New leads from marketing campaigns that meet the criteria for sales follow-up.",
+              champion: :emily_davis,
+              unit: "leads",
+              cadence: :weekly,
+              values: [27, 32, 29, 36, 38, 42]
+            },
+            %{
+              name: "Trial signups",
+              description: "New workspaces that started a self-serve trial during the week.",
+              champion: :rachel_king,
+              unit: "signups",
+              cadence: :weekly,
+              values: [61, 68, 64, 74, 81, 86]
+            },
+            %{
+              name: "Trial-to-paid conversion",
+              description: "Share of completed trials that converted to a paid plan.",
+              champion: :rachel_king,
+              unit: "%",
+              cadence: :weekly,
+              values: [8.0, 8.6, 9.4, 9.0, 10.2, 11.0]
+            }
+          ],
           tasks: [
             %{
               name: "Analyze referral program signups",
@@ -643,6 +726,32 @@ defmodule Operately.Demo.Data do
           members: [
             :martin_smith,
           ],
+          kpis: [
+            %{
+              name: "Monthly recurring revenue",
+              description: "Monthly revenue from active subscriptions, excluding one-time charges.",
+              champion: :martin_smith,
+              unit: "USD",
+              cadence: :monthly,
+              values: [100_000, 104_000, 108_500, 107_800, 115_000, 120_000]
+            },
+            %{
+              name: "Net cash burn",
+              description: "Operating cash paid out minus operating cash received during the month.",
+              champion: :martin_smith,
+              unit: "USD",
+              cadence: :monthly,
+              values: [104_000, 99_000, 102_000, 93_000, 91_000, 85_000]
+            },
+            %{
+              name: "Cash runway",
+              description: "Months of operations the company can fund at its current burn rate.",
+              champion: :martin_smith,
+              unit: "months",
+              cadence: :monthly,
+              values: [3.5, 3.8, 3.6, 4.2, 4.6, 5.0]
+            }
+          ],
           tasks: [
             %{
               name: "Close December month-end books",
@@ -748,6 +857,16 @@ defmodule Operately.Demo.Data do
         %{
           key: :accelerate_user_growth,
           name: "Grow self-serve revenue",
+          discussions: [
+            %{
+              title: "Which referral channel should we expand?",
+              content: "Partner referrals brought in fewer trials than paid search, but more of those teams became customers. Can we break out revenue by channel before we move the budget?"
+            },
+            %{
+              title: "When should sales join a trial?",
+              content: "Two trial teams asked about annual billing before they had finished onboarding. Could we offer a call when a team first asks about procurement?"
+            }
+          ],
           description: "Grow self-serve revenue by improving trial quality, referral loops, and the handoff from high-intent leads to sales.",
           space: :marketing_space,
           champion: :emily_davis,
@@ -765,6 +884,12 @@ defmodule Operately.Demo.Data do
         %{
           key: :increase_user_acquisition,
           name: "Convert more visitors into customers",
+          discussions: [
+            %{
+              title: "Where do trial teams get stuck?",
+              content: "The trial recordings show people inviting teammates and then leaving an empty workspace. What would we learn by giving half of new teams a sample project?"
+            }
+          ],
           description: "Increase the share of qualified visitors who start a trial, understand the product quickly, and become paying customers.",
           space: :marketing_space,
           champion: :rachel_king,
@@ -782,6 +907,12 @@ defmodule Operately.Demo.Data do
         %{
           key: :expand_into_new_markets,
           name: "Open two repeatable market segments",
+          discussions: [
+            %{
+              title: "What still needs localizing for the EU pilot?",
+              content: "The pilot customers could finish setup in English, but their finance teams asked for local invoice examples. What else do they need before they can approve a purchase?"
+            }
+          ],
           description: "Validate two segments where positioning, sales motion, and onboarding can be repeated without custom work for every account.",
           space: :marketing_space,
           champion: :paul_young,
@@ -800,6 +931,16 @@ defmodule Operately.Demo.Data do
         %{
           key: :improve_product,
           name: "Improve activation and retention",
+          discussions: [
+            %{
+              title: "Which workflow should we time next?",
+              content: "Opening a project is faster now. Could we time someone assigning the first task as well? That is where the last two usability sessions slowed down."
+            },
+            %{
+              title: "How should we follow up with quiet teams?",
+              content: "Some teams completed onboarding and then stopped updating their projects. What should we ask them before we try another reminder email?"
+            }
+          ],
           description: "Make the product easier to adopt and harder to leave by improving core workflows, collaboration, and early customer outcomes.",
           space: :product_space,
           champion: :frank_miller,
@@ -816,6 +957,12 @@ defmodule Operately.Demo.Data do
         %{
           key: :enhance_product_functionality,
           name: "Ship collaboration workflows customers adopt",
+          discussions: [
+            %{
+              title: "What counts as repeat use in the beta?",
+              content: "A dozen teams tried the shared editor during onboarding. I would like to count how many come back to edit a second document together. Does that capture adoption?"
+            }
+          ],
           description: "Deliver collaboration improvements that customers use in real work, with clear adoption signals from beta through rollout.",
           space: :product_space,
           champion: :liam_harris,
@@ -832,6 +979,12 @@ defmodule Operately.Demo.Data do
         %{
           key: :scale_up_company,
           name: "Make company operations repeatable",
+          discussions: [
+            %{
+              title: "Which hiring decisions need a finance review?",
+              content: "Two teams are ready to open roles. Can we agree on a spend threshold so managers know when they can post a role and when to bring it to Finance?"
+            }
+          ],
           description: "Turn the company operating rhythm into repeatable workflows for hiring, planning, finance, and cross-functional execution.",
           space: :company_space,
           champion: :bob_williams,
@@ -850,6 +1003,12 @@ defmodule Operately.Demo.Data do
         %{
           key: :document_core_business_processes,
           name: "Standardize the company playbook",
+          discussions: [
+            %{
+              title: "Can a new manager follow the escalation guide?",
+              content: "Could someone who missed the incident review walk through the new guide? I want to know where they would look for the on-call owner."
+            }
+          ],
           description: "Document the workflows managers rely on most so onboarding, escalations, and planning happen consistently across teams.",
           space: :company_space,
           champion: :bob_williams,
@@ -866,6 +1025,12 @@ defmodule Operately.Demo.Data do
         %{
           key: :expand_team_capabilities,
           name: "Build the next hiring bench",
+          discussions: [
+            %{
+              title: "Who can mentor the next cohort?",
+              content: "Three hires are through onboarding. Which parts of their first month needed a buddy, and who has time to cover those sessions for the next two hires?"
+            }
+          ],
           description: "Fill the next wave of approved roles while helping current team members grow into the responsibilities the company needs.",
           space: :people_space,
           champion: :karen_martinez,
@@ -883,6 +1048,16 @@ defmodule Operately.Demo.Data do
         %{
           key: :ensure_financial_stability,
           name: "Extend runway for Series A",
+          discussions: [
+            %{
+              title: "Which renewals belong in the runway forecast?",
+              content: "Two expansion deals are still in procurement. Can we model runway with signed renewals alone before we decide which expenses to defer?"
+            },
+            %{
+              title: "Can we move the annual tooling payment?",
+              content: "Our largest software renewal lands just before several customer invoices are due. Has anyone asked the vendor what quarterly billing would cost?"
+            }
+          ],
           description: "Create enough runway and revenue momentum to enter the Series A process with credible options and fewer financing risks.",
           space: :finance_space,
           champion: :martin_smith,

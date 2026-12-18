@@ -1,37 +1,33 @@
 defmodule Operately.ResourceHubs.Notifications do
   alias Operately.Notifications.SubscribersLoader
-  alias Operately.ResourceHubs.{Document, File, Link, Parent}
+  alias Operately.ResourceHubs.{Document, File, Link, Parent, ResourceHub}
 
   def get_document_subscribers(document_id, opts \\ []) do
-    ignore = Keyword.get(opts, :ignore, [])
-    with_deleted = Keyword.get(opts, :with_deleted, false)
-
-    document =
-      Document.get!(:system, id: document_id, opts: [with_deleted: with_deleted])
-      |> Parent.prepare_for_notifications(with_deleted: with_deleted)
-
-    SubscribersLoader.load_for_notifications(document, Parent.notification_people(document.resource_hub), ignore)
+    find_subscribers(Document, document_id, opts) || []
   end
 
-  def get_file_subscribers(file_id, opts \\ []) do
-    ignore = Keyword.get(opts, :ignore, [])
-    with_deleted = Keyword.get(opts, :with_deleted, false)
+  def get_document_edit_subscribers(document_id, opts \\ []) do
+    document_id
+    |> get_document_subscribers(opts)
+    |> Document.authorized_person_ids(id: document_id)
+  end
 
-    file =
-      File.get!(:system, id: file_id, opts: [with_deleted: with_deleted])
-      |> Parent.prepare_for_notifications(with_deleted: with_deleted)
-
-    SubscribersLoader.load_for_notifications(file, Parent.notification_people(file.resource_hub), ignore)
+  def get_file_subscribers(file_ids, opts) do
+    Enum.find_value(file_ids, [], &find_subscribers(File, &1, opts))
   end
 
   def get_link_subscribers(link_id, opts \\ []) do
-    ignore = Keyword.get(opts, :ignore, [])
-    with_deleted = Keyword.get(opts, :with_deleted, false)
+    find_subscribers(Link, link_id, opts) || []
+  end
 
-    link =
-      Link.get!(:system, id: link_id, opts: [with_deleted: with_deleted])
-      |> Parent.prepare_for_notifications(with_deleted: with_deleted)
-
-    SubscribersLoader.load_for_notifications(link, Parent.notification_people(link.resource_hub), ignore)
+  defp find_subscribers(schema, id, opts) do
+    with {:ok, resource} <- schema.get(:system, id: id),
+         %{resource_hub: %ResourceHub{} = hub} = resource <- Parent.preload_child_resource_hub(resource, people: true) do
+      ignore = Keyword.get(opts, :ignore, [])
+      resource = %{resource | access_context: Parent.get_access_context(hub)}
+      SubscribersLoader.load_for_notifications(resource, Parent.notification_people(hub), ignore)
+    else
+      _ -> nil
+    end
   end
 end

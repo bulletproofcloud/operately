@@ -4,9 +4,12 @@ import { showErrorToast } from "turboui";
 
 const RELOAD_DELAY_MS = 1000;
 const RELOAD_VERSION_STORAGE_KEY = "operately.stale-client-reload-version";
+const DYNAMIC_IMPORT_RELOAD_VERSION_STORAGE_KEY = "operately.dynamic-import-reload-version";
 const VERSION_HEADER_NAME = "x-operately-version";
 
+const dynamicImportErrors = new WeakSet<Error>();
 let pendingReload: ReturnType<typeof setTimeout> | null = null;
+let checkingVersion = false;
 
 export function handleStaleClientError(error: unknown) {
   if (!axios.isAxiosError(error)) {
@@ -38,6 +41,43 @@ export function handleStaleClientError(error: unknown) {
     console.log("handleStaleClientError: reload already pending");
     return;
   }
+
+  scheduleReload();
+}
+
+export function recordDynamicImportError({ payload }: VitePreloadErrorEvent) {
+  if (payload instanceof Error) dynamicImportErrors.add(payload);
+}
+
+export async function handleDynamicImportError(error: unknown) {
+  // Recover only when the Vite failure reaches the route error boundary.
+  if (!(error instanceof Error) || !dynamicImportErrors.has(error)) return;
+  if (checkingVersion || pendingReload) return;
+
+  const clientVersion = window.appConfig?.version;
+  if (!clientVersion || window.navigator.onLine === false) return;
+
+  const reloadKey = `${DYNAMIC_IMPORT_RELOAD_VERSION_STORAGE_KEY}:${clientVersion}`;
+  checkingVersion = true;
+
+  try {
+    if (sessionStorage.getItem(reloadKey)) return;
+
+    const response = await window.fetch("/health", { method: "HEAD", cache: "no-store" });
+    const serverVersion = response.headers.get(VERSION_HEADER_NAME);
+    if (!response.ok || !serverVersion || serverVersion === clientVersion) return;
+
+    sessionStorage.setItem(reloadKey, serverVersion);
+    scheduleReload();
+  } catch {
+    // Keep the route error page when the version check or session storage is unavailable.
+  } finally {
+    checkingVersion = false;
+  }
+}
+
+function scheduleReload() {
+  if (pendingReload) return;
 
   pendingReload = setTimeout(() => {
     pendingReload = null;

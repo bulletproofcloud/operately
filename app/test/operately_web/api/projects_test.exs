@@ -1841,6 +1841,26 @@ defmodule OperatelyWeb.Api.ProjectsTest do
       end
     end
 
+    test "preserves reactions to a space message with the same ID as a deleted comment", ctx do
+      ctx =
+        ctx
+        |> Factory.add_project_check_in(:check_in, :project, :creator)
+        |> Factory.add_messages_board(:board, :engineering)
+        |> Factory.add_message(:message, :board)
+        |> Factory.add_reactions(:message_reaction, :message)
+        |> Factory.log_in_person(:creator)
+
+      comment = Operately.CommentsFixtures.comment_fixture(ctx.creator, %{
+        id: ctx.message.id,
+        entity_id: ctx.check_in.id,
+        entity_type: :project_check_in
+      })
+
+      assert {200, _} = mutation(ctx.conn, [:projects, :delete], %{project_id: Paths.project_id(ctx.project)})
+      refute Repo.get(Operately.Updates.Comment, comment.id)
+      assert Repo.get(Operately.Updates.Reaction, ctx.message_reaction.id)
+    end
+
     test "it deletes projects with resources", ctx do
       ctx =
         ctx
@@ -1849,13 +1869,21 @@ defmodule OperatelyWeb.Api.ProjectsTest do
         |> Factory.add_project_retrospective(:retrospective, :project, :creator)
         |> Factory.add_project_check_in(:check_in, :project, :creator)
         |> Factory.add_project_discussion(:discussion, :project)
+        |> Factory.add_comment(:reply, :discussion)
+        |> Factory.add_reactions(:discussion_reaction, :discussion)
+        |> Factory.add_reactions(:reply_reaction, :reply)
+        |> Factory.add_project(:other_project, :engineering)
+        |> Factory.add_project_discussion(:other_discussion, :other_project)
+        |> Factory.add_comment(:other_reply, :other_discussion)
+        |> Factory.add_reactions(:other_discussion_reaction, :other_discussion)
+        |> Factory.add_reactions(:other_reply_reaction, :other_reply)
         |> Factory.log_in_person(:creator)
 
       assert count_activities(project_id: ctx.project.id) > 0
       assert Operately.Projects.get_check_in!(ctx.check_in.id)
       assert Operately.Projects.get_milestone!(ctx.milestone.id)
       assert Operately.Projects.get_retrospective!(ctx.retrospective.id)
-      assert Operately.Comments.get_thread!(ctx.discussion.id)
+      assert Repo.get!(Operately.Messages.Message, ctx.discussion.id)
       assert Operately.Projects.get_contributor!(ctx.contrib.id)
 
       assert {200, res} = mutation(ctx.conn, [:projects, :delete], %{
@@ -1881,11 +1909,19 @@ defmodule OperatelyWeb.Api.ProjectsTest do
         Operately.Projects.get_retrospective!(ctx.retrospective.id)
       end
       assert_raise Ecto.NoResultsError, fn ->
-        Operately.Comments.get_thread!(ctx.discussion.id)
+        Repo.get!(Operately.Messages.Message, ctx.discussion.id)
       end
+      refute Repo.get(Operately.Updates.Comment, ctx.reply.id)
+      refute Repo.get(Operately.Updates.Reaction, ctx.discussion_reaction.id)
+      refute Repo.get(Operately.Updates.Reaction, ctx.reply_reaction.id)
       assert_raise Ecto.NoResultsError, fn ->
         Operately.Projects.get_contributor!(ctx.contrib.id)
       end
+
+      assert Repo.get(Operately.Messages.Message, ctx.other_discussion.id)
+      assert Repo.get(Operately.Updates.Comment, ctx.other_reply.id)
+      assert Repo.get(Operately.Updates.Reaction, ctx.other_discussion_reaction.id)
+      assert Repo.get(Operately.Updates.Reaction, ctx.other_reply_reaction.id)
     end
   end
 

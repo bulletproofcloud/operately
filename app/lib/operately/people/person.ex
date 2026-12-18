@@ -2,7 +2,7 @@ defmodule Operately.People.Person do
   use Operately.Schema
   use Operately.Repo.Getter
 
-  alias Operately.People.Preferences
+  alias Operately.People.{ContactMethod, Preferences}
   alias Operately.People.Preferences.Notifications, as: NotificationPreferences
 
   schema "people" do
@@ -26,6 +26,9 @@ defmodule Operately.People.Person do
     field :timezone, :string
     field :language, :string
     field :description, :map
+
+    embeds_many :contact_methods, ContactMethod, on_replace: :delete
+    field :contact_details_revision, :integer, default: 0
 
     embeds_one :preferences, Preferences, on_replace: :update, defaults_to_struct: true
 
@@ -74,6 +77,7 @@ defmodule Operately.People.Person do
     |> validate_required([:full_name, :company_id])
     |> foreign_key_constraint(:avatar_blob_id, name: :people_avatar_blob_id_fkey)
     |> unique_constraint([:company_id, :account_id], name: :people_company_id_account_id_index, message: "Email has already been taken")
+    |> Operately.Blobs.Attachments.validate_tracking()
   end
 
   defp complete_title_setup_on_title_change(changeset) do

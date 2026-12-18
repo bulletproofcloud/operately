@@ -1,4 +1,5 @@
 import { expect, within, userEvent, waitFor } from "storybook/test";
+import { assertPresent } from "../../utils/assertions";
 
 type StoryCanvas = HTMLElement;
 type StoryStep = (label: string, play: () => Promise<void> | void) => Promise<void> | void;
@@ -32,11 +33,11 @@ export const selectTab = async (canvasElement: StoryCanvas, step: StoryStep, tab
   await step("Select the " + tab + " tab", async () => {
     const tabTestId = `tab-${tab}`;
     const tabElement = canvasElement.querySelector(`[data-test-id="${tabTestId}"]`);
-    expect(tabElement).not.toBeNull();
-    await userEvent.click(tabElement!);
+    assertPresent(tabElement, `Expected the ${tab} tab`);
+    await userEvent.click(tabElement);
 
     await waitFor(() => {
-      expect(tabElement!.className).toContain("text-white");
+      expect(tabElement).toHaveAttribute("aria-current", "page");
     });
   });
 };
@@ -176,24 +177,20 @@ export const assertStatusBadge = async (
 
     switch (color) {
       case "green":
-        expect(statusBadge.className).toContain("bg-callout-success-bg");
-        expect(statusBadge.className).toContain("text-callout-success-content");
-        expect(statusBadge?.className).toContain("border-emerald-200");
+        expect(statusBadge.className).toContain("bg-emerald-50");
+        expect(statusBadge.className).toContain("text-emerald-800");
         break;
       case "amber":
         expect(statusBadge.className).toContain("bg-amber-50");
         expect(statusBadge.className).toContain("text-amber-800");
-        expect(statusBadge?.className).toContain("border-amber-200");
         break;
       case "red":
         expect(statusBadge.className).toContain("bg-red-50");
         expect(statusBadge.className).toContain("text-red-700");
-        expect(statusBadge?.className).toContain("border-red-200");
         break;
       case "gray":
         expect(statusBadge.className).toContain("bg-gray-100");
         expect(statusBadge.className).toContain("text-gray-700");
-        expect(statusBadge?.className).toContain("border-gray-200");
         break;
     }
   });

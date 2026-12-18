@@ -58,6 +58,64 @@ defmodule OperatelyWeb.Api.Notifications.IsSubscribedTest do
       |> Factory.log_in_person(:person)
     end
 
+    test "a project discussion can be subscribed to as a message", ctx do
+      ctx = Factory.add_project_discussion(ctx, :discussion, :project1)
+      resource = %{resource_type: "message", resource_id: Paths.message_id(ctx.discussion)}
+      list = Repo.get!(Operately.Notifications.SubscriptionList, ctx.discussion.subscription_list_id)
+
+      assert {200, %{subscribed: false}} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+      assert {200, _} = mutation(ctx.conn, [:notifications, :subscribe], %{type: "message", subscription_list_id: Paths.subscription_list_id(list)})
+      assert {200, %{subscribed: true}} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+    end
+
+    test "a project discussion cannot be subscribed to as an activity thread", ctx do
+      ctx = Factory.add_project_discussion(ctx, :discussion, :project1)
+      resource = %{resource_type: "comment_thread", resource_id: Paths.message_id(ctx.discussion)}
+      list = Repo.get!(Operately.Notifications.SubscriptionList, ctx.discussion.subscription_list_id)
+
+      assert {404, _} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+      assert {404, _} = mutation(ctx.conn, [:notifications, :subscribe], %{type: "comment_thread", subscription_list_id: Paths.subscription_list_id(list)})
+    end
+
+    test "unpublished project and goal subscriptions require authorship as well as access", ctx do
+      author_conn = Factory.log_in_person(ctx, :creator).conn
+      for attrs <- [[project_id: ctx.project1.id, state: :draft], [goal_id: ctx.goal1.id, state: :scheduled]] do
+        message = Operately.MessagesFixtures.message_fixture(ctx.creator.id, nil, attrs)
+        resource = %{resource_type: "message", resource_id: Paths.message_id(message)}
+        assert {404, _} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+        assert {200, _} = query(author_conn, [:notifications, :is_subscribed], resource)
+        assert {404, _} = query(author_conn, [:notifications, :is_subscribed], %{resource | resource_type: "comment_thread"})
+      end
+    end
+
+    test "a goal discussion that notifies everyone shows implicit recipients and lets them opt out", ctx do
+      ctx = Factory.add_goal_discussion(ctx, :discussion, :goal1)
+      list = Repo.get!(Operately.Notifications.SubscriptionList, ctx.discussion.subscription_list_id)
+      list |> Ecto.Changeset.change(send_to_everyone: true) |> Repo.update!()
+      id = Paths.message_id(ctx.discussion)
+      resource = %{resource_type: "message", resource_id: id}
+      person_id = Paths.person_id(ctx.person)
+
+      assert {200, %{discussion: discussion}} = query(ctx.conn, [:goals, :get_discussion], %{id: id})
+      assert Enum.any?(discussion.potential_subscribers, &(&1.person.id == person_id and &1.is_subscribed))
+      assert {200, %{subscribed: true}} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+      assert {200, _} = mutation(ctx.conn, [:notifications, :unsubscribe], %{subscription_list_id: Paths.subscription_list_id(list)})
+      assert {200, %{subscribed: false}} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+      refute ctx.person.id in Operately.Messages.Notifications.get_subscribers(ctx.discussion.id)
+    end
+
+    test "an activity thread can still be subscribed to", ctx do
+      Factory.pause_project(ctx, :project1)
+      activity = Repo.get_by!(Operately.Activities.Activity, action: "project_pausing")
+      thread = Repo.get!(Operately.Comments.CommentThread, activity.comment_thread_id)
+      list = Repo.get!(Operately.Notifications.SubscriptionList, thread.subscription_list_id)
+      resource = %{resource_type: "comment_thread", resource_id: Paths.comment_thread_id(thread)}
+
+      assert {200, %{subscribed: false}} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+      assert {200, _} = mutation(ctx.conn, [:notifications, :subscribe], %{type: "comment_thread", subscription_list_id: Paths.subscription_list_id(list)})
+      assert {200, %{subscribed: true}} = query(ctx.conn, [:notifications, :is_subscribed], resource)
+    end
+
     test "returns false when user is not subscribed to goal update", ctx do
       assert {200, res} = query(ctx.conn, [:notifications, :is_subscribed], %{
         resource_id: Paths.goal_update_id(ctx.update1),

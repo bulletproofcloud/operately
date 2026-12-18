@@ -1,20 +1,29 @@
 defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateDocumentTest do
   use Operately.DataCase, async: true
+  use Operately.Support.Notifications
 
   alias Operately.Notifications.SubscriptionList
   alias Operately.ResourceHubs.Document
+  alias Operately.Operations.SubscriptionsListEditing
   alias Operately.Support.Factory
   alias OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateDocument
   alias OperatelyWeb.Mcp.ToolConnHelper
   alias OperatelyWeb.Paths
 
-  test "call/2 updates a document with safe notification defaults" do
+  test "omitted notification arguments notify current subscribers" do
     ctx =
       %{}
       |> Factory.setup()
       |> Factory.add_space(:space)
+      |> Factory.add_space_member(:other, :space)
       |> Factory.fetch_default_resource_hub(:hub, :space)
       |> Factory.add_document(:document, :hub)
+
+    {:ok, _} =
+      SubscriptionsListEditing.run(subscription_list!(ctx.document.id), %{
+        send_notifications_to_everyone: true,
+        subscriber_ids: [ctx.creator.id, ctx.other.id]
+      })
 
     assert {:ok, %{document: document}} =
              UpdateDocument.call(ToolConnHelper.conn(ctx), %{
@@ -34,39 +43,49 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateDocumentTest do
 
     list = subscription_list!(document.id)
 
-    refute list.send_to_everyone
+    assert list.send_to_everyone
+    assert Map.new(list.subscriptions, &{&1.person_id, &1.canceled}) == %{ctx.creator.id => false, ctx.other.id => false}
+    assert edit_notification_recipients() == [ctx.other.id]
   end
 
-  test "subscribes selected people from notify_person_ids" do
+  test "notify_person_ids selects recipients for the edit" do
     ctx =
       %{}
       |> Factory.setup()
-      |> Factory.add_company_member(:other)
       |> Factory.add_space(:space)
+      |> Factory.add_space_member(:selected, :space)
+      |> Factory.add_space_member(:other, :space)
       |> Factory.fetch_default_resource_hub(:hub, :space)
       |> Factory.add_document(:document, :hub)
+
+    {:ok, _} =
+      SubscriptionsListEditing.run(subscription_list!(ctx.document.id), %{
+        send_notifications_to_everyone: true,
+        subscriber_ids: [ctx.creator.id, ctx.selected.id, ctx.other.id]
+      })
 
     assert {:ok, %{document: document}} =
              UpdateDocument.call(ToolConnHelper.conn(ctx), %{
                "document_id" => Paths.document_id(ctx.document),
                "name" => "Updated MCP Document",
                "content" => "# Updated Document",
-               "notify_person_ids" => [Paths.person_id(ctx.other)]
+               "notify_person_ids" => [Paths.person_id(ctx.selected)]
              })
 
     list = subscription_list!(ToolConnHelper.decode_id!(document.id))
 
-    refute list.send_to_everyone
-    assert Enum.any?(list.subscriptions, &(&1.person_id == ctx.other.id and not &1.canceled))
+    assert list.send_to_everyone
+    assert Map.new(list.subscriptions, &{&1.person_id, &1.canceled}) == %{ctx.creator.id => false, ctx.selected.id => false, ctx.other.id => false}
+    assert edit_notification_recipients() == [ctx.selected.id]
   end
 
-  test "sets send_to_everyone when notify_everyone is true" do
+  test "notify_everyone updates a draft's settings for publication" do
     ctx =
       %{}
       |> Factory.setup()
       |> Factory.add_space(:space)
       |> Factory.fetch_default_resource_hub(:hub, :space)
-      |> Factory.add_document(:document, :hub)
+      |> Factory.add_document(:document, :hub, state: :draft)
 
     assert {:ok, %{document: document}} =
              UpdateDocument.call(ToolConnHelper.conn(ctx), %{
@@ -79,6 +98,34 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateDocumentTest do
     list = subscription_list!(ToolConnHelper.decode_id!(document.id))
 
     assert list.send_to_everyone
+  end
+
+  test "notify_everyone false saves a silent edit" do
+    ctx =
+      %{}
+      |> Factory.setup()
+      |> Factory.add_space(:space)
+      |> Factory.add_space_member(:subscriber, :space)
+      |> Factory.fetch_default_resource_hub(:hub, :space)
+      |> Factory.add_document(:document, :hub)
+
+    {:ok, _} =
+      SubscriptionsListEditing.run(subscription_list!(ctx.document.id), %{
+        send_notifications_to_everyone: false,
+        subscriber_ids: [ctx.creator.id, ctx.subscriber.id]
+      })
+
+    assert {:ok, _} =
+             UpdateDocument.call(ToolConnHelper.conn(ctx), %{
+               "document_id" => Paths.document_id(ctx.document),
+               "name" => "Updated MCP Document",
+               "content" => "Updated content",
+               "notify_everyone" => false
+             })
+
+    assert edit_notification_recipients() == []
+    assert Map.new(subscription_list!(ctx.document.id).subscriptions, &{&1.person_id, &1.canceled}) ==
+             %{ctx.creator.id => false, ctx.subscriber.id => false}
   end
 
   test "returns invalid_arguments for malformed notify_person_ids" do
@@ -120,5 +167,10 @@ defmodule OperatelyWeb.Mcp.Tools.DocsAndFiles.UpdateDocumentTest do
   defp subscription_list!(parent_id) do
     {:ok, list} = SubscriptionList.get(:system, parent_id: parent_id, opts: [preload: :subscriptions])
     list
+  end
+
+  defp edit_notification_recipients do
+    activity = Repo.get_by!(Operately.Activities.Activity, action: "resource_hub_document_edited")
+    Enum.map(fetch_notifications(activity.id), & &1.person_id)
   end
 end
