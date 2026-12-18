@@ -1,6 +1,8 @@
 defmodule Operately.Oidc.LogoutTest do
   use ExUnit.Case, async: false
 
+  import Mock
+
   alias Operately.Oidc.Logout
 
   setup do
@@ -25,9 +27,9 @@ defmodule Operately.Oidc.LogoutTest do
   end
 
   test "/logged_out when the provider has no running configuration worker" do
-    Application.put_env(:operately, :allow_login_with_oidc, true)
-    Application.put_env(:operately, :oidc_issuer_url, "https://idp.example.localhost/app/")
-
-    assert Logout.redirect_url("tok") == "/logged_out"
+    # The end-to-end suite can have a real configuration worker running.
+    with_mock Operately.Oidc.Config, enabled?: fn -> true end, issuer: fn -> :missing_oidc_configuration end do
+      assert Logout.redirect_url("tok") == "/logged_out"
+    end
   end
 end
